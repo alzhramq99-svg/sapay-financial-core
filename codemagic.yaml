@@ -8,10 +8,8 @@ workflows:
       app_store_connect: SApay Codemagic
     environment:
       ios_signing:
-        provisioning_profiles:
-          - sapay_app_store_2026
-        certificates:
-          - "SApay Distribution"
+        distribution_type: app_store
+        bundle_identifier: Com.saadaligroup.sapay
       vars:
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
