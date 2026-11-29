@@ -110,3 +110,19 @@ input::placeholder{color:#777166}input:focus,select:focus{border-color:#d6b66b;b
 .welcome-row{margin-bottom:12px;gap:8px}.welcome-row h1{font-size:24px}.notice{padding:8px 12px;margin-bottom:12px;font-size:12px}
 .home-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.shortcut-card{min-height:88px;padding:12px}.page-intro{padding:6px 0 12px}.page-intro h2{font-size:22px}
 }
+
+
+/* Approved Sudanese identity accents: flag colors on the existing dark and gold UI. */
+:root{--sudan-red:#D21034;--sudan-green:#007229;--sudan-white:#FFFFFF}
+.topbar{position:relative;border-top:0}
+.topbar::before{content:"";position:absolute;inset-block-start:0;inset-inline:0;height:3px;background:linear-gradient(90deg,var(--sudan-red) 0 33.333%,var(--sudan-white) 33.333% 66.666%,var(--sudan-green) 66.666% 100%);opacity:.9;pointer-events:none}
+.brand-mark:after{background:linear-gradient(to bottom,var(--sudan-red) 0 33%,var(--sudan-white) 33% 66%,var(--sudan-green) 66% 100%)}
+.auth-panel{position:relative;overflow:hidden}
+.auth-panel::before{content:"";position:absolute;inset-block-start:0;inset-inline:0;height:3px;background:linear-gradient(90deg,var(--sudan-red) 0 33.333%,var(--sudan-white) 33.333% 66.666%,var(--sudan-green) 66.666% 100%);pointer-events:none}
+.intro .eyebrow{display:inline-flex;align-items:center;gap:9px}
+.intro .eyebrow::before{content:"";width:28px;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--sudan-red) 0 33.333%,var(--sudan-white) 33.333% 66.666%,var(--sudan-green) 66.666% 100%);flex:none}
+.virtual-payment-card{position:relative;overflow:hidden}
+.virtual-payment-card::before{content:"";position:absolute;inset-block-start:0;inset-inline:0;height:4px;background:linear-gradient(90deg,var(--sudan-red) 0 33.333%,var(--sudan-white) 33.333% 66.666%,var(--sudan-green) 66.666% 100%);opacity:.95}
+.made-in-sudan{display:inline-flex;align-items:center;gap:3px;margin-inline:5px;padding:3px 9px;border:1px solid #d6b66b66;border-radius:30px;color:#e4c77d;font-weight:750;unicode-bidi:isolate}
+.made-in-sudan [lang="ar"]{color:#f3efe5}
+@media(prefers-reduced-motion:reduce){.topbar::before,.auth-panel::before,.virtual-payment-card::before{transition:none}}
