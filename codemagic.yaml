@@ -22,7 +22,7 @@ workflows:
           npm run cap:sync
       - name: Set unique iOS build number
         script: |
-          cd "$CM_BUILD_DIR/sapay-core 15/mobile"
+          cd "$CM_BUILD_DIR/sapay-core 15/mobile/ios/App"
           agvtool new-version -all "$PROJECT_BUILD_NUMBER"
       - name: Configure automatic signing
         script: |
