@@ -1,0 +1,5 @@
+{
+  "cwd": "sapay-core 15",
+  "command": "node dev-server.cjs",
+  "port": 4173
+}
