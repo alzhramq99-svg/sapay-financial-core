@@ -21,7 +21,7 @@ async function bootstrap(): Promise<void> {
   ]);
   app.enableCors({
     origin: (origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void) => {
-      const isProjectPreview = Boolean(origin && /^https:\/\/sapay-financial-core-[a-z0-9-]+-saad-ali5\\.vercel\\.app$/.test(origin));
+      const isProjectPreview = Boolean(origin && /^https:\/\/sapay-financial-core-[a-z0-9-]+-saad-ali5\.vercel\.app$/.test(origin));
       if (!origin || allowedOrigins.has(origin) || isProjectPreview) callback(null, true);
       else callback(new Error('Origin is not allowed by SApay CORS policy'));
     },
