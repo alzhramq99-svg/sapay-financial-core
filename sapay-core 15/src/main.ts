@@ -17,10 +17,11 @@ async function bootstrap(): Promise<void> {
     'https://sapay-financial-core.vercel.app',
     'https://sapay-financial-core-saad-ali5.vercel.app',
     'https://sapay-financial-core-git-main-saad-ali5.vercel.app',
+    'https://preview-5ff9da3c1ceb6ae4.codeagent-mobile.com',
   ]);
   app.enableCors({
     origin: (origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void) => {
-      const isProjectPreview = Boolean(origin && /^https:\/\/sapay-financial-core-[a-z0-9-]+-saad-ali5\.vercel\.app$/.test(origin));
+      const isProjectPreview = Boolean(origin && /^https:\/\/sapay-financial-core-[a-z0-9-]+-saad-ali5\\.vercel\\.app$/.test(origin));
       if (!origin || allowedOrigins.has(origin) || isProjectPreview) callback(null, true);
       else callback(new Error('Origin is not allowed by SApay CORS policy'));
     },
