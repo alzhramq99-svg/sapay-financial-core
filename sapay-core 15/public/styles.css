@@ -97,3 +97,21 @@ input::placeholder{color:#777166}input:focus,select:focus{border-color:#d6b66b;b
 
 /* Auth: language toggle, forgot-password link, rate-limit countdown */
 .auth-lang-row{display:flex;justify-content:flex-end;margin:-8px 0 8px}.link-btn{background:transparent;border:0;color:#e4c77d;font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:8px 2px;text-decoration:underline;text-underline-offset:3px}.forgot-link{display:block;margin:10px auto 0}#forgotForm .link-btn,#resetForm .link-btn{display:block;margin:8px auto 0}.auth-panel[dir="ltr"] .auth-lang-row{justify-content:flex-start}.form-message.waiting{color:#e4c77d}
+
+/* Keep the mobile dashboard inside the viewport and protect account details. */
+@media(max-width:520px){
+  .shell,#appView,.page-view{min-width:0;max-width:100%}
+  .shell{width:100%;padding-inline:14px}
+  .topbar{padding-inline:14px;gap:8px;min-width:0}
+  .top-actions{gap:6px;min-width:0}
+  .welcome-row{align-items:flex-start;flex-wrap:wrap;gap:8px 10px;min-width:0}
+  .welcome-row>div{flex:1 1 100%;min-width:0}
+  .welcome-row h1{max-width:100%;font-size:clamp(21px,6vw,25px);line-height:1.35;overflow-wrap:anywhere}
+  .secure-label{flex:0 0 auto;align-self:flex-start}
+  #userEmail,#accountEmail{direction:ltr;text-align:right;unicode-bidi:plaintext;overflow-wrap:anywhere}
+  .notice,.balance-card,.app-nav,.wallet-card,.shortcut-card{min-width:0;max-width:100%}
+}
+@media(max-width:360px){
+  .topbar{height:auto;min-height:64px;flex-wrap:wrap;padding-block:8px}
+  .top-actions{flex-wrap:wrap}
+}
