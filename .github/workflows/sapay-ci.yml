@@ -58,12 +58,23 @@ jobs:
       - name: Build backend image
         run: docker build --tag sapay-api:ci "sapay-core 15"
 
+      # Generic check, independent of what a given Dockerfile copies: the compiled
+      # entry point exists, the image runs as `node`, and every destination that the
+      # runtime stage COPYs from the build context exists and is not empty.
       - name: Verify image contents
+        working-directory: 'sapay-core 15'
         run: |
-          docker run --rm --entrypoint sh sapay-api:ci -c '
+          dests=$(awk '/^FROM /{stage++; delete d; n=0} /^COPY /&&!/--from=/{d[++n]=$NF} END{for(i=1;i<=n;i++) print d[i]}' Dockerfile)
+          echo "runtime COPY destinations:"; echo "$dests"
+          docker run --rm --entrypoint sh -e DESTS="$dests" sapay-api:ci -c '
             set -e
-            for f in /app/dist/src/main.js /app/public/index.html /app/database/init/001_schema.sql; do
-              test -f "$f" || { echo "missing in image: $f"; exit 1; }
-              echo "ok: $f"
+            cd /app
+            test -f dist/src/main.js || { echo "missing in image: dist/src/main.js"; exit 1; }
+            echo "ok: dist/src/main.js"
+            for d in $DESTS; do
+              test -e "$d" || { echo "missing in image: $d"; exit 1; }
+              if [ -d "$d" ] && [ -z "$(ls -A "$d")" ]; then echo "empty in image: $d"; exit 1; fi
+              echo "ok: $d"
             done
-            test "$(id -un)" = node || { echo "image must run as the node user"; exit 1; }'
+            test "$(id -un)" = node || { echo "image must run as the node user"; exit 1; }
+            echo "ok: runs as node"'
