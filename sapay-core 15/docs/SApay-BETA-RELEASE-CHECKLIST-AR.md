@@ -18,7 +18,7 @@
 | فصل الحسابات والمحافظ | ناجح في التحقق الحالي | محفظتان SDG بمعرّفيْن مختلفين، وكل واحدة مرتبطة بمالك مختلف في PostgreSQL |
 | دليل المختبر العربي | جاهز | `SApay-BETA-TEST-GUIDE-AR.md` |
 | دليل الإصدار | محدث | هذا الملف |
-| هيكل تطبيق iOS عبر Capacitor | مدمج | Bundle ID: `com.saadaligroup.sapay`، PR #5 مدمج |
+| هيكل تطبيق iOS عبر Capacitor | مدمج | المعرّف المضبوط في المشروع `Com.saadaligroup.sapay`؛ لم تتم مطابقة حالة الأحرف مع App ID المسجّل لدى Apple بعد |
 | بناء iOS للمحاكي | ناجح سابقًا | Artifact `sapay-ios-simulator`؛ هذا ليس IPA ولا يصلح للتثبيت على iPhone |
 | سير بناء IPA ورفعه إلى TestFlight | مجهز، غير منفذ بعد | `.github/workflows/ios-testflight.yml`؛ يتطلب عضوية Apple نشطة والأسرار السبعة |
 | عضوية Apple Developer | قيد مراجعة Apple | تم استلام المستندات وطلب الدعم؛ لا يوجد تأكيد تفعيل حتى الآن |
@@ -35,7 +35,7 @@
 - [x] تجهيز هيكل iOS باستخدام Capacitor ومعرّف الحزمة الثابت.
 - [x] إعداد سير بناء سحابي على macOS لتوقيع التطبيق وإنتاج IPA ورفعه إلى TestFlight بعد توفير متطلبات Apple.
 - [ ] تفعيل عضوية Apple Developer وربط طلب الدفع/التسجيل بحساب المطور.
-- [ ] إنشاء App ID صريح بالمعرّف `com.saadaligroup.sapay` وسجل التطبيق في App Store Connect.
+- [ ] إنشاء App ID صريح بالمعرّف `Com.saadaligroup.sapay` وسجل التطبيق في App Store Connect.
 - [ ] إنشاء شهادة Apple Distribution وملف App Store provisioning profile المطابقين لمعرّف الحزمة وTeam ID.
 - [ ] إنشاء App Store Connect API key وإضافة الأسرار السبعة إلى GitHub Actions Secrets.
 - [ ] تنفيذ سير `SApay iOS TestFlight build` يدويًا والتحقق من نجاح التوقيع وتوليد IPA وظهور البناء في TestFlight.
@@ -50,7 +50,7 @@
 | الحقل | القيمة |
 |---|---|
 | اسم التطبيق | SApay |
-| Bundle ID | `com.saadaligroup.sapay` |
+| Bundle ID المقترح في المشروع (غير مؤكد لدى Apple) | `Com.saadaligroup.sapay` |
 | SKU | `SAPAY-IOS-001` |
 | الإصدار التسويقي | `0.1.0` |
 | رقم البناء | رقم GitHub Actions run |
@@ -96,7 +96,7 @@
 ## ملحق تطبيق iOS الأصلي
 
 - [x] تجهيز غلاف Capacitor لواجهة الويب الحالية؛ لا يعيد تنفيذ منطق المحفظة أو API.
-- [x] تثبيت Bundle ID: `com.saadaligroup.sapay`.
+- [ ] تأكيد Bundle ID وحالة الأحرف حرفياً مقابل App ID المسجّل في Apple Developer وApp Store Connect قبل التوقيع.
 - [x] إضافة Workflow يدوي على GitHub Actions يستخدم macOS وXcode.
 - [x] التحقق في Workflow من أسرار التوقيع وملف provisioning profile.
 - [ ] بناء Release archive موقّع وتصدير IPA.
@@ -107,13 +107,13 @@
 
 | البند | الحالة | الدليل / القيد |
 |---|---|---|
-| غلاف iOS باستخدام Capacitor | [x] جاهز في المستودع | `sapay-core 15/mobile`، Bundle ID: `com.saadaligroup.sapay` |
+| غلاف iOS باستخدام Capacitor | [x] جاهز في المستودع | `sapay-core 15/mobile`؛ المعرّف المضبوط `Com.saadaligroup.sapay`، ومطابقته مع Apple غير مؤكدة |
 | إعداد البناء السحابي على macOS | [x] مُعدّ | `.github/workflows/ios-testflight.yml`، تشغيل يدوي من GitHub Actions |
 | بناء محاكي iOS | [x] نجح سابقًا | Artifact باسم `sapay-ios-simulator`؛ هذا للمحاكي فقط وليس IPA للآيفون |
 | التحقق من إعدادات التوقيع | [x] أضيفت فحوصات مسبقة | يتحقق Workflow من الأسرار السبعة ومن تطابق Bundle ID وTeam ID في ملف Provisioning Profile |
 | نجاح أحدث Workflow بعد آخر تعديل | [ ] غير مثبت | لا نعتبر تعديل Workflow ناجحًا حتى يظهر تشغيل أخضر على أحدث commit |
 | عضوية Apple Developer | [ ] بانتظار تأكيد Apple | تم استلام مستندات التسجيل وطلب الدعم؛ الاستلام ليس تأكيد تفعيل |
-| App ID وسجل التطبيق في App Store Connect | [ ] ينتظران تفعيل العضوية | Bundle ID المطلوب: `com.saadaligroup.sapay`، وSKU: `SAPAY-IOS-001` |
+| App ID وسجل التطبيق في App Store Connect | [ ] يجب التحقق منهما | المرشح في المشروع `Com.saadaligroup.sapay`؛ طابق حالة الأحرف مع سجل Apple قبل إصدار ملف التوقيع، وSKU: `SAPAY-IOS-001` |
 | شهادة Apple Distribution وملف App Store Provisioning | [ ] غير مثبتين | يجب إنشاؤهما من حساب Apple النشط |
 | مفاتيح GitHub Actions السبعة | [ ] غير مثبتة | تُضاف في إعدادات GitHub Secrets فقط، ولا تُرسل في المحادثة |
 | إنشاء IPA موقع ورفعه إلى TestFlight | [ ] لم يحدث بعد | لا يوجد حتى الآن دليل IPA موقع أو رفع ناجح إلى TestFlight |
@@ -122,7 +122,7 @@
 ## خطوات الإكمال بالترتيب
 
 1. انتظار تأكيد Apple أن عضوية Apple Developer أصبحت **Active**. لا تُكرر الدفع ولا تُلغِ طلب التسجيل الحالي أثناء المراجعة.
-2. بعد التفعيل، تسجيل App ID صريح بالمعرّف `com.saadaligroup.sapay` وإنشاء سجل التطبيق في App Store Connect بالاسم SApay وSKU `SAPAY-IOS-001`.
+2. التحقق في Apple Developer وApp Store Connect من معرّف App ID المسجل وحالة أحرفه، ثم مطابقة إعداد Capacitor وملف provisioning معه حرفياً قبل إنشاء سجل التطبيق أو التوقيع.
 3. إنشاء شهادة Apple Distribution وملف App Store provisioning profile المرتبطين بالمعرّف نفسه والفريق نفسه.
 4. إنشاء App Store Connect API key بصلاحية رفع البناء، ثم إضافة القيم السبعة إلى GitHub → Settings → Secrets and variables → Actions:
    - `IOS_DISTRIBUTION_CERTIFICATE_BASE64`
