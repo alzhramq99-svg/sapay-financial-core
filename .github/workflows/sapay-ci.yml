@@ -1,11 +1,11 @@
 name: SApay CI
 
 on:
+  # No path filter on pull requests: "Unit tests and production build" is a required
+  # status check on main, so it must report on every PR (including docs-only PRs),
+  # otherwise those PRs could never be merged.
   pull_request:
     branches: [main]
-    paths:
-      - 'sapay-core 15/**'
-      - '.github/workflows/sapay-ci.yml'
   push:
     branches: [main, 'recovery/**']
     paths:
@@ -46,3 +46,47 @@ jobs:
 
       - name: Build production application
         run: npm run build
+
+  docker:
+    name: Docker image build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # Build only: no registry login, no push, no deploy.
+      - name: Build backend image
+        run: docker build --tag sapay-api:ci "sapay-core 15"
+
+      # Checks derived from the code, not hard-coded: the compiled entry point exists,
+      # every destination the runtime stage COPYs from the build context is non-empty,
+      # every asset the compiled app references (public/index.html when it serves
+      # public/, database/init/001_schema.sql when it auto-migrates) is present,
+      # and the image runs as `node`.
+      - name: Verify image contents
+        working-directory: 'sapay-core 15'
+        run: |
+          dests=$(awk '/^FROM /{stage++; delete d; n=0} /^COPY /&&!/--from=/{d[++n]=$NF} END{for(i=1;i<=n;i++) print d[i]}' Dockerfile)
+          echo "runtime COPY destinations:"; echo "$dests"
+          docker run --rm --entrypoint sh -e DESTS="$dests" sapay-api:ci -c '
+            set -e
+            cd /app
+            test -f dist/src/main.js || { echo "missing in image: dist/src/main.js"; exit 1; }
+            echo "ok: dist/src/main.js"
+            for d in $DESTS; do
+              test -e "$d" || { echo "missing in image: $d"; exit 1; }
+              if [ -d "$d" ] && [ -z "$(ls -A "$d")" ]; then echo "empty in image: $d"; exit 1; fi
+              if [ -f "$d" ] && [ ! -s "$d" ]; then echo "empty file in image: $d"; exit 1; fi
+              echo "ok: $d"
+            done
+            # Runtime assets the compiled app actually loads must be in the image.
+            if grep -RqE "process\\.cwd\\(\\), .public." dist/src; then
+              test -f public/index.html || { echo "app serves public/ but public/index.html is missing in image"; exit 1; }
+              echo "ok: public/index.html (served by the app)"
+            fi
+            if grep -rq "001_schema.sql" dist/src; then
+              test -f database/init/001_schema.sql || { echo "app loads database/init/001_schema.sql but it is missing in image"; exit 1; }
+              echo "ok: database/init/001_schema.sql (loaded by the app)"
+            fi
+            test "$(id -un)" = node || { echo "image must run as the node user"; exit 1; }
+            echo "ok: runs as node"'
