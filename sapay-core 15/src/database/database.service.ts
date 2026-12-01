@@ -142,14 +142,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     for (let attempt = 1; attempt <= STARTUP_CONNECTION_ATTEMPTS; attempt++) {
       try {
         await this.pool.query('SELECT 1');
-        if (process.env.DB_AUTO_MIGRATE === 'true') {
-          const schemaPath = join(process.cwd(), 'database', 'init', '001_schema.sql');
-          const schemaSql = readFileSync(schemaPath, 'utf8');
-          await this.pool.query(schemaSql);
-          this.logger.log('Demo database schema migration applied.');
-        }
-        this.logger.log('PostgreSQL connection established (demo environment).');
-        return;
+        break;
       } catch (error) {
         const code = getDatabaseErrorCode(error);
         if (
@@ -167,6 +160,30 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         await new Promise((resolve) => setTimeout(resolve, delayMs));
       }
     }
+
+    if (process.env.DB_AUTO_MIGRATE === 'true') {
+      const schemaPath = join(process.cwd(), 'database', 'init', '001_schema.sql');
+      const schemaSql = readFileSync(schemaPath, 'utf8');
+      const client = await this.pool.connect();
+      let discardClient = false;
+      try {
+        await client.query(schemaSql);
+        this.logger.log('Demo database schema migration applied.');
+      } catch (error) {
+        // The schema file owns its BEGIN/COMMIT. Clean up an aborted transaction
+        // before releasing this dedicated client back to the pool.
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          discardClient = true;
+        }
+        throw error;
+      } finally {
+        client.release(discardClient);
+      }
+    }
+
+    this.logger.log('PostgreSQL connection established (demo environment).');
   }
 
   async onModuleDestroy(): Promise<void> {
