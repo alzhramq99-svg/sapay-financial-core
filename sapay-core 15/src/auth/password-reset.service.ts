@@ -133,13 +133,23 @@ export class PasswordResetService {
     const passwordHash = await this.auth.hashPassword(password);
     const tokenHash = hashResetToken(token);
 
+    // Read the owner without locking so both reset flows acquire locks in the same order:
+    // app_users first, then password_reset_tokens. The token is revalidated after the lock.
+    const owner = await this.db.query<{ user_id: string }>(
+      `SELECT user_id FROM password_reset_tokens
+        WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now()`, [tokenHash]);
+    const userId = owner.rows[0]?.user_id;
+    if (!userId) throw invalidToken();
+
     await this.db.withTransaction(async (client) => {
+      const lockedUser = await client.query<{ id: string }>(
+        `SELECT id FROM app_users WHERE id=$1 AND status='ACTIVE' FOR UPDATE`, [userId]);
+      if (lockedUser.rows.length === 0) throw invalidToken();
       // Atomic single use: only one request can flip used_at from NULL.
       const used = await client.query<{ user_id: string }>(
         `UPDATE password_reset_tokens SET used_at=now()
-          WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now() RETURNING user_id`, [tokenHash]);
-      const userId = used.rows[0]?.user_id;
-      if (!userId) throw invalidToken();
+          WHERE token_hash=$1 AND user_id=$2 AND used_at IS NULL AND expires_at > now() RETURNING user_id`, [tokenHash, userId]);
+      if (!used.rows[0]?.user_id) throw invalidToken();
       // Only the password hash changes; email, wallets and ledger data are not touched.
       const updated = await client.query(
         `UPDATE app_users SET password_hash=$2 WHERE id=$1 AND status='ACTIVE' RETURNING id`, [userId, passwordHash]);

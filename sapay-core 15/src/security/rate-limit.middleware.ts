@@ -51,7 +51,7 @@ export class RateLimitMiddleware implements NestMiddleware {
     const rawPath = req.originalUrl.split('?')[0] || '/';
     // Express treats paths as case-insensitive and ignores a trailing slash by default.
     // Use one canonical limiter key for every spelling that reaches the same handler.
-    const path = rawPath.toLowerCase().replace(/\\/+$/, '') || '/';
+    const path = rawPath.toLowerCase().replace(/\/+$/, '') || '/';
     const isAuth = path === '/api/auth' || path.startsWith('/api/auth/');
     // req.ip honours Express "trust proxy", which is off unless TRUST_PROXY_HOPS is set.
     // That prevents clients from spoofing X-Forwarded-For to evade per-IP limits.
