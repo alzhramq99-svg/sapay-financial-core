@@ -83,7 +83,7 @@ describe('PasswordResetService', () => {
     db.users.push({ id: 'u1', email: 'saad@example.com', status: 'ACTIVE', password_hash: await auth.hashPassword('old-password-123') });
     logs = [];
     for (const level of ['log', 'warn', 'error'] as const) {
-      jest.spyOn(Logger.prototype, level).mockImplementation((message: any) => { logs.push(String(message)); });
+      jest.spyOn(Logger.prototype, level).mockImplementation((...args: any[]) => { logs.push(String(args[0])); });
     }
   });
   afterEach(() => { jest.restoreAllMocks(); for (const key of ENV) delete process.env[key]; });
