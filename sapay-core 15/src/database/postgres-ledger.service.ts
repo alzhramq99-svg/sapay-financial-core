@@ -12,6 +12,17 @@ import { DatabaseService } from './database.service';
 export class PostgresLedgerService {
   constructor(private readonly db: DatabaseService) {}
 
+  private normalizeWalletId(value: unknown, fieldName: string): string {
+    const normalized = typeof value === 'string'
+      ? value.trim().replace(/^ID\s*:\s*/i, '').trim()
+      : '';
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!uuidPattern.test(normalized)) {
+      throw new BadRequestException(`${fieldName} must be a valid wallet UUID`);
+    }
+    return normalized;
+  }
+
   async createWallet(userId: string, currency: string) {
     const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
     if (!/^[A-Z]{3}$/.test(code)) throw new BadRequestException('currency must be a 3-letter code, e.g. SDG');
@@ -37,6 +48,7 @@ export class PostgresLedgerService {
   }
 
   async getWallet(walletId: string, userId: string) {
+    walletId = this.normalizeWalletId(walletId, 'walletId');
     const result = await this.db.query(
       `SELECT w.id, u.external_ref AS "ownerId", w.currency, w.status,
               w.created_at AS "createdAt",
@@ -72,6 +84,7 @@ export class PostgresLedgerService {
   }
 
   async demoCredit(walletId: string, userId: string, amountInput: string, referenceInput: string) {
+    walletId = this.normalizeWalletId(walletId, 'walletId');
     const amount = this.parseAmount(amountInput);
     const reference = typeof referenceInput === 'string' ? referenceInput.trim() : '';
     if (!reference) throw new BadRequestException('reference is required');
@@ -122,6 +135,8 @@ export class PostgresLedgerService {
     fromWalletId: string; toWalletId: string; amountMinor: string;
     currency: string; idempotencyKey: string; userId: string;
   }) {
+    const fromWalletId = this.normalizeWalletId(input.fromWalletId, 'fromWalletId');
+    const toWalletId = this.normalizeWalletId(input.toWalletId, 'toWalletId');
     const key = typeof input.idempotencyKey === 'string' ? input.idempotencyKey.trim() : '';
     if (!key) throw new BadRequestException('Idempotency-Key header is required');
     if (key.length > 128) throw new BadRequestException('Idempotency-Key must be at most 128 characters');
@@ -129,7 +144,7 @@ export class PostgresLedgerService {
     const currency = typeof input.currency === 'string' ? input.currency.trim().toUpperCase() : '';
     if (!/^[A-Z]{3}$/.test(currency)) throw new BadRequestException('currency must be a 3-letter code');
     const fingerprint = createHash('sha256').update([
-      input.userId, input.fromWalletId, input.toWalletId, amount, currency,
+      input.userId, fromWalletId, toWalletId, amount, currency,
     ].join('|')).digest('hex');
 
     return this.db.withTransaction(async (client) => {
@@ -146,11 +161,11 @@ export class PostgresLedgerService {
         return { ...prior.rows[0].response_body, idempotentReplay: true };
       }
 
-      if (input.fromWalletId === input.toWalletId) {
+      if (fromWalletId === toWalletId) {
         throw new BadRequestException('Source and destination wallets must differ');
       }
       // Stable lock order reduces deadlock risk.
-      const ids = [input.fromWalletId, input.toWalletId].sort();
+      const ids = [fromWalletId, toWalletId].sort();
       const walletRows = await client.query(
         `SELECT w.id, w.user_id, w.currency, w.status, a.id AS account_id
          FROM wallets w
@@ -161,8 +176,8 @@ export class PostgresLedgerService {
       );
       if (walletRows.rowCount !== 2) throw new NotFoundException('Source or destination wallet not found');
       const byId = new Map(walletRows.rows.map((w) => [w.id, w]));
-      const from = byId.get(input.fromWalletId)!;
-      const to = byId.get(input.toWalletId)!;
+      const from = byId.get(fromWalletId)!;
+      const to = byId.get(toWalletId)!;
       if (from.user_id !== input.userId) throw new NotFoundException('Source wallet not found');
       if (from.status !== 'ACTIVE' || to.status !== 'ACTIVE') {
         throw new UnprocessableEntityException('Both wallets must be active');
