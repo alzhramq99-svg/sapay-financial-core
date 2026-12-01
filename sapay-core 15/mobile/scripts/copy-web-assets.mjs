@@ -14,7 +14,7 @@ try {
 } catch (error) {
   if (error.code !== 'ENOENT') throw error;
 }
-const configuredInSource = sourceRuntimeConfig.match(/apiBaseUrl\\s*:\\s*(['"])(https:\\/\\/[^'"]+)\\1/);
+const configuredInSource = sourceRuntimeConfig.match(/apiBaseUrl\s*:\s*(['"])(https:\/\/[^'"]+)\1/);
 const apiBase = String(process.env.SAPAY_API_BASE_URL || configuredInSource?.[2] || defaultApiBase).trim();
 let apiUrl;
 try {
@@ -32,13 +32,13 @@ await cp(webRoot, output, { recursive: true });
 
 const indexPath = path.join(output, 'index.html');
 let indexHtml = await readFile(indexPath, 'utf8');
-if (!/<script\\b[^>]*src=["'][^"']*app\\.js["'][^>]*>/i.test(indexHtml)) {
+if (!/<script\b[^>]*src=["'][^"']*app\.js["'][^>]*>/i.test(indexHtml)) {
   throw new Error('The copied web index must load app.js before it can be packaged for Capacitor');
 }
-if (!/<script\\b[^>]*src=["'][^"']*runtime-config\\.js["'][^>]*>/i.test(indexHtml)) {
-  indexHtml = indexHtml.replace(/(<script\\b[^>]*src=["'][^"']*app\\.js["'][^>]*>)/i, '<script src="/runtime-config.js"></script>\\n  $1');
+if (!/<script\b[^>]*src=["'][^"']*runtime-config\.js["'][^>]*>/i.test(indexHtml)) {
+  indexHtml = indexHtml.replace(/(<script\b[^>]*src=["'][^"']*app\.js["'][^>]*>)/i, '<script src="/runtime-config.js"></script>\n  $1');
   await writeFile(indexPath, indexHtml);
 }
-const runtimeConfig = `window.SAPAY_CONFIG = Object.freeze({ apiBaseUrl: ${JSON.stringify(apiUrl.origin)} });\\n`;
+const runtimeConfig = `window.SAPAY_CONFIG = Object.freeze({ apiBaseUrl: ${JSON.stringify(apiUrl.origin)} });\n`;
 await writeFile(path.join(output, 'runtime-config.js'), runtimeConfig);
 console.log(`Copied SApay web assets to ${output}; native API origin: ${apiUrl.origin}`);
