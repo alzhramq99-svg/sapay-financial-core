@@ -1,11 +1,11 @@
 name: SApay CI
 
 on:
+  # No path filter on pull requests: "Unit tests and production build" is a required
+  # status check on main, so it must report on every PR (including docs-only PRs),
+  # otherwise those PRs could never be merged.
   pull_request:
     branches: [main]
-    paths:
-      - 'sapay-core 15/**'
-      - '.github/workflows/sapay-ci.yml'
   push:
     branches: [main, 'recovery/**']
     paths:
