@@ -1,5 +1,1 @@
-node_modules/
-www/
-ios/
-build/
-.DS_Store
+node_modules/\nwww/\nios/\nbuild/\n.DS_Store\nandroid/app/*.jks\n*.keystore\n
