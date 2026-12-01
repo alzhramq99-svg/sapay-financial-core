@@ -179,11 +179,21 @@ function logout(show = true) {
   if (show) toast('تم تسجيل الخروج.');
 }
 $('logoutBtn').addEventListener('click', () => logout());
+function maskEmail(value) {
+  const email = typeof value === 'string' ? value.trim() : '';
+  const separator = email.indexOf('@');
+  if (separator <= 0 || separator === email.length - 1) return 'حسابك التجريبي';
+  const local = email.slice(0, separator);
+  const domain = email.slice(separator + 1);
+  const visible = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return visible + '•••@' + domain;
+}
 async function showDashboard() {
+  const displayEmail = maskEmail(state.user?.email);
   const accountEmail = $('accountEmail');
-  if (accountEmail) accountEmail.textContent = state.user?.email || 'حسابك التجريبي';
+  if (accountEmail) accountEmail.textContent = displayEmail;
   $('authView').hidden = true; $('appView').hidden = false; $('logoutBtn').hidden = false;
-  $('userEmail').textContent = state.user?.email || 'حسابك التجريبي';
+  $('userEmail').textContent = displayEmail;
   await refreshData();
 }
 async function refreshData() {
@@ -432,7 +442,7 @@ if (state.token) {
   const go=(key)=>{
     definitions.forEach(([name])=>{pages[name].classList.toggle('active',name===key);nav.querySelector('[data-page="'+name+'"]').classList.toggle('active',name===key);});
     if(key==='history') loadHistory();
-    if(key==='account') $('accountEmail').textContent=state.user?.email||'حسابك التجريبي';
+    if(key==='account') $('accountEmail').textContent=maskEmail(state.user?.email);
     window.scrollTo({top:0,behavior:'smooth'});
   };
   nav.addEventListener('click',e=>{const button=e.target.closest('[data-page]');if(button)go(button.dataset.page);});
