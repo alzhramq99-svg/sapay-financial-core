@@ -20,7 +20,7 @@
 | دليل الإصدار | محدث | هذا الملف |
 | هيكل تطبيق iOS عبر Capacitor | مدمج | المعرّف المضبوط في المشروع `Com.saadaligroup.sapay`؛ لم تتم مطابقة حالة الأحرف مع App ID المسجّل لدى Apple بعد |
 | بناء iOS للمحاكي | ناجح سابقًا | Artifact `sapay-ios-simulator`؛ هذا ليس IPA ولا يصلح للتثبيت على iPhone |
-| سير بناء IPA ورفعه إلى TestFlight | مجهز، غير منفذ بعد | `.github/workflows/ios-testflight.yml`؛ يتطلب عضوية Apple نشطة والأسرار السبعة |
+| سير بناء IPA ورفعه إلى TestFlight | مجهز، غير منفذ بعد | `.github/workflows/ios-testflight.yml`؛ يتطلب عضوية Apple نشطة وأسرار التوقيع الأربعة؛ وتلزم ثلاثة أسرار إضافية عند تفعيل الرفع |
 | عضوية Apple Developer | قيد مراجعة Apple | تم استلام المستندات وطلب الدعم؛ لا يوجد تأكيد تفعيل حتى الآن |
 | ESLint | غير متاح في بيئة التطوير | أمر `npm run lint` يشير إلى `eslint` لكنه غير مثبت؛ وليس ضمن خطوات CI الحالية |
 
@@ -35,7 +35,7 @@
 - [x] تجهيز هيكل iOS باستخدام Capacitor؛ تسجيل المعرّف وحالة أحرفه لدى Apple ما زالا بحاجة إلى تحقق.
 - [x] إعداد سير بناء سحابي على macOS لتوقيع التطبيق وإنتاج IPA ورفعه إلى TestFlight بعد توفير متطلبات Apple.
 - [ ] تفعيل عضوية Apple Developer وربط طلب الدفع/التسجيل بحساب المطور.
-- [ ] إنشاء App ID صريح بالمعرّف `Com.saadaligroup.sapay` وسجل التطبيق في App Store Connect.
+- [ ] التحقق أولًا من Bundle ID المسجل فعليًا لدى Apple: إعداد المشروع الحالي `Com.saadaligroup.sapay` بينما Workflow يفرض `com.saadaligroup.sapay`؛ لا تبدأ التوقيع حتى توحيد الإعدادات مع قيمة Apple المسجلة حرفيًا.
 - [ ] إنشاء شهادة Apple Distribution وملف App Store provisioning profile المطابقين لمعرّف الحزمة وTeam ID.
 - [ ] إنشاء App Store Connect API key وإضافة الأسرار السبعة إلى GitHub Actions Secrets.
 - [ ] تنفيذ سير `SApay iOS TestFlight build` يدويًا والتحقق من نجاح التوقيع وتوليد IPA وظهور البناء في TestFlight.
@@ -69,7 +69,7 @@
 6. `APP_STORE_CONNECT_API_KEY_ID`
 7. `APP_STORE_CONNECT_API_PRIVATE_KEY`
 
-يتحقق سير البناء من وجود الأسرار ومن تطابق `application-identifier` و`TeamIdentifier` في ملف provisioning profile قبل التوقيع.
+يتحقق الفحص الأولي من أسرار التوقيع الأربعة. عند اختيار الرفع إلى TestFlight، يُفحص تنسيق المفتاح الخاص؛ أما `APP_STORE_CONNECT_ISSUER_ID` و`APP_STORE_CONNECT_API_KEY_ID` فيمرران إلى خطوة الرفع دون فحص وجود مبكر مستقل.
 
 ## قيود معروفة تمنع اعتبارها إصدارًا عامًا
 
@@ -110,7 +110,7 @@
 | غلاف iOS باستخدام Capacitor | [x] جاهز في المستودع | `sapay-core 15/mobile`؛ المعرّف المضبوط `Com.saadaligroup.sapay`، ومطابقته مع Apple غير مؤكدة |
 | إعداد البناء السحابي على macOS | [x] مُعدّ | `.github/workflows/ios-testflight.yml`، تشغيل يدوي من GitHub Actions |
 | بناء محاكي iOS | [x] نجح سابقًا | Artifact باسم `sapay-ios-simulator`؛ هذا للمحاكي فقط وليس IPA للآيفون |
-| التحقق من إعدادات التوقيع | [x] أضيفت فحوصات مسبقة | يتحقق Workflow من الأسرار السبعة ومن تطابق Bundle ID وTeam ID في ملف Provisioning Profile |
+| التحقق من إعدادات التوقيع | [x] أضيفت فحوصات مسبقة | يفحص Workflow أسرار التوقيع الأربعة ويطابق Bundle ID وTeam ID؛ أسرار الرفع الإضافية لا يجري التحقق المبكر من وجودها حاليًا |
 | نجاح أحدث Workflow بعد آخر تعديل | [ ] غير مثبت | لا نعتبر تعديل Workflow ناجحًا حتى يظهر تشغيل أخضر على أحدث commit |
 | عضوية Apple Developer | [ ] بانتظار تأكيد Apple | تم استلام مستندات التسجيل وطلب الدعم؛ الاستلام ليس تأكيد تفعيل |
 | App ID وسجل التطبيق في App Store Connect | [ ] يجب التحقق منهما | المرشح في المشروع `Com.saadaligroup.sapay`؛ طابق حالة الأحرف مع سجل Apple قبل إصدار ملف التوقيع، وSKU: `SAPAY-IOS-001` |
@@ -132,7 +132,7 @@
    - `APP_STORE_CONNECT_ISSUER_ID`
    - `APP_STORE_CONNECT_API_KEY_ID`
    - `APP_STORE_CONNECT_API_PRIVATE_KEY`
-5. تشغيل `SApay iOS TestFlight build` يدويًا من تبويب Actions، والتحقق من نجاح جميع الخطوات وظهور artifact باسم `sapay-iphone-ipa` ثم تأكيد ظهور البناء داخل TestFlight.
+5. تشغيل `SApay iOS TestFlight build` يدويًا من تبويب Actions. اختر `upload_to_testflight=true` صراحةً؛ القيمة الافتراضية `false` تنتج Artifact فقط ولا ترفع إلى TestFlight.
 6. إكمال بيانات الخصوصية والدعم ولقطات شاشة من النسخة الموقعة، ثم دعوة المختبرين بعد اعتماد المالك.
 
 ## ضوابط أمان الإصدار
