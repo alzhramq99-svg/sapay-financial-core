@@ -78,7 +78,7 @@ input::placeholder{color:#777166}input:focus,select:focus{border-color:#d6b66b;b
 .virtual-card-number{font-size:clamp(12px,4vw,23px);letter-spacing:clamp(0px,.35vw,3px);white-space:nowrap;max-width:100%;overflow:hidden}
 .virtual-card-bottom{font-size:11px;letter-spacing:.5px;color:#ddd}
 .virtual-card-warning{font-size:13px;line-height:1.9;color:var(--muted);border:1px solid var(--line);border-radius:12px;padding:14px}
-@media(max-width:420px){.virtual-payment-card{min-height:190px;padding:18px}.virtual-card-number{font-size:19px}}
+@media(max-width:420px){.virtual-payment-card{min-height:190px;padding:18px}.virtual-card-number{font-size:clamp(12px,4.2vw,18px);letter-spacing:clamp(0px,.3vw,1.2px)}}
 
 
 /* Demo card management: controls never connect to card issuance or payments. */
