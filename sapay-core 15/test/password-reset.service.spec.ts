@@ -22,8 +22,15 @@ class FakeDb {
     if (sql.startsWith("SELECT id FROM app_users WHERE id=$1 AND status='ACTIVE' AND password_hash IS NOT NULL FOR UPDATE")) {
       return rows(this.users.filter((u) => u.id === params[0] && u.status === 'ACTIVE' && u.password_hash).map((u) => ({ id: u.id })));
     }
+    if (sql.startsWith("SELECT id FROM app_users WHERE id=$1 AND status='ACTIVE' FOR UPDATE")) {
+      return rows(this.users.filter((u) => u.id === params[0] && u.status === 'ACTIVE').map((u) => ({ id: u.id })));
+    }
     if (sql.startsWith('SELECT id,email,password_hash FROM app_users')) {
       return rows(this.users.filter((u) => u.email === params[0] && u.status === 'ACTIVE'));
+    }
+    if (sql.startsWith('SELECT user_id FROM password_reset_tokens WHERE token_hash=$1')) {
+      const token = this.tokens.find((t) => t.token_hash === params[0] && t.used_at === null && t.expires_at > this.now());
+      return rows(token ? [{ user_id: token.user_id }] : []);
     }
     if (sql.startsWith('SELECT 1 FROM password_reset_tokens WHERE user_id=$1 AND created_at >')) {
       return rows(this.tokens.filter((t) => t.user_id === params[0] && t.created_at > this.now() - params[1] * 1000).map(() => ({ '?column?': 1 })));
@@ -37,8 +44,8 @@ class FakeDb {
       this.tokens.push({ user_id: params[0], token_hash: params[1], expires_at: createdAt + params[2] * 60_000, used_at: null, created_at: createdAt });
       return rows([]);
     }
-    if (sql.includes('WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now() RETURNING user_id')) {
-      const t = this.tokens.find((x) => x.token_hash === params[0] && x.used_at === null && x.expires_at > this.now());
+    if (sql.includes('WHERE token_hash=$1 AND user_id=$2 AND used_at IS NULL AND expires_at > now() RETURNING user_id')) {
+      const t = this.tokens.find((x) => x.token_hash === params[0] && x.user_id === params[1] && x.used_at === null && x.expires_at > this.now());
       if (!t) return rows([]);
       t.used_at = this.now();
       return rows([{ user_id: t.user_id }]);
