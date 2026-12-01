@@ -7,7 +7,7 @@ const headers = () => ({ 'Content-Type': 'application/json', ...(state.token ? {
 const nativeRuntime = window.location.protocol === 'capacitor:' || window.Capacitor?.isNativePlatform?.() === true;
 const configuredApiBase = String(window.SAPAY_CONFIG?.apiBaseUrl || '').trim().replace(/\/+$/, '');
 function apiOrigin() {
-  const base = configuredApiBase || (nativeRuntime ? '' : window.location.origin);
+  const base = nativeRuntime ? configuredApiBase : window.location.origin;
   if (!base) throw new Error('لم يتم إعداد عنوان خادم SApay لهذا الإصدار التجريبي.');
   let url;
   try { url = new URL(base); } catch { throw new Error('عنوان خادم SApay غير صالح.'); }
