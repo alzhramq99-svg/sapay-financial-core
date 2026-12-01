@@ -5,6 +5,7 @@ import { join } from 'path';
 const helmet = require('helmet') as () => (req: any, res: any, next: (error?: Error) => void) => void;
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { parseTrustProxyHops } from './security/trust-proxy';
 
 function isLocalOrigin(origin: string): boolean {
   try {
@@ -18,6 +19,11 @@ function isLocalOrigin(origin: string): boolean {
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
+  // Behind a reverse proxy (Render), req.ip is the proxy address unless Express trusts
+  // that proxy. Trust is opt-in and limited to an explicit number of hops so a client
+  // cannot spoof its address with its own X-Forwarded-For header.
+  const trustProxyHops = parseTrustProxyHops(process.env.TRUST_PROXY_HOPS);
+  if (trustProxyHops > 0) app.getHttpAdapter().getInstance().set('trust proxy', trustProxyHops);
   app.setGlobalPrefix('api');
   const allowedOrigins = new Set([
     'https://sapay-api.onrender.com',

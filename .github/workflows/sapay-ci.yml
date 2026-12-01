@@ -47,6 +47,39 @@ jobs:
       - name: Build production application
         run: npm run build
 
+  integration:
+    name: PostgreSQL integration tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 'sapay-core 15'
+    env:
+      TEST_POSTGRES_PASSWORD: ci-only-integration-password
+      DATABASE_URL: postgresql://sapay_test:ci-only-integration-password@127.0.0.1:5433/sapay_integration_test
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: 'sapay-core 15/package-lock.json'
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Start isolated PostgreSQL test database
+        run: docker compose -f docker-compose.integration.yml up -d --wait postgres-integration
+
+      - name: Run PostgreSQL integration tests
+        run: npm run test:integration -- --ci
+
+      - name: Stop and remove the isolated test database
+        if: always()
+        run: docker compose -f docker-compose.integration.yml down -v
+
   docker:
     name: Docker image build
     runs-on: ubuntu-latest
