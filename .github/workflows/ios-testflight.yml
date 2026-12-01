@@ -15,7 +15,7 @@ on:
         default: false
       registered_bundle_id:
         description: "Exact Bundle ID registered with Apple and matched by the App Store profile"
-        required: true
+        required: false
         type: string
 
 permissions:
@@ -103,6 +103,9 @@ jobs:
           PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' "$DECODED_PROFILE")
           PROFILE_APP_ID=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$DECODED_PROFILE")
           PROFILE_TEAM_ID=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$DECODED_PROFILE")
+          if [ -z "$APP_BUNDLE_ID" ]; then
+            APP_BUNDLE_ID=$(sed -n "s/.*appId: '\\([^']*\\)'.*/\\1/p" capacitor.config.ts | head -n 1)
+          fi
           test -n "$APP_BUNDLE_ID"
           EXPECTED_APP_ID="$IOS_TEAM_ID.$APP_BUNDLE_ID"
           if [ "$PROFILE_APP_ID" != "$EXPECTED_APP_ID" ]; then
