@@ -73,5 +73,5 @@ How to verify: …
   do not rename in unrelated PRs).
 - Mobile: Capacitor (iOS + Android) — `sapay-core 15/mobile`.
 - Commands (run inside `sapay-core 15/`): `npm ci`, `npm test`, `npm run build`, `npm run lint`.
-- Node 22 everywhere (CI and local).
+- Backend/unit CI and local backend development use Node 22. iOS workflows currently use Node 20; follow each workflow's configured version unless it is deliberately updated.
 - Languages: Arabic first (RTL) + English. All user-facing strings in both.
