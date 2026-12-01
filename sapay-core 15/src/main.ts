@@ -38,6 +38,9 @@ async function bootstrap(): Promise<void> {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('PORT must be an integer between 1 and 65535.');
   }
-  await app.listen(port, process.env.APP_HOST?.trim() || '127.0.0.1');
+  // Render routes external traffic to the container interface, so loopback binding
+  // would make an otherwise healthy process unreachable from the public service URL.
+  const host = process.env.APP_HOST?.trim() || '0.0.0.0';
+  await app.listen(port, host);
 }
 void bootstrap();
