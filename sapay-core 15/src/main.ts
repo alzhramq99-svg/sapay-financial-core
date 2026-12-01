@@ -6,6 +6,16 @@ const helmet = require('helmet') as () => (req: any, res: any, next: (error?: Er
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
+function isLocalOrigin(origin: string): boolean {
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    return ['http:', 'https:'].includes(parsed.protocol) && ['localhost', '127.0.0.1', '::1'].includes(host);
+  } catch {
+    return false;
+  }
+}
+
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
   app.setGlobalPrefix('api');
@@ -23,8 +33,8 @@ async function bootstrap(): Promise<void> {
   app.enableCors({
     origin: (origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void) => {
       const isProjectPreview = Boolean(origin && /^https:\/\/sapay-financial-core-[a-z0-9-]+-saad-ali5\.vercel\.app$/.test(origin));
-      if (!origin || allowedOrigins.has(origin) || isProjectPreview) callback(null, true);
-      else callback(new Error('Origin is not allowed by SApay CORS policy'));
+      if (!origin || allowedOrigins.has(origin) || isProjectPreview || isLocalOrigin(origin)) callback(null, true);
+      else callback(null, false);
     },
     methods: ['GET', 'POST', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
