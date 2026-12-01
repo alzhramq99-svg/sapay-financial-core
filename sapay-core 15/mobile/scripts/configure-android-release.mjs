@@ -19,6 +19,7 @@ const keystoreBytes = Buffer.from(process.env.ANDROID_KEYSTORE_BASE64, 'base64')
 if (keystoreBytes.length < 100) throw new Error('Invalid Android keystore');
 const keystore = path.join(dir, 'sapay-upload.jks');
 let createdKeystore = false;
+let temporaryGradle = '';
 
 if (!/^[A-Za-z0-9._-]+$/.test(process.env.ANDROID_KEY_ALIAS)) throw new Error('ANDROID_KEY_ALIAS contains unsupported characters');
 const signing = `    signingConfigs {
@@ -34,11 +35,20 @@ const signing = `    signingConfigs {
 try {
   fs.writeFileSync(keystore, keystoreBytes, { mode: 0o600, flag: 'wx' });
   createdKeystore = true;
-  gradle = gradle.replace('    buildTypes {', () => signing + '    buildTypes {');
-  gradle = gradle.replace('signingConfig signingConfigs.debug', 'signingConfig signingConfigs.release');
-  fs.writeFileSync(gradleFile, gradle, { mode: 0o600 });
+  const configuredGradle = gradle.replace('    buildTypes {', () => signing + '    buildTypes {');
+  if (configuredGradle === gradle) throw new Error('Could not insert release signing configuration');
+  const debugSigning = 'signingConfig signingConfigs.debug';
+  if (!configuredGradle.includes(debugSigning)) throw new Error('Expected debug signing assignment was not found in generated Gradle file');
+  const releaseGradle = configuredGradle.replace(debugSigning, 'signingConfig signingConfigs.release');
+  if (releaseGradle === configuredGradle || !releaseGradle.includes('signingConfig signingConfigs.release')) {
+    throw new Error('Could not switch the release build to release signing');
+  }
+  temporaryGradle = `${gradleFile}.${process.pid}.tmp`;
+  fs.writeFileSync(temporaryGradle, releaseGradle, { mode: 0o600, flag: 'wx' });
+  fs.renameSync(temporaryGradle, gradleFile);
   console.log('Configured ephemeral release signing; passwords are read from environment and are not written to files.');
 } catch (error) {
+  if (temporaryGradle) fs.rmSync(temporaryGradle, { force: true });
   if (createdKeystore) fs.rmSync(keystore, { force: true });
   throw error;
 }
