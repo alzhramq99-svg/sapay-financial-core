@@ -17,7 +17,7 @@ ChatGPT (Codex / ChatGPT GitHub connector) and Lovable. Humans: see
 | Agent | Role | Owns | Does NOT |
 |---|---|---|---|
 | **Claude** | Lead engineer & integrator | Backend (`sapay-core 15/src`), DB migrations, CI/workflows, iOS/Android packaging, merging Lovable designs into the real code, final technical review | Invent new visual designs without an approved Lovable/design issue |
-| **ChatGPT (Codex)** | Planner, QA & second reviewer | Writing issues with acceptance criteria, reviewing every PR (`@codex review`), writing tests, Arabic/English copy, docs | Large refactors or CI changes without a Claude review |
+| **ChatGPT (Codex)** | Planner, QA & cross-reviewer | Writing issues with acceptance criteria; reviewing Claude-built PRs (`@codex review`); writing tests, Arabic/English copy, docs. For Codex-built PRs, request Claude review. | Large refactors or CI changes without a Claude review |
 | **Lovable** | Design lab / UI prototyping | Screens, flows, visual identity inside the Lovable project "SApay — Pro Development" | Creating branches, commits or PRs in this repo. Its output is a **design reference** that Claude re-implements here (see §2a) |
 | **GitHub** | Single source of truth | Issues = task board, PRs = handoff, Actions = automatic tests | — |
 
