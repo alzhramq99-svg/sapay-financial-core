@@ -10,7 +10,7 @@ const output = path.join(mobileRoot, 'www');
 // A native WebView has no local Nest API. Refuse to package the relative-URL
 // fallback unless the web bundle explicitly points to the deployed HTTPS API.
 const runtimeConfig = await readFile(path.join(webRoot, 'runtime-config.js'), 'utf8');
-const apiBase = runtimeConfig.match(/apiBaseUrl\\s*:\\s*(['"])(https:\\/\\/[^'"]+)\\1/);
+const apiBase = runtimeConfig.match(/apiBaseUrl\s*:\s*(['"])(https:\/\/[^'"]+)\1/);
 if (!apiBase) throw new Error('public/runtime-config.js must define an HTTPS apiBaseUrl for the native app');
 const apiUrl = new URL(apiBase[2]);
 if (apiUrl.protocol !== 'https:' || !apiUrl.hostname || apiUrl.username || apiUrl.password) {
