@@ -29,7 +29,7 @@ Before running the workflow, configure these GitHub Actions repository secrets:
 |---|---|
 | `IOS_DISTRIBUTION_CERTIFICATE_BASE64` | Base64-encoded Apple Distribution certificate exported as a password-protected `.p12` |
 | `IOS_CERTIFICATE_PASSWORD` | Password used to export the `.p12` |
-| `IOS_PROVISIONING_PROFILE_BASE64` | Base64-encoded App Store provisioning profile for `com.saadaligroup.sapay` |
+| `IOS_PROVISIONING_PROFILE_BASE64` | Base64-encoded App Store provisioning profile for `Com.saadaligroup.sapay` |
 | `IOS_TEAM_ID` | Apple Developer Team ID |
 | `APP_STORE_CONNECT_ISSUER_ID` | App Store Connect API issuer ID |
 | `APP_STORE_CONNECT_API_KEY_ID` | App Store Connect API key ID |
@@ -40,7 +40,7 @@ Do not commit certificates, private keys, provisioning profiles, passwords, or A
 ### Apple-side prerequisites
 
 1. The Apple Developer Program membership must be active.
-2. Register the explicit App ID / Bundle ID `com.saadaligroup.sapay`.
+2. Register the explicit App ID / Bundle ID `Com.saadaligroup.sapay`.
 3. Create the app record in App Store Connect using the same Bundle ID.
 4. Create an Apple Distribution certificate and an App Store provisioning profile for that App ID.
 5. Create an App Store Connect API key with the required app upload access and configure the secrets above.
@@ -51,7 +51,7 @@ The workflow validates that all seven signing and App Store Connect secrets are 
 ## App identity
 
 - App name: SApay
-- Bundle ID: `com.saadaligroup.sapay`
+- Bundle ID: `Com.saadaligroup.sapay`
 - SKU: `SAPAY-IOS-001`
 - App Store Connect primary language: Arabic
 - App Store Connect version record: 1.0
