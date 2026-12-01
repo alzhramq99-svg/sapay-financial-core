@@ -19,6 +19,9 @@ class FakeDb {
     if (sql.startsWith('SELECT id FROM app_users WHERE email=$1')) {
       return rows(this.users.filter((u) => u.email === params[0] && u.status === 'ACTIVE' && u.password_hash).map((u) => ({ id: u.id })));
     }
+    if (sql.startsWith("SELECT id FROM app_users WHERE id=$1 AND status='ACTIVE' AND password_hash IS NOT NULL FOR UPDATE")) {
+      return rows(this.users.filter((u) => u.id === params[0] && u.status === 'ACTIVE' && u.password_hash).map((u) => ({ id: u.id })));
+    }
     if (sql.startsWith('SELECT id,email,password_hash FROM app_users')) {
       return rows(this.users.filter((u) => u.email === params[0] && u.status === 'ACTIVE'));
     }
@@ -30,7 +33,8 @@ class FakeDb {
       return rows([]);
     }
     if (sql.startsWith('INSERT INTO password_reset_tokens')) {
-      this.tokens.push({ user_id: params[0], token_hash: params[1], expires_at: this.now() + params[2] * 60_000, used_at: null, created_at: this.now() });
+      const createdAt = this.now();
+      this.tokens.push({ user_id: params[0], token_hash: params[1], expires_at: createdAt + params[2] * 60_000, used_at: null, created_at: createdAt });
       return rows([]);
     }
     if (sql.includes('WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now() RETURNING user_id')) {
@@ -52,7 +56,13 @@ class FakeDb {
     throw new Error(`Unexpected SQL in test: ${sql}`);
   }
 
+  private transactionTail: Promise<void> = Promise.resolve();
+
   async withTransaction<T>(work: (client: { query: FakeDb['query'] }) => Promise<T>): Promise<T> {
+    const previous = this.transactionTail;
+    let release!: () => void;
+    this.transactionTail = new Promise<void>((resolve) => { release = resolve; });
+    await previous;
     const snapshot = JSON.stringify({ users: this.users, tokens: this.tokens });
     try {
       return await work({ query: (sql: string, params?: any[]) => this.query(sql, params) });
@@ -61,6 +71,8 @@ class FakeDb {
       this.users = restored.users;
       this.tokens = restored.tokens;
       throw error;
+    } finally {
+      release();
     }
   }
 }
@@ -127,6 +139,16 @@ describe('PasswordResetService', () => {
     expect(await service.dispatch('saad@example.com')).toBe('not_configured');
     expect(db.statements).toHaveLength(0);
     expect(logs.join('\n')).toContain('not configured');
+  });
+
+  it('serializes concurrent reset requests and issues only one valid code', async () => {
+    const outcomes = await Promise.all([
+      service.dispatch('saad@example.com'),
+      service.dispatch('saad@example.com'),
+    ]);
+    expect(outcomes.sort()).toEqual(['cooldown', 'sent']);
+    expect(db.tokens).toHaveLength(1);
+    expect(mailer.send).toHaveBeenCalledTimes(1);
   });
 
   it('throttles repeated requests for the same account', async () => {

@@ -48,7 +48,10 @@ export class RateLimitMiddleware implements NestMiddleware {
     // CORS preflight carries no credentials and is answered by the CORS layer.
     if (req.method === 'OPTIONS') { next(); return; }
 
-    const path = req.originalUrl.split('?')[0] || '/';
+    const rawPath = req.originalUrl.split('?')[0] || '/';
+    // Express treats paths as case-insensitive and ignores a trailing slash by default.
+    // Use one canonical limiter key for every spelling that reaches the same handler.
+    const path = rawPath.toLowerCase().replace(/\\/+$/, '') || '/';
     const isAuth = path === '/api/auth' || path.startsWith('/api/auth/');
     // req.ip honours Express "trust proxy", which is off unless TRUST_PROXY_HOPS is set.
     // That prevents clients from spoofing X-Forwarded-For to evade per-IP limits.
@@ -68,26 +71,28 @@ export class RateLimitMiddleware implements NestMiddleware {
     const account = isAuth ? accountKey(req.body) : null;
     if (account) checks.push([`acct:${account}:${path}`, AUTH_PER_ACCOUNT_LIMIT]);
 
-    let retryAfter = 0;
+    // Check capacity before mutating any bucket so a rejected request cannot partially
+    // consume a key or allocate an account bucket after the IP limit is already reached.
+    const newBucketCount = checks.filter(([key]) => !buckets.has(key)).length;
+    if (buckets.size + newBucketCount > MAX_BUCKETS) {
+      reject(res, 60, 'Rate limit capacity reached; retry shortly');
+      return;
+    }
+
     for (const [key, limit] of checks) {
       let bucket = buckets.get(key);
       if (!bucket || bucket.resetAt <= now) {
-        if (!bucket && buckets.size >= MAX_BUCKETS) {
-          reject(res, 60, 'Rate limit capacity reached; retry shortly');
-          return;
-        }
         bucket = { count: 0, resetAt: now + WINDOW_MS };
         buckets.set(key, bucket);
       }
       bucket.count += 1;
       if (bucket.count > limit) {
-        retryAfter = Math.max(retryAfter, Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)));
+        const retryAfter = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+        reject(res, retryAfter, `Too many attempts. Try again in ${retryAfter} seconds.`);
+        // Auth checks put IP first. Once it blocks, do not create or increment an
+        // account bucket for this rejected request.
+        return;
       }
-    }
-
-    if (retryAfter > 0) {
-      reject(res, retryAfter, `Too many attempts. Try again in ${retryAfter} seconds.`);
-      return;
     }
     next();
   }

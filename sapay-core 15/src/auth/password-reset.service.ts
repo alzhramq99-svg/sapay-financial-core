@@ -68,21 +68,32 @@ export class PasswordResetService {
     const userId = users.rows[0]?.id;
     if (!userId) return 'no_account';
 
-    const recent = await this.db.query(
-      `SELECT 1 FROM password_reset_tokens WHERE user_id=$1 AND created_at > now() - make_interval(secs => $2)`,
-      [userId, RESEND_COOLDOWN_SECONDS]);
-    if (recent.rows.length > 0) return 'cooldown';
-
-    const token = randomBytes(32).toString('base64url');
-    const tokenHash = hashResetToken(token);
+    let token = '';
+    let tokenHash = '';
     const ttl = resetTokenTtlMinutes();
-    await this.db.withTransaction(async (client) => {
+    const outcome = await this.db.withTransaction(async (client) => {
+      // Serialize reset requests for this account. The second request waits, then sees
+      // the first request's token and observes the cooldown.
+      const locked = await client.query<{ id: string }>(
+        `SELECT id FROM app_users WHERE id=$1 AND status='ACTIVE' AND password_hash IS NOT NULL FOR UPDATE`, [userId]);
+      if (locked.rows.length === 0) return 'no_account' as const;
+
+      const recent = await client.query(
+        `SELECT 1 FROM password_reset_tokens WHERE user_id=$1 AND created_at > now() - make_interval(secs => $2)`,
+        [userId, RESEND_COOLDOWN_SECONDS]);
+      if (recent.rows.length > 0) return 'cooldown' as const;
+
+      token = randomBytes(32).toString('base64url');
+      tokenHash = hashResetToken(token);
       // Only the newest code is valid.
       await client.query(`UPDATE password_reset_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL`, [userId]);
       await client.query(
         `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + make_interval(mins => $3))`,
         [userId, tokenHash, ttl]);
+      return 'issued' as const;
     });
+    if (outcome !== 'issued') return outcome;
+    if (!token || !tokenHash) throw new Error('Password reset token was not created.');
 
     // The token travels in the URL fragment (#), which browsers never send to servers or logs.
     const link = `${resetUrl.replace(/#.*$/, '')}#reset=${token}`;

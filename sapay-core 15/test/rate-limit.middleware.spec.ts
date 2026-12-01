@@ -47,6 +47,24 @@ describe('RateLimitMiddleware', () => {
     expect(blocked.body.message).toContain(`${blocked.body.retryAfterSeconds} seconds`);
   });
 
+  it('normalizes case and trailing slashes to the same auth bucket', () => {
+    for (let i = 0; i < AUTH_PER_ACCOUNT_LIMIT; i++) {
+      expect(call('/api/auth/login', { email: 'same@example.com' }).next).toHaveBeenCalledTimes(1);
+    }
+    expect(call('/api/auth/LOGIN/', { email: 'same@example.com' }).res.statusCode).toBe(429);
+  });
+
+  it('does not allocate account buckets for requests rejected by the IP limit', () => {
+    const ip = '203.0.113.20';
+    for (let i = 0; i < AUTH_PER_IP_LIMIT; i++) {
+      expect(call('/api/auth/login', { ip, email: `allowed${i}@example.com` }).next).toHaveBeenCalledTimes(1);
+    }
+    for (let i = 0; i < 10_050; i++) {
+      expect(call('/api/auth/login', { ip, email: `blocked${i}@example.com` }).res.statusCode).toBe(429);
+    }
+    expect(call('/api/auth/login', { ip: '203.0.113.21', email: 'fresh@example.com' }).next).toHaveBeenCalledTimes(1);
+  });
+
   it('does not block other users who share the same proxy IP', () => {
     for (let i = 0; i < AUTH_PER_ACCOUNT_LIMIT + 1; i++) call('/api/auth/login', { email: 'one@example.com' });
     expect(call('/api/auth/login', { email: 'two@example.com' }).next).toHaveBeenCalledTimes(1);
