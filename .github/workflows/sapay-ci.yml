@@ -46,3 +46,24 @@ jobs:
 
       - name: Build production application
         run: npm run build
+
+  docker:
+    name: Docker image build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # Build only: no registry login, no push, no deploy.
+      - name: Build backend image
+        run: docker build --tag sapay-api:ci "sapay-core 15"
+
+      - name: Verify image contents
+        run: |
+          docker run --rm --entrypoint sh sapay-api:ci -c '
+            set -e
+            for f in /app/dist/src/main.js /app/public/index.html /app/database/init/001_schema.sql; do
+              test -f "$f" || { echo "missing in image: $f"; exit 1; }
+              echo "ok: $f"
+            done
+            test "$(id -un)" = node || { echo "image must run as the node user"; exit 1; }'
