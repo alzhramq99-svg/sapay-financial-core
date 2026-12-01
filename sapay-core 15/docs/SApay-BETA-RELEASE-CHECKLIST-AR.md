@@ -21,7 +21,7 @@
 | هيكل تطبيق iOS عبر Capacitor | مدمج | المعرّف المضبوط في المشروع `Com.saadaligroup.sapay`؛ لم تتم مطابقة حالة الأحرف مع App ID المسجّل لدى Apple بعد |
 | بناء iOS للمحاكي | ناجح سابقًا | Artifact `sapay-ios-simulator`؛ هذا ليس IPA ولا يصلح للتثبيت على iPhone |
 | سير بناء IPA ورفعه إلى TestFlight | مجهز، غير منفذ بعد | `.github/workflows/ios-testflight.yml`؛ يتطلب عضوية Apple نشطة وأسرار التوقيع الأربعة؛ وتلزم ثلاثة أسرار إضافية عند تفعيل الرفع |
-| عضوية Apple Developer | قيد مراجعة Apple | تم استلام المستندات وطلب الدعم؛ لا يوجد تأكيد تفعيل حتى الآن |
+| عضوية Apple Developer | أفاد المالك بتفعيلها؛ يحتاج الوصول إلى الفريق وApp Store Connect إلى تأكيد | تأكيد التفعيل لا يثبت تلقائيًا صلاحية الوصول إلى سجل التطبيق |
 | ESLint | غير متاح في بيئة التطوير | أمر `npm run lint` يشير إلى `eslint` لكنه غير مثبت؛ وليس ضمن خطوات CI الحالية |
 
 ## بوابات ما قبل توزيع النسخة الخاصة
@@ -34,7 +34,7 @@
 - [x] تثبيت نقطة استعادة آمنة (نسخة احتياطية موثقة) والتحقق من SHA-256 قبل أي تغيير إصدار أو ترحيل قاعدة بيانات.
 - [x] تجهيز هيكل iOS باستخدام Capacitor؛ تسجيل المعرّف وحالة أحرفه لدى Apple ما زالا بحاجة إلى تحقق.
 - [x] إعداد Workflow يدوي على macOS لإنتاج IPA؛ رفع TestFlight اختياري ولا يحدث إلا عند ضبط `upload_to_testflight=true`.
-- [ ] تفعيل عضوية Apple Developer وربط طلب الدفع/التسجيل بحساب المطور.
+- [x] تفعيل عضوية Apple Developer بحسب إفادة المالك. يلزم التحقق من صلاحية الوصول إلى App Store Connect.
 - [ ] التحقق أولًا من Bundle ID المسجل فعليًا لدى Apple: إعداد المشروع الحالي `Com.saadaligroup.sapay` بينما Workflow يفرض `com.saadaligroup.sapay`؛ لا تبدأ التوقيع حتى توحيد الإعدادات مع قيمة Apple المسجلة حرفيًا.
 - [ ] إنشاء شهادة Apple Distribution وملف App Store provisioning profile المطابقين لمعرّف الحزمة وTeam ID.
 - [ ] إنشاء App Store Connect API key وإضافة الأسرار السبعة إلى GitHub Actions Secrets.
@@ -112,7 +112,7 @@
 | بناء محاكي iOS | [x] نجح سابقًا | Artifact باسم `sapay-ios-simulator`؛ هذا للمحاكي فقط وليس IPA للآيفون |
 | التحقق من إعدادات التوقيع | [x] أضيفت فحوصات مسبقة | يفحص Workflow أسرار التوقيع الأربعة ويطابق Bundle ID وTeam ID؛ أسرار الرفع الإضافية لا يجري التحقق المبكر من وجودها حاليًا |
 | نجاح أحدث Workflow بعد آخر تعديل | [ ] غير مثبت | لا نعتبر تعديل Workflow ناجحًا حتى يظهر تشغيل أخضر على أحدث commit |
-| عضوية Apple Developer | [ ] بانتظار تأكيد Apple | تم استلام مستندات التسجيل وطلب الدعم؛ الاستلام ليس تأكيد تفعيل |
+| عضوية Apple Developer | أفاد المالك بأنها مفعلة؛ الوصول إلى App Store Connect غير متحقق | يجب تأكيد صلاحية الوصول للفريق قبل التوقيع |
 | App ID وسجل التطبيق في App Store Connect | [ ] يجب التحقق منهما | المرشح في المشروع `Com.saadaligroup.sapay`؛ طابق حالة الأحرف مع سجل Apple قبل إصدار ملف التوقيع، وSKU: `SAPAY-IOS-001` |
 | شهادة Apple Distribution وملف App Store Provisioning | [ ] غير مثبتين | يجب إنشاؤهما من حساب Apple النشط |
 | مفاتيح GitHub Actions السبعة | [ ] غير مثبتة | تُضاف في إعدادات GitHub Secrets فقط، ولا تُرسل في المحادثة |
@@ -121,7 +121,7 @@
 
 ## خطوات الإكمال بالترتيب
 
-1. انتظار تأكيد Apple أن عضوية Apple Developer أصبحت **Active**. لا تُكرر الدفع ولا تُلغِ طلب التسجيل الحالي أثناء المراجعة.
+1. تحقق من أن العضوية المفعلة تتيح الوصول إلى فريق المطور وApp Store Connect. لا تُكرر الدفع.
 2. التحقق في Apple Developer وApp Store Connect من معرّف App ID المسجل وحالة أحرفه، ثم مطابقة إعداد Capacitor وملف provisioning معه حرفياً قبل إنشاء سجل التطبيق أو التوقيع.
 3. إنشاء شهادة Apple Distribution وملف App Store provisioning profile المرتبطين بالمعرّف نفسه والفريق نفسه.
 4. إنشاء App Store Connect API key بصلاحية رفع البناء، ثم إضافة القيم السبعة إلى GitHub → Settings → Secrets and variables → Actions:
