@@ -442,7 +442,7 @@ if (state.token) {
   const go=(key)=>{
     definitions.forEach(([name])=>{pages[name].classList.toggle('active',name===key);nav.querySelector('[data-page="'+name+'"]').classList.toggle('active',name===key);});
     if(key==='history') loadHistory();
-    if(key==='account') $('accountEmail').textContent=state.user?.email||'حسابك التجريبي';
+    if(key==='account') $('accountEmail').textContent=maskEmail(state.user?.email);
     window.scrollTo({top:0,behavior:'smooth'});
   };
   nav.addEventListener('click',e=>{const button=e.target.closest('[data-page]');if(button)go(button.dataset.page);});
