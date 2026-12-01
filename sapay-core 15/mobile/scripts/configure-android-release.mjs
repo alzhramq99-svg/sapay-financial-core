@@ -20,6 +20,7 @@ if (keystoreBytes.length < 100) throw new Error('Invalid Android keystore');
 const keystore = path.join(dir, 'sapay-upload.jks');
 let createdKeystore = false;
 let temporaryGradle = '';
+let createdTemporaryGradle = false;
 
 if (!/^[A-Za-z0-9._-]+$/.test(process.env.ANDROID_KEY_ALIAS)) throw new Error('ANDROID_KEY_ALIAS contains unsupported characters');
 const signing = `    signingConfigs {
@@ -44,11 +45,19 @@ try {
     throw new Error('Could not switch the release build to release signing');
   }
   temporaryGradle = `${gradleFile}.${process.pid}.tmp`;
-  fs.writeFileSync(temporaryGradle, releaseGradle, { mode: 0o600, flag: 'wx' });
+  const temporaryFd = fs.openSync(temporaryGradle, 'wx', 0o600);
+  createdTemporaryGradle = true;
+  try {
+    fs.writeFileSync(temporaryFd, releaseGradle);
+    fs.fsyncSync(temporaryFd);
+  } finally {
+    fs.closeSync(temporaryFd);
+  }
   fs.renameSync(temporaryGradle, gradleFile);
+  createdTemporaryGradle = false;
   console.log('Configured ephemeral release signing; passwords are read from environment and are not written to files.');
 } catch (error) {
-  if (temporaryGradle) fs.rmSync(temporaryGradle, { force: true });
+  if (createdTemporaryGradle) fs.rmSync(temporaryGradle, { force: true });
   if (createdKeystore) fs.rmSync(keystore, { force: true });
   throw error;
 }
