@@ -1,5 +1,7 @@
 # SApay iOS application shell
 
+> These setup steps require the mobile-shell files and workflow from PR #83 to be merged first. This documentation PR alone does not add the mobile package or the workflow.
+
 This folder packages the existing Arabic SApay web interface as an iOS app using Capacitor. It does not reimplement wallet or API logic.
 
 ## Requirements
@@ -46,7 +48,7 @@ Do not commit certificates, private keys, provisioning profiles, passwords, or A
 5. Create an App Store Connect API key with the required app upload access and configure the secrets above.
 6. Confirm the app's privacy disclosures, support URL, privacy policy URL, screenshots, review notes, and other metadata before submission.
 
-The workflow does not bypass Apple's enrollment or signing requirements. Until the membership is active and all secrets and Apple-side records exist, a signed IPA and TestFlight upload cannot complete.
+The workflow does not bypass Apple's enrollment or signing requirements. The owner reported that membership is active, but team and App Store Connect access remain unverified. A signed IPA and TestFlight upload still require matching Apple-side records and configured secrets.
 
 ## App identity
 
