@@ -2,8 +2,8 @@ import { AccessControl, NativeBiometric } from '@capgo/capacitor-native-biometri
 import { Capacitor } from '@capacitor/core';
 import { createBiometricBridge } from './biometric-core';
 
-// The bridge logic and its security notes live in biometric-core.ts. The
-// Keychain key (`SERVER` there) must match `biometricServer` in public/app.js.
+// The bridge logic and its security notes live in biometric-core.ts. Its SERVER
+// key must match biometricServer in the web UI (public/app.js, ported in PR #81).
 (window as any).SApayBiometric = createBiometricBridge(
   NativeBiometric,
   Capacitor.isNativePlatform(),
