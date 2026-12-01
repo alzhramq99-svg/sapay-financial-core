@@ -20,12 +20,12 @@ if (keystoreBytes.length < 100) throw new Error('Invalid Android keystore');
 const keystore = path.join(dir, 'sapay-upload.jks');
 let createdKeystore = false;
 
-const quote = value => "'" + value.replaceAll('\\\\', '\\\\\\\\').replaceAll("'", "\\\\'") + "'";
+if (!/^[A-Za-z0-9._-]+$/.test(process.env.ANDROID_KEY_ALIAS)) throw new Error('ANDROID_KEY_ALIAS contains unsupported characters');
 const signing = `    signingConfigs {
         release {
             storeFile file('sapay-upload.jks')
             storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
-            keyAlias ${quote(process.env.ANDROID_KEY_ALIAS)}
+            keyAlias '${process.env.ANDROID_KEY_ALIAS}'
             keyPassword System.getenv('ANDROID_KEY_PASSWORD')
         }
     }
