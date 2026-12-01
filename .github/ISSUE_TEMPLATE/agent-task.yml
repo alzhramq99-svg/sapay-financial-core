@@ -1,0 +1,41 @@
+name: Agent task
+description: One task for one AI agent (Claude, ChatGPT/Codex or Lovable)
+title: "[task] "
+labels: ["status:todo"]
+body:
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Assigned agent
+      options:
+        - Claude (backend, CI, mobile, integration)
+        - ChatGPT / Codex (tests, docs, review, copy)
+        - Lovable (UI design prototype)
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should exist when this is done?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Checkable bullet points
+      value: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: Lovable design reference (UI tasks)
+      description: Lovable preview link and screenshot, if any
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes / dependencies
