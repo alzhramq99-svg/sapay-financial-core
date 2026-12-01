@@ -75,7 +75,7 @@ input::placeholder{color:#777166}input:focus,select:focus{border-color:#d6b66b;b
 .virtual-card-top,.virtual-card-bottom{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .virtual-card-top strong{font-size:23px;letter-spacing:.2px;color:#d4af37}.virtual-card-top span{font-size:13px;color:#f3e6c5}
 .virtual-card-chip{font-size:29px;color:#d4af37;line-height:1}
-.virtual-card-number{font-size:23px;letter-spacing:3px;white-space:nowrap}
+.virtual-card-number{font-size:clamp(12px,4vw,23px);letter-spacing:clamp(0px,.35vw,3px);white-space:nowrap;max-width:100%;overflow:hidden}
 .virtual-card-bottom{font-size:11px;letter-spacing:.5px;color:#ddd}
 .virtual-card-warning{font-size:13px;line-height:1.9;color:var(--muted);border:1px solid var(--line);border-radius:12px;padding:14px}
 @media(max-width:420px){.virtual-payment-card{min-height:190px;padding:18px}.virtual-card-number{font-size:19px}}
