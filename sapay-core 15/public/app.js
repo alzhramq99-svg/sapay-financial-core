@@ -106,6 +106,8 @@ function logout(show = true) {
 }
 $('logoutBtn').addEventListener('click', () => logout());
 async function showDashboard() {
+  const accountEmail = $('accountEmail');
+  if (accountEmail) accountEmail.textContent = state.user?.email || 'حسابك التجريبي';
   $('authView').hidden = true; $('appView').hidden = false; $('logoutBtn').hidden = false;
   $('userEmail').textContent = state.user?.email || 'حسابك التجريبي';
   await refreshData();
