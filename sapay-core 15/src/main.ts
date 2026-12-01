@@ -50,7 +50,7 @@ async function bootstrap(): Promise<void> {
   }
   // Render routes external traffic to the container interface, so loopback binding
   // would make an otherwise healthy process unreachable from the public service URL.
-  const host = process.env.APP_HOST?.trim() || '0.0.0.0';
+  const host = process.env.APP_HOST?.trim() || '127.0.0.1';
   await app.listen(port, host);
 }
 void bootstrap();
