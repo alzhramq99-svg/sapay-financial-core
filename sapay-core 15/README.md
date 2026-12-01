@@ -69,10 +69,26 @@ npm run build
 - Wallets, simulated credits, transfers, postings, and idempotency records use PostgreSQL transactions and row locking.
 - HTTP security headers are enabled with Helmet, JSON request bodies are limited to 32 KB, and the API binds to loopback by default.
 - The demo credit endpoint simulates funding and must never be used as a real funding mechanism.
-- Authentication uses scrypt password hashes and 15-minute HS256 bearer access tokens. `AUTH_TOKEN_SECRET` must be a unique random secret of at least 32 characters and must never be committed. There is no refresh-token flow or password-reset workflow yet.
-- Auth endpoints are limited to 5 requests/minute per IP and other API routes to 120 requests/minute per IP; this limiter is in-memory and intended only for a single-instance private demo, not a horizontally scaled public deployment.
+- Authentication uses scrypt password hashes and 15-minute HS256 bearer access tokens. `AUTH_TOKEN_SECRET` must be a unique random secret of at least 32 characters and must never be committed. There is no refresh-token flow. Password reset is available by email (see below); access tokens issued before a reset stay valid until they expire (max 15 minutes).
+- Auth endpoints are limited per endpoint to 5 requests/minute per account (email) and 30 requests/minute per client IP; other API routes to 120 requests/minute per IP. A blocked request gets HTTP 429 with `Retry-After` and `retryAfterSeconds`. Behind a reverse proxy, set `TRUST_PROXY_HOPS` (see below) or every client shares the proxy's IP. This limiter is in-memory and intended only for a single-instance private demo, not a horizontally scaled public deployment.
 - Existing legacy demo users/wallets are retained by the additive migration but are not automatically assigned credentials. New accounts own only wallets they create after authentication.
 - This remains a private demo, not a public beta or production financial service. Before external testers, complete independent security review, distributed rate limiting, refresh/session revocation, account recovery, audit coverage, monitoring, backup/restore drills, and deployment hardening. Before real-money use, obtain all required regulatory approvals and partner integrations.
+
+## Password reset (email)
+`POST /api/auth/password-reset/request` `{ "email" }` always answers **202** with the same body, whether or not the email is registered. If it is, the API stores only a SHA-256 hash of a 256-bit random single-use code (default validity 30 minutes), invalidates older codes, and emails a link `PASSWORD_RESET_URL#reset=<code>` plus the code itself. `POST /api/auth/password-reset/confirm` `{ "token", "password" }` sets the new password once; expired, used or unknown codes return `400 RESET_TOKEN_INVALID`. Only the password hash changes — email, wallets and ledger data are untouched.
+
+Environment variables (set as secrets in Render / GitHub, never in the repository):
+
+| Variable | Secret? | Purpose |
+|---|---|---|
+| `EMAIL_PROVIDER` | no | `resend` (the only supported provider; HTTPS API, no SMTP) |
+| `RESEND_API_KEY` | **yes** | Resend API key |
+| `EMAIL_FROM` | no | Verified sender, e.g. `SApay Demo <no-reply@your-domain>` |
+| `PASSWORD_RESET_URL` | no | Web page that opens the reset form, e.g. `https://sapay-api.onrender.com/` |
+| `PASSWORD_RESET_TTL_MINUTES` | no | Optional, 5–60, default 30 |
+| `TRUST_PROXY_HOPS` | no | Optional, 0–5. Number of reverse proxies in front of the API, so rate limits use the real client IP |
+
+If email is not configured, reset requests still answer 202 but no email is sent and the API logs a warning (without addresses or codes). Existing databases need `database/migrations/003_password_reset.sql`; with `DB_AUTO_MIGRATE=true` the table is created from `001_schema.sql` on startup.
 
 ## PostgreSQL (database foundation)
 ```bash

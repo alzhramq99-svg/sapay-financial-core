@@ -36,16 +36,37 @@
         <div class="feature-line"><span>✓</span> تجربة مصممة للهاتف أولًا</div>
       </div>
       <section class="panel auth-panel">
-        <div class="tabs" role="tablist"><button class="tab active" id="loginTab" type="button">تسجيل الدخول</button><button class="tab" id="registerTab" type="button">حساب جديد</button></div>
+        <div class="auth-lang-row"><button type="button" class="link-btn" id="authLangToggle" lang="en">English</button></div>
+        <div class="tabs" role="tablist"><button class="tab active" id="loginTab" type="button" data-i18n="tab.login">تسجيل الدخول</button><button class="tab" id="registerTab" type="button" data-i18n="tab.register">حساب جديد</button></div>
         <form id="authForm">
           <h2 id="authTitle">مرحبًا بعودتك</h2>
           <p id="authHint" class="muted">سجّل الدخول للوصول إلى محفظتك التجريبية.</p>
-          <label for="email">البريد الإلكتروني</label><input id="email" type="email" autocomplete="email" required maxlength="254" placeholder="name@example.com">
-          <label for="password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="كلمة المرور"><button type="button" class="outline-btn" id="togglePassword" aria-controls="password" aria-pressed="false">إظهار كلمة المرور</button>
+          <label for="email" data-i18n="field.email">البريد الإلكتروني</label><input id="email" type="email" autocomplete="email" required maxlength="254" placeholder="name@example.com">
+          <label for="password" data-i18n="field.password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="كلمة المرور"><button type="button" class="outline-btn" id="togglePassword" aria-controls="password" aria-pressed="false">إظهار كلمة المرور</button>
           <button class="primary full" id="authSubmit" type="submit">دخول آمن</button>
-          <button class="biometric-login" id="faceIdLogin" type="button" hidden>◉ تسجيل الدخول باستخدام Face ID</button>
+          <button type="button" class="link-btn forgot-link" id="forgotLink" data-i18n="forgot.link">نسيت كلمة المرور؟</button>
+          <button class="biometric-login" id="faceIdLogin" type="button" hidden data-i18n="faceid.button">◉ تسجيل الدخول باستخدام Face ID</button>
           <p id="biometricMessage" class="form-message" role="status" aria-live="polite"></p>
           <p id="authMessage" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+        <form id="forgotForm" hidden novalidate>
+          <h2 data-i18n="forgot.title">نسيت كلمة المرور؟</h2>
+          <p class="muted" data-i18n="forgot.hint">أدخل بريدك وسنرسل إليه رابطًا ورمزًا لإعادة تعيين كلمة المرور إذا كان مسجلًا لدينا.</p>
+          <label for="forgotEmail" data-i18n="field.email">البريد الإلكتروني</label><input id="forgotEmail" type="email" autocomplete="email" required maxlength="254" placeholder="name@example.com" dir="ltr">
+          <button class="primary full" id="forgotSubmit" type="submit" data-i18n="forgot.submit">أرسل تعليمات الاستعادة</button>
+          <button type="button" class="link-btn" id="haveCodeLink" data-i18n="forgot.haveCode">لديّ رمز بالفعل</button>
+          <button type="button" class="link-btn" data-back-to-login data-i18n="back.login">العودة إلى تسجيل الدخول</button>
+          <p id="forgotMessage" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+        <form id="resetForm" hidden novalidate>
+          <h2 data-i18n="reset.title">تعيين كلمة مرور جديدة</h2>
+          <p class="muted" data-i18n="reset.hint">الصق الرمز الذي وصلك في البريد، ثم اختر كلمة مرور جديدة من 12 حرفًا على الأقل.</p>
+          <label for="resetCode" data-i18n="field.code">رمز الاستعادة</label><input id="resetCode" type="text" required autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="64" dir="ltr">
+          <label for="resetPassword" data-i18n="field.newPassword">كلمة المرور الجديدة</label><input id="resetPassword" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+          <label for="resetPasswordConfirm" data-i18n="field.confirmPassword">تأكيد كلمة المرور</label><input id="resetPasswordConfirm" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+          <button class="primary full" id="resetSubmit" type="submit" data-i18n="reset.submit">حفظ كلمة المرور</button>
+          <button type="button" class="link-btn" data-back-to-login data-i18n="back.login">العودة إلى تسجيل الدخول</button>
+          <p id="resetMessage" class="form-message" role="status" aria-live="polite"></p>
         </form>
       </section>
     </section>

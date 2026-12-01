@@ -1,10 +1,26 @@
-import { RateLimitMiddleware } from '../src/security/rate-limit.middleware';
+import {
+  AUTH_PER_ACCOUNT_LIMIT,
+  AUTH_PER_IP_LIMIT,
+  RateLimitMiddleware,
+  resetRateLimitBucketsForTests,
+} from '../src/security/rate-limit.middleware';
 
 describe('RateLimitMiddleware', () => {
   const middleware = new RateLimitMiddleware();
-  let sequence = 0;
-  function request(path: string, ip = `198.51.100.${++sequence}`) {
-    const req = { originalUrl: path, ip, socket: { remoteAddress: ip } } as any;
+  // Behind Render without TRUST_PROXY_HOPS every client shares the proxy address.
+  const PROXY_IP = '10.0.0.1';
+
+  beforeEach(() => resetRateLimitBucketsForTests());
+
+  function call(path: string, options: { ip?: string; email?: string; method?: string } = {}) {
+    const ip = options.ip ?? PROXY_IP;
+    const req = {
+      method: options.method ?? 'POST',
+      originalUrl: path,
+      ip,
+      socket: { remoteAddress: ip },
+      body: options.email === undefined ? undefined : { email: options.email, password: 'x' },
+    } as any;
     const headers: Record<string, string> = {};
     const res = {
       setHeader: (key: string, value: string) => { headers[key] = value; },
@@ -13,32 +29,60 @@ describe('RateLimitMiddleware', () => {
       json: jest.fn(),
     } as any;
     const next = jest.fn();
-    return { req, res, next, headers };
+    middleware.use(req, res, next);
+    return { res, next, headers, body: res.json.mock.calls[0]?.[0] };
   }
 
-  it('allows five auth requests per IP and blocks the sixth with Retry-After', () => {
-    const ip = `203.0.113.${++sequence}`;
-    for (let i = 0; i < 5; i++) {
-      const call = request('/api/auth/login', ip);
-      middleware.use(call.req, call.res, call.next);
-      expect(call.next).toHaveBeenCalledTimes(1);
+  it('limits one account to 5 login attempts per minute and explains the wait', () => {
+    for (let i = 0; i < AUTH_PER_ACCOUNT_LIMIT; i++) {
+      expect(call('/api/auth/login', { email: 'saad@example.com' }).next).toHaveBeenCalledTimes(1);
     }
-    const blocked = request('/api/auth/login', ip);
-    middleware.use(blocked.req, blocked.res, blocked.next);
+    const blocked = call('/api/auth/login', { email: 'SAAD@example.com ' });
     expect(blocked.res.statusCode).toBe(429);
-    expect(blocked.headers['Retry-After']).toBeDefined();
     expect(blocked.next).not.toHaveBeenCalled();
+    expect(blocked.body.code).toBe('RATE_LIMITED');
+    expect(blocked.body.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+    expect(blocked.body.retryAfterSeconds).toBeLessThanOrEqual(60);
+    expect(blocked.headers['Retry-After']).toBe(String(blocked.body.retryAfterSeconds));
+    expect(blocked.body.message).toContain(`${blocked.body.retryAfterSeconds} seconds`);
+  });
+
+  it('does not block other users who share the same proxy IP', () => {
+    for (let i = 0; i < AUTH_PER_ACCOUNT_LIMIT + 1; i++) call('/api/auth/login', { email: 'one@example.com' });
+    expect(call('/api/auth/login', { email: 'two@example.com' }).next).toHaveBeenCalledTimes(1);
+  });
+
+  it('never blocks registration because of failed logins', () => {
+    for (let i = 0; i < AUTH_PER_ACCOUNT_LIMIT + 3; i++) call('/api/auth/login', { email: 'new@example.com' });
+    expect(call('/api/auth/login', { email: 'new@example.com' }).res.statusCode).toBe(429);
+    expect(call('/api/auth/register', { email: 'new@example.com' }).next).toHaveBeenCalledTimes(1);
+    expect(call('/api/auth/password-reset/request', { email: 'new@example.com' }).next).toHaveBeenCalledTimes(1);
+  });
+
+  it('still caps attempts per client IP across many accounts', () => {
+    const ip = '203.0.113.9';
+    for (let i = 0; i < AUTH_PER_IP_LIMIT; i++) {
+      expect(call('/api/auth/login', { ip, email: `user${i}@example.com` }).next).toHaveBeenCalledTimes(1);
+    }
+    expect(call('/api/auth/login', { ip, email: 'another@example.com' }).res.statusCode).toBe(429);
+    expect(call('/api/auth/login', { ip: '203.0.113.10', email: 'another@example.com' }).next).toHaveBeenCalledTimes(1);
+  });
+
+  it('limits requests without an email per IP only', () => {
+    for (let i = 0; i < AUTH_PER_IP_LIMIT; i++) call('/api/auth/password-reset/confirm', { ip: '198.51.100.7' });
+    expect(call('/api/auth/password-reset/confirm', { ip: '198.51.100.7' }).res.statusCode).toBe(429);
+  });
+
+  it('does not count CORS preflight requests', () => {
+    for (let i = 0; i < 50; i++) call('/api/auth/login', { method: 'OPTIONS' });
+    expect(call('/api/auth/login', { email: 'preflight@example.com' }).next).toHaveBeenCalledTimes(1);
   });
 
   it('shares the general API bucket across endpoints for the same IP', () => {
-    const ip = `203.0.113.${++sequence}`;
+    const ip = '203.0.113.50';
     for (let i = 0; i < 120; i++) {
-      const call = request(`/api/wallets?page=${i}`, ip);
-      middleware.use(call.req, call.res, call.next);
-      expect(call.next).toHaveBeenCalledTimes(1);
+      expect(call(`/api/wallets?page=${i}`, { ip, method: 'GET' }).next).toHaveBeenCalledTimes(1);
     }
-    const blocked = request('/api/transfers', ip);
-    middleware.use(blocked.req, blocked.res, blocked.next);
-    expect(blocked.res.statusCode).toBe(429);
+    expect(call('/api/transfers', { ip }).res.statusCode).toBe(429);
   });
 });

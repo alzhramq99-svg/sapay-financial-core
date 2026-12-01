@@ -6,6 +6,25 @@ const scrypt = promisify(scryptCallback);
 const TTL = 900;
 const TOKEN_ISSUER = 'sapay-api';
 const TOKEN_AUDIENCE = 'sapay-client';
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Error bodies carry a stable `code` so clients can show localized (AR/EN) messages. */
+export function authError(code: string, message: string) {
+  return { code, message };
+}
+export function normalizeEmail(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+export function assertValidEmail(email: string): void {
+  if (!EMAIL_PATTERN.test(email) || email.length > 254) {
+    throw new BadRequestException({ statusCode: 400, ...authError('INVALID_EMAIL', 'A valid email is required') });
+  }
+}
+export function assertValidPassword(password: unknown): asserts password is string {
+  if (typeof password !== 'string' || password.length < 12 || password.length > 128) {
+    throw new BadRequestException({ statusCode: 400, ...authError('WEAK_PASSWORD', 'Password must be 12–128 characters') });
+  }
+}
 @Injectable()
 export class AuthService {
   constructor(private readonly db: DatabaseService) {}
@@ -14,7 +33,7 @@ export class AuthService {
     if (!value || value.length < 32) throw new Error('AUTH_TOKEN_SECRET must be set to at least 32 characters.');
     return value;
   }
-  private async hashPassword(password: string): Promise<string> {
+  async hashPassword(password: string): Promise<string> {
     const salt = randomBytes(16);
     const hash = await scrypt(password, salt, 64) as Buffer;
     return `scrypt:${salt.toString('hex')}:${hash.toString('hex')}`;
@@ -53,10 +72,10 @@ export class AuthService {
     } catch { throw new UnauthorizedException('Invalid or expired access token'); }
   }
   async register(input: { email: string; password: string }) {
-    const email = typeof input?.email === 'string' ? input.email.trim().toLowerCase() : '';
+    const email = normalizeEmail(input?.email);
     const password = input?.password;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new BadRequestException('A valid email is required');
-    if (typeof password !== 'string' || password.length < 12 || password.length > 128) throw new BadRequestException('Password must be 12–128 characters');
+    assertValidEmail(email);
+    assertValidPassword(password);
     const passwordHash = await this.hashPassword(password);
     try {
       const result = await this.db.query(`INSERT INTO app_users (external_ref,email,password_hash) VALUES ($1,$1,$2) RETURNING id,email`,[email,passwordHash]);
@@ -64,17 +83,23 @@ export class AuthService {
       if (!user) throw new Error('User registration did not return a record');
       return { user:{id:user.id,email:user.email}, accessToken:this.issueToken(user.id), tokenType:'Bearer', expiresIn:TTL };
     } catch (error: any) {
-      if (error?.code === '23505') throw new ConflictException('An account with this email already exists');
+      // The existing account is left untouched (no update, no deletion of its wallets).
+      if (error?.code === '23505') {
+        throw new ConflictException({ statusCode: 409, ...authError('EMAIL_ALREADY_REGISTERED',
+          'An account with this email already exists. Sign in instead, or use "Forgot password?" to set a new password.') });
+      }
       throw error;
     }
   }
   async login(input: { email: string; password: string }) {
-    const email = typeof input?.email === 'string' ? input.email.trim().toLowerCase() : '';
+    const email = normalizeEmail(input?.email);
     const password = typeof input?.password === 'string' ? input.password : '';
     const result = await this.db.query(`SELECT id,email,password_hash FROM app_users WHERE email=$1 AND status='ACTIVE'`,[email]);
     const user = result.rows[0];
     const valid = user?.password_hash ? await this.verifyPassword(password,user.password_hash) : false;
-    if (!valid || !user) throw new UnauthorizedException('Invalid email or password');
+    if (!valid || !user) {
+      throw new UnauthorizedException({ statusCode: 401, ...authError('INVALID_CREDENTIALS', 'Invalid email or password') });
+    }
     return { user:{id:user.id,email:user.email}, accessToken:this.issueToken(user.id), tokenType:'Bearer', expiresIn:TTL };
   }
 }

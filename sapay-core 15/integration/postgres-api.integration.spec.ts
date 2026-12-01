@@ -423,11 +423,15 @@ describe('PostgreSQL API integration (isolated test database only)', () => {
     expect(invalidToken.status).toBe(401);
   });
 
-  it('rate limits repeated login attempts', async () => {
+  it('rate limits repeated login attempts for one account without blocking registration', async () => {
     const attempts = await Promise.all(Array.from({length:6}, () => fetch(`${baseUrl}/api/auth/login?probe=rate-limit-test`, {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:'nobody@example.test',password:'wrong-password'})})));
-    expect(attempts.slice(0,4).every(r => r.status === 401)).toBe(true);
-    expect(attempts[4]!.status).toBe(429);
+    expect(attempts.slice(0,5).every(r => r.status === 401)).toBe(true);
     expect(attempts[5]!.status).toBe(429);
+    const body = await attempts[5]!.json() as {code:string;retryAfterSeconds:number};
+    expect(body.code).toBe('RATE_LIMITED');
+    expect(body.retryAfterSeconds).toBeGreaterThan(0);
+    const register = await fetch(`${baseUrl}/api/auth/register`, {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:`after-limit-${randomUUID()}@example.test`,password:'another-secure-password-2026'})});
+    expect(register.status).toBe(201);
   });
 
 });
