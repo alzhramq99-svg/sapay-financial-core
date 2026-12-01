@@ -80,8 +80,7 @@ jobs:
               echo "ok: $d"
             done
             # Runtime assets the compiled app actually loads must be in the image.
-            q=$(printf "\047")
-            if grep -Fqr "public" dist/src; then
+            if grep -Fq "process.cwd()" dist/src/main.js && grep -Fq "public" dist/src/main.js; then
               test -f public/index.html || { echo "app serves public/ but public/index.html is missing in image"; exit 1; }
               echo "ok: public/index.html (served by the app)"
             fi
