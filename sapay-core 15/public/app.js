@@ -481,7 +481,8 @@ function startCooldown(key, seconds) {
 }
 function showAuthError(key, error) {
   if (error && error.status === 429) { startCooldown(key, error.retryAfter || 60); return; }
-  message(COOLDOWN_TARGETS[key].message, (error && error.message) || t('err.generic'));
+  const text = error && error.status ? error.message : t('err.generic');
+  message(COOLDOWN_TARGETS[key].message, text || t('err.generic'));
 }
 
 // ---- Views: sign in / register, forgot password, set new password ----
