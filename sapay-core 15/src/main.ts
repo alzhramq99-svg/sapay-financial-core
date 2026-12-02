@@ -5,9 +5,12 @@ import { join } from 'path';
 const helmet = require('helmet') as () => (req: any, res: any, next: (error?: Error) => void) => void;
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { parseTrustProxyHops } from './security/trust-proxy';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
+  const trustProxyHops = parseTrustProxyHops(process.env.TRUST_PROXY_HOPS);
+  if (trustProxyHops > 0) app.getHttpAdapter().getInstance().set('trust proxy', trustProxyHops);
   app.setGlobalPrefix('api');
   const allowedOrigins = new Set([
     'https://sapay-api.onrender.com',
