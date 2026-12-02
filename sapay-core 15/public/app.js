@@ -101,7 +101,7 @@ async function api(path, options = {}) {
   }
   return data;
 }
-function message(id, text, ok = false) { const el = $(id); el.textContent = text || ''; el.classList.toggle('success', !!ok); }
+function message(id, text, ok = false) { const el = $(id); el.textContent = text || ''; el.classList.toggle('success', !!ok); el.classList.remove('waiting'); }
 // Native Face ID is opt-in and uses iOS Keychain protected by the current biometric set.
 const biometricServer='sapay-financial-core';
 async function enrollFaceId(email,password){
@@ -144,7 +144,8 @@ function setAuthMode(mode) {
   $('registerTab').classList.toggle('active', mode === 'register');
   $('authTitle').textContent = t(mode + '.title');
   $('authHint').textContent = t(mode + '.hint');
-  if (!cooldownActive('auth')) $('authSubmit').textContent = t(mode + '.submit');
+  $('authSubmit').textContent = t(mode + '.submit');
+  $('authSubmit').disabled = cooldownActive(authCooldownKey(mode));
   $('forgotLink').hidden = mode !== 'login';
   $('password').minLength = mode === 'login' ? 1 : 12;
   $('password').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
@@ -163,15 +164,16 @@ $('togglePassword').addEventListener('click', () => {
 $('authForm').addEventListener('invalid', () => message('authMessage', t('invalid.form')), true);
 $('authForm').addEventListener('submit', async (event) => {
   event.preventDefault(); const button = $('authSubmit');
-  if (cooldownActive('auth')) return;
+  const authMode = state.authMode;
+  if (cooldownActive(authCooldownKey(authMode))) return;
   button.disabled = true; message('authMessage', t('checking'));
   try {
-    const result = await api('/auth/' + (state.authMode === 'login' ? 'login' : 'register'), { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
+    const result = await api('/auth/' + (authMode === 'login' ? 'login' : 'register'), { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
     state.token = result.accessToken; state.user = result.user; sessionStorage.setItem('sapay_access_token', state.token);
     await showDashboard();
-    if(state.authMode==='login') await enrollFaceId($('email').value.trim(),$('password').value);
-  } catch (error) { showAuthError('auth', error); }
-  finally { if (!cooldownActive('auth')) button.disabled = false; }
+    if(authMode==='login') await enrollFaceId($('email').value.trim(),$('password').value);
+  } catch (error) { showAuthError(authCooldownKey(authMode), error); }
+  finally { button.disabled = cooldownActive(authCooldownKey(state.authMode)); }
 });
 function logout(show = true) {
   state.token = ''; state.user = null; state.wallets = []; sessionStorage.removeItem('sapay_access_token');
@@ -444,12 +446,14 @@ if (state.token) {
 
 // ---- Rate-limit countdown (HTTP 429): disables the form's button until the wait is over ----
 const COOLDOWN_TARGETS = {
-  auth: { button: 'authSubmit', message: 'authMessage' },
+  'auth-login': { button: 'authSubmit', message: 'authMessage', mode: 'login' },
+  'auth-register': { button: 'authSubmit', message: 'authMessage', mode: 'register' },
   faceid: { button: 'faceIdLogin', message: 'biometricMessage' },
   forgot: { button: 'forgotSubmit', message: 'forgotMessage' },
   reset: { button: 'resetSubmit', message: 'resetMessage' },
 };
 const cooldowns = {};
+function authCooldownKey(mode) { return 'auth-' + mode; }
 function cooldownActive(key) { return Boolean(cooldowns[key] && cooldowns[key].until > Date.now()); }
 function startCooldown(key, seconds) {
   const target = COOLDOWN_TARGETS[key];
@@ -459,13 +463,17 @@ function startCooldown(key, seconds) {
     const left = Math.ceil((until - Date.now()) / 1000);
     const el = $(target.message);
     if (left > 0) {
-      $(target.button).disabled = true;
-      el.textContent = t('err.RATE_LIMITED', { s: left }); el.classList.remove('success'); el.classList.add('waiting');
+      if (!target.mode || state.authMode === target.mode) {
+        $(target.button).disabled = true;
+        el.textContent = t('err.RATE_LIMITED', { s: left }); el.classList.remove('success'); el.classList.add('waiting');
+      }
       return;
     }
     clearInterval(cooldowns[key].timer); cooldowns[key] = null;
-    $(target.button).disabled = false;
-    el.classList.remove('waiting'); message(target.message, t('rate.ready'), true);
+    if (!target.mode || state.authMode === target.mode) {
+      $(target.button).disabled = false;
+      el.classList.remove('waiting'); message(target.message, t('rate.ready'), true);
+    }
   };
   cooldowns[key] = { until, timer: setInterval(tick, 1000) };
   tick();
@@ -545,6 +553,8 @@ function applyAuthLanguage() {
   toggle.setAttribute('lang', authLang === 'en' ? 'ar' : 'en');
   $('password').placeholder = t('password.placeholder');
   $('togglePassword').textContent = $('password').type === 'text' ? t('password.hide') : t('password.show');
+  message('forgotMessage', '');
+  message('resetMessage', '');
   setAuthMode(state.authMode);
 }
 $('authLangToggle').addEventListener('click', () => {
