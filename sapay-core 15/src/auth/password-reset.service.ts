@@ -130,9 +130,9 @@ export class PasswordResetService {
     if (!TOKEN_PATTERN.test(token)) throw invalidToken();
     const password = input?.password;
     assertValidPassword(password);
-    const passwordHash = await this.auth.hashPassword(password);
     const tokenHash = hashResetToken(token);
 
+    // Reject invalid, expired, or already-used codes before running the expensive scrypt hash.
     // Read the owner without locking so both reset flows acquire locks in the same order:
     // app_users first, then password_reset_tokens. The token is revalidated after the lock.
     const owner = await this.db.query<{ user_id: string }>(
@@ -140,6 +140,8 @@ export class PasswordResetService {
         WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now()`, [tokenHash]);
     const userId = owner.rows[0]?.user_id;
     if (!userId) throw invalidToken();
+
+    const passwordHash = await this.auth.hashPassword(password);
 
     await this.db.withTransaction(async (client) => {
       const lockedUser = await client.query<{ id: string }>(
