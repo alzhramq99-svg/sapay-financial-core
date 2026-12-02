@@ -12,6 +12,8 @@ services:
     envVars:
       - key: APP_HOST
         value: 0.0.0.0
+      - key: TRUST_PROXY_HOPS
+        value: "1"
       - key: DATABASE_SSL
         value: "false"
       - key: AUTH_TOKEN_SECRET

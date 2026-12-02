@@ -5,8 +5,10 @@ import { NextFunction, Request, Response } from 'express';
 type Bucket = { count: number; resetAt: number };
 const buckets = new Map<string, Bucket>();
 const WINDOW_MS = 60_000;
-const MAX_BUCKETS = 10_000;
+export const RATE_LIMIT_MAX_BUCKETS = 10_000;
+export const RATE_LIMIT_MAX_ACCOUNT_BUCKETS = RATE_LIMIT_MAX_BUCKETS / 2;
 const API_LIMIT = 120;
+let accountBucketCount = 0;
 
 /**
  * Auth endpoints are limited on two independent keys, each per endpoint:
@@ -37,6 +39,22 @@ function accountKey(body: unknown): string | null {
   return createHash('sha256').update(normalized).digest('base64url').slice(0, 22);
 }
 
+function deleteBucket(key: string): void {
+  if (buckets.delete(key) && key.startsWith('acct:')) accountBucketCount -= 1;
+}
+
+/** Keep the cache bounded without turning memory pressure into a service-wide 429. */
+function makeRoomForBucket(): void {
+  if (buckets.size < RATE_LIMIT_MAX_BUCKETS) return;
+  // Prefer evicting an IP bucket so account-specific brute-force protection survives
+  // source-IP churn. Account buckets are separately capped below half the total.
+  for (const key of buckets.keys()) {
+    if (key.startsWith('ip:')) { deleteBucket(key); return; }
+  }
+  const oldest = buckets.keys().next().value as string | undefined;
+  if (oldest) deleteBucket(oldest);
+}
+
 function reject(res: Response, retryAfter: number, message: string): void {
   res.setHeader('Retry-After', String(retryAfter));
   res.status(429).json({ statusCode: 429, code: 'RATE_LIMITED', message, retryAfterSeconds: retryAfter });
@@ -58,9 +76,9 @@ export class RateLimitMiddleware implements NestMiddleware {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const now = Date.now();
 
-    if (++requestsSinceSweep >= 256 || buckets.size >= MAX_BUCKETS) {
+    if (++requestsSinceSweep >= 256) {
       for (const [bucketKey, bucket] of buckets) {
-        if (bucket.resetAt <= now) buckets.delete(bucketKey);
+        if (bucket.resetAt <= now) deleteBucket(bucketKey);
       }
       requestsSinceSweep = 0;
     }
@@ -69,21 +87,23 @@ export class RateLimitMiddleware implements NestMiddleware {
       ? [[`ip:${ip}:${path}`, AUTH_PER_IP_LIMIT]]
       : [[`ip:${ip}:api`, API_LIMIT]];
     const account = isAuth ? accountKey(req.body) : null;
-    if (account) checks.push([`acct:${account}:${path}`, AUTH_PER_ACCOUNT_LIMIT]);
-
-    // Check capacity before mutating any bucket so a rejected request cannot partially
-    // consume a key or allocate an account bucket after the IP limit is already reached.
-    const newBucketCount = checks.filter(([key]) => !buckets.has(key)).length;
-    if (buckets.size + newBucketCount > MAX_BUCKETS) {
-      reject(res, 60, 'Rate limit capacity reached; retry shortly');
-      return;
+    if (account) {
+      const key = `acct:${account}:${path}`;
+      // Once the account cache is full, keep enforcing existing account buckets and
+      // rely on the IP bucket for new accounts until expired entries are swept.
+      if (buckets.has(key) || accountBucketCount < RATE_LIMIT_MAX_ACCOUNT_BUCKETS) {
+        checks.push([key, AUTH_PER_ACCOUNT_LIMIT]);
+      }
     }
 
     for (const [key, limit] of checks) {
       let bucket = buckets.get(key);
       if (!bucket || bucket.resetAt <= now) {
+        if (bucket) deleteBucket(key);
+        makeRoomForBucket();
         bucket = { count: 0, resetAt: now + WINDOW_MS };
         buckets.set(key, bucket);
+        if (key.startsWith('acct:')) accountBucketCount += 1;
       }
       bucket.count += 1;
       if (bucket.count > limit) {
@@ -101,5 +121,6 @@ export class RateLimitMiddleware implements NestMiddleware {
 /** Test helper: clears all in-memory buckets. */
 export function resetRateLimitBucketsForTests(): void {
   buckets.clear();
+  accountBucketCount = 0;
   requestsSinceSweep = 0;
 }
