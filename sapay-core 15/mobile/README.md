@@ -3,7 +3,8 @@
 This folder packages the existing Arabic SApay web interface as an iOS app using Capacitor. It does not reimplement wallet or API logic.
 
 ## Requirements
-- Node.js 20+
+
+- Node.js 22+ (matches `package.json`)
 - macOS with Xcode 16+ for iOS builds (the cloud workflow uses a GitHub-hosted macOS runner)
 - Active Apple Developer Program membership and App Store Connect access for device distribution through TestFlight
 
@@ -11,49 +12,47 @@ This folder packages the existing Arabic SApay web interface as an iOS app using
 
 ```bash
 cd "sapay-core 15/mobile"
-npm install
-npm run copy:web
-npx cap add ios
-npx cap sync ios
+npm ci
+npm run cap:add:ios
+npm run cap:sync
 ```
 
-The web bundle is copied from `../public`; `runtime-config.js` points to the HTTPS demo API. The generated CocoaPods workspace (`ios/App/App.xcworkspace`) must be used for Xcode builds so the Capacitor framework is linked. API calls and authentication remain served by the existing backend. No secrets or real-money integrations are included in this app shell.
+The committed lockfile makes dependency installation reproducible. `cap:sync` copies the existing SApay web assets from `../public`, builds the biometric bridge, syncs Capacitor, configures Face ID and iOS appearance, and generates/configures the app icon. The generated CocoaPods workspace (`ios/App/App.xcworkspace`) must be used for Xcode builds so the Capacitor framework is linked. API calls and authentication remain served by the existing backend. No secrets or real-money integrations are included in this app shell.
 
 ## Cloud build and TestFlight
 
-The workflow is `.github/workflows/ios-testflight.yml` and is manually dispatched from GitHub Actions. It runs on a GitHub-hosted macOS runner, generates the Capacitor iOS project, archives and exports an App Store IPA, stores the IPA as a short-lived workflow artifact, and uploads it to TestFlight.
+The app has two cloud build paths. **Codemagic** uses the App Store Connect integration for automatic signing and produces a signed IPA artifact; its `codemagic.yaml` keeps TestFlight and App Store submission disabled. **GitHub Actions** runs `.github/workflows/ios-testflight.yml` manually, generates the same Capacitor iOS project, and produces a signed IPA artifact. Its `upload_to_testflight` input defaults to false; only an explicit true enables the separate TestFlight upload step. Both paths use Node.js 22 and `npm ci`, Bundle ID `Com.saadaligroup.sapay`, marketing version 1.0, and unique build numbers.
 
-Before running the workflow, configure these GitHub Actions repository secrets:
+For GitHub Actions, configure the four signing secrets below to create the signed IPA artifact. The three App Store Connect API secrets are required only when `upload_to_testflight` is explicitly enabled. Codemagic uses its separate App Store Connect integration and does not read these GitHub secrets:
 
 | Secret | Purpose |
 |---|---|
 | `IOS_DISTRIBUTION_CERTIFICATE_BASE64` | Base64-encoded Apple Distribution certificate exported as a password-protected `.p12` |
 | `IOS_CERTIFICATE_PASSWORD` | Password used to export the `.p12` |
-| `IOS_PROVISIONING_PROFILE_BASE64` | Base64-encoded App Store provisioning profile for `com.saadaligroup.sapay` |
+| `IOS_PROVISIONING_PROFILE_BASE64` | Base64-encoded App Store provisioning profile for `Com.saadaligroup.sapay` |
 | `IOS_TEAM_ID` | Apple Developer Team ID |
 | `APP_STORE_CONNECT_ISSUER_ID` | App Store Connect API issuer ID |
 | `APP_STORE_CONNECT_API_KEY_ID` | App Store Connect API key ID |
-| `APP_STORE_CONNECT_API_PRIVATE_KEY` | Contents of the App Store Connect API private key (.p8) |
+| `APP_STORE_CONNECT_API_PRIVATE_KEY` | Contents of the App Store Connect API private key (`.p8`) |
 
 Do not commit certificates, private keys, provisioning profiles, passwords, or API keys. Add them only under GitHub repository Settings → Secrets and variables → Actions. Never paste them into chat.
 
 ### Apple-side prerequisites
 
 1. The Apple Developer Program membership must be active.
-2. Register the explicit App ID / Bundle ID `com.saadaligroup.sapay`.
+2. Register the explicit App ID / Bundle ID `Com.saadaligroup.sapay`.
 3. Create the app record in App Store Connect using the same Bundle ID.
 4. Create an Apple Distribution certificate and an App Store provisioning profile for that App ID.
 5. Create an App Store Connect API key with the required app upload access and configure the secrets above.
-6. Confirm the app's privacy disclosures, support URL, privacy policy URL, screenshots, review notes, and other metadata before submission.
+6. Confirm the app's privacy disclosures, support URL, privacy policy URL, screenshots, review notes, and other metadata before App Store submission.
 
-The workflow does not bypass Apple's enrollment or signing requirements. Until the membership is active and all secrets and Apple-side records exist, a signed IPA and TestFlight upload cannot complete.
+The GitHub workflow first checks that the Capacitor Bundle ID matches the registered app, then validates the four signing secrets, the usable Apple Distribution identity, and an unexpired provisioning profile matching both the Bundle ID and Team ID. It checks and parses the App Store Connect API credentials only when TestFlight upload is explicitly enabled. These credentials are not shared between GitHub Actions and Codemagic. Apple enrollment and signing requirements still apply.
 
 ## App identity
 
 - App name: SApay
-- Bundle ID: `com.saadaligroup.sapay`
+- Bundle ID: `Com.saadaligroup.sapay`
 - SKU: `SAPAY-IOS-001`
+- App Store Connect primary language: Arabic
+- App Store Connect version record: 1.0
 - Demo API only; no real-money transfers or live bank integrations.
-## Signing preflight safeguards
-
-The cloud TestFlight workflow validates that all seven required GitHub Actions secrets are present before attempting a device build. It also parses the App Store Connect API private key, verifies the imported Apple Distribution identity is usable, and checks that the provisioning profile is unexpired and matches both the expected bundle identifier and Apple Team ID. The mobile package currently has no committed npm lockfile, so the workflow intentionally uses `npm install` rather than `npm ci`.
