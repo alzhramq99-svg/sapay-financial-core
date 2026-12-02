@@ -41,3 +41,39 @@ describe('AuthService access tokens', () => {
     expect(() => service.verifyToken(token({ sub: 'user-1', iss: 'sapay-api', aud: 'sapay-client', iat: now, exp: now + 900 }, { alg: 'HS256', typ: 'NOT-JWT' }))).toThrow();
   });
 });
+
+describe('AuthService registration and login messages', () => {
+  beforeEach(() => { process.env.AUTH_TOKEN_SECRET = 'unit-test-secret-that-is-long-enough-123456'; });
+  afterAll(() => { delete process.env.AUTH_TOKEN_SECRET; });
+
+  it('reports an existing email with a stable code and does not touch the existing account', async () => {
+    const statements: string[] = [];
+    const db = {
+      query: jest.fn(async (sql: string) => {
+        statements.push(sql);
+        throw Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' });
+      }),
+    };
+    const service = new AuthService(db as any);
+    await expect(service.register({ email: ' Saad@Example.com ', password: 'a-long-password-1' })).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'EMAIL_ALREADY_REGISTERED', message: expect.stringContaining('Forgot password?') },
+    });
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).toMatch(/^INSERT INTO app_users/);
+    expect(statements.join(' ')).not.toMatch(/UPDATE|DELETE/i);
+  });
+
+  it('validates email and password with stable codes', async () => {
+    const service = new AuthService({ query: jest.fn() } as any);
+    await expect(service.register({ email: 'bad', password: 'a-long-password-1' })).rejects.toMatchObject({ response: { code: 'INVALID_EMAIL' } });
+    await expect(service.register({ email: 'ok@example.com', password: 'short' })).rejects.toMatchObject({ response: { code: 'WEAK_PASSWORD' } });
+  });
+
+  it('uses one generic message for unknown email and wrong password', async () => {
+    const service = new AuthService({ query: jest.fn(async () => ({ rows: [] })) } as any);
+    await expect(service.login({ email: 'nobody@example.com', password: 'whatever-123' })).rejects.toMatchObject({
+      status: 401, response: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' },
+    });
+  });
+});

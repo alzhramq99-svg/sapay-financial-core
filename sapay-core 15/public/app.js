@@ -1,6 +1,70 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const state = { token: sessionStorage.getItem('sapay_access_token') || '', user: null, wallets: [], authMode: 'login' };
+// Auth screens are bilingual (Arabic default, English optional). Messages are chosen by the
+// stable `code` returned by the API, so server wording never leaks into the UI untranslated.
+const I18N = {
+  ar: {
+    'tab.login': 'تسجيل الدخول', 'tab.register': 'حساب جديد',
+    'field.email': 'البريد الإلكتروني', 'field.password': 'كلمة المرور', 'field.code': 'رمز الاستعادة',
+    'field.newPassword': 'كلمة المرور الجديدة', 'field.confirmPassword': 'تأكيد كلمة المرور',
+    'login.title': 'مرحبًا بعودتك', 'login.hint': 'سجّل الدخول للوصول إلى محفظتك التجريبية.', 'login.submit': 'دخول آمن',
+    'register.title': 'أنشئ حساب SApay', 'register.hint': 'استخدم بريدًا تجريبيًا وكلمة مرور من 12 حرفًا على الأقل.', 'register.submit': 'إنشاء الحساب',
+    'password.show': 'إظهار كلمة المرور', 'password.hide': 'إخفاء كلمة المرور', 'password.placeholder': 'كلمة المرور',
+    'forgot.link': 'نسيت كلمة المرور؟', 'forgot.title': 'نسيت كلمة المرور؟',
+    'forgot.hint': 'أدخل بريدك وسنرسل إليه رابطًا ورمزًا لإعادة تعيين كلمة المرور إذا كان مسجلًا لدينا.',
+    'forgot.submit': 'أرسل تعليمات الاستعادة', 'forgot.haveCode': 'لديّ رمز بالفعل',
+    'forgot.sent': 'إذا كان هذا البريد مسجلًا فستصلك رسالة خلال دقائق. تحقق من البريد الوارد والرسائل غير المرغوب فيها، ثم اضغط «لديّ رمز بالفعل».',
+    'reset.title': 'تعيين كلمة مرور جديدة', 'reset.hint': 'الصق الرمز الذي وصلك في البريد، ثم اختر كلمة مرور جديدة من 12 حرفًا على الأقل.',
+    'reset.submit': 'حفظ كلمة المرور', 'reset.mismatch': 'كلمتا المرور غير متطابقتين.', 'reset.missingCode': 'الصق رمز الاستعادة من رسالة البريد.',
+    'reset.done': 'تم تحديث كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.', 'reset.faceIdCleared': 'تم إلغاء Face ID المحفوظ؛ فعّله مجددًا بعد تسجيل الدخول.',
+    'back.login': 'العودة إلى تسجيل الدخول', 'checking': 'جارٍ التحقق…', 'sending': 'جارٍ الإرسال…',
+    'faceid.button': '◉ تسجيل الدخول باستخدام Face ID',
+    'err.INVALID_EMAIL': 'أدخل بريدًا إلكترونيًا صحيحًا.',
+    'err.WEAK_PASSWORD': 'يجب أن تكون كلمة المرور من 12 إلى 128 حرفًا.',
+    'err.INVALID_CREDENTIALS': 'البريد الإلكتروني أو كلمة المرور غير صحيحة. إن نسيت كلمة المرور فاضغط «نسيت كلمة المرور؟».',
+    'err.EMAIL_ALREADY_REGISTERED': 'يوجد حساب بهذا البريد بالفعل، وبياناته ومحافظه محفوظة كما هي. سجّل الدخول، أو استخدم «نسيت كلمة المرور؟» لتعيين كلمة مرور جديدة.',
+    'err.RESET_TOKEN_INVALID': 'رمز الاستعادة غير صالح أو منتهي الصلاحية أو استُخدم من قبل. اطلب رمزًا جديدًا.',
+    'err.RATE_LIMITED': 'محاولات كثيرة خلال وقت قصير. يمكنك المحاولة مجددًا بعد {s} ثانية.',
+    'rate.ready': 'يمكنك المحاولة الآن.', 'err.generic': 'تعذر إكمال الطلب. حاول مرة أخرى.',
+    'invalid.form': 'تحقق من البريد الإلكتروني وكلمة المرور ومتطلبات الحقول.',
+  },
+  en: {
+    'tab.login': 'Sign in', 'tab.register': 'New account',
+    'field.email': 'Email', 'field.password': 'Password', 'field.code': 'Reset code',
+    'field.newPassword': 'New password', 'field.confirmPassword': 'Confirm password',
+    'login.title': 'Welcome back', 'login.hint': 'Sign in to reach your demo wallet.', 'login.submit': 'Secure sign in',
+    'register.title': 'Create a SApay account', 'register.hint': 'Use a test email and a password of at least 12 characters.', 'register.submit': 'Create account',
+    'password.show': 'Show password', 'password.hide': 'Hide password', 'password.placeholder': 'Password',
+    'forgot.link': 'Forgot password?', 'forgot.title': 'Forgot your password?',
+    'forgot.hint': 'Enter your email. If it is registered, we will send a link and a code to reset your password.',
+    'forgot.submit': 'Send reset instructions', 'forgot.haveCode': 'I already have a code',
+    'forgot.sent': 'If this email is registered, a message is on its way. Check your inbox and spam folder, then tap “I already have a code”.',
+    'reset.title': 'Set a new password', 'reset.hint': 'Paste the code from the email, then choose a new password of at least 12 characters.',
+    'reset.submit': 'Save password', 'reset.mismatch': 'The passwords do not match.', 'reset.missingCode': 'Paste the reset code from the email.',
+    'reset.done': 'Your password was updated. Sign in with the new password.', 'reset.faceIdCleared': 'Saved Face ID sign-in was removed; turn it on again after signing in.',
+    'back.login': 'Back to sign in', 'checking': 'Checking…', 'sending': 'Sending…',
+    'faceid.button': '◉ Sign in with Face ID',
+    'err.INVALID_EMAIL': 'Enter a valid email address.',
+    'err.WEAK_PASSWORD': 'The password must be 12–128 characters.',
+    'err.INVALID_CREDENTIALS': 'Incorrect email or password. If you forgot your password, tap “Forgot password?”.',
+    'err.EMAIL_ALREADY_REGISTERED': 'An account with this email already exists; its data and wallets are unchanged. Sign in, or use “Forgot password?” to set a new password.',
+    'err.RESET_TOKEN_INVALID': 'This reset code is invalid, expired or already used. Request a new one.',
+    'err.RATE_LIMITED': 'Too many attempts in a short time. You can try again in {s} seconds.',
+    'rate.ready': 'You can try again now.', 'err.generic': 'The request could not be completed. Please try again.',
+    'invalid.form': 'Check the email, the password and the field requirements.',
+  },
+};
+let authLang = (() => { try { return localStorage.getItem('sapay_auth_lang') === 'en' ? 'en' : 'ar'; } catch { return 'ar'; } })();
+function t(key, vars = {}) {
+  const text = I18N[authLang][key] ?? I18N.ar[key] ?? key;
+  return text.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ''));
+}
+function errorText(data, status, retryAfter) {
+  if (status === 429) return t('err.RATE_LIMITED', { s: retryAfter });
+  if (data && data.code && I18N.ar['err.' + data.code]) return t('err.' + data.code);
+  return t('err.generic');
+}
 const money = (minor) => { try { return BigInt(minor || '0').toLocaleString('en-US'); } catch { return '0'; } };
 const headers = () => ({ 'Content-Type': 'application/json', ...(state.token ? { Authorization: 'Bearer ' + state.token } : {}) });
 // Capacitor iOS WebViews commonly use https://localhost, not capacitor://. Detect the native bridge explicitly.
@@ -29,11 +93,15 @@ async function api(path, options = {}) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401 && state.token) logout(false);
-    throw new Error(data.message || 'تعذر إكمال الطلب. حاول مرة أخرى.');
+    const retryAfter = response.status === 429
+      ? Math.max(1, Math.min(3600, Number(data.retryAfterSeconds) || Number(response.headers.get('Retry-After')) || 60)) : 0;
+    const error = new Error(errorText(data, response.status, retryAfter));
+    error.code = data.code || ''; error.status = response.status; error.retryAfter = retryAfter;
+    throw error;
   }
   return data;
 }
-function message(id, text, ok = false) { const el = $(id); el.textContent = text || ''; el.classList.toggle('success', !!ok); }
+function message(id, text, ok = false) { const el = $(id); el.textContent = text || ''; el.classList.toggle('success', !!ok); el.classList.remove('waiting'); }
 // Native Face ID is opt-in and uses iOS Keychain protected by the current biometric set.
 const biometricServer='sapay-financial-core';
 async function enrollFaceId(email,password){
@@ -62,8 +130,11 @@ $('faceIdLogin').addEventListener('click',async()=>{
     state.token=result.accessToken;state.user=result.user;
     sessionStorage.setItem('sapay_access_token',state.token);
     await showDashboard();
-  }catch(error){message('biometricMessage',error.message||'تعذر استخدام Face ID. استخدم كلمة المرور.');}
-  finally{button.disabled=false;}
+  }catch(error){
+    if(error.status===429)startCooldown('faceid',error.retryAfter);
+    else message('biometricMessage',error.message||'تعذر استخدام Face ID. استخدم كلمة المرور.');
+  }
+  finally{if(!cooldownActive('faceid'))button.disabled=false;}
 });
 initializeFaceId();
 function toast(text) { const el = $('toast'); el.textContent = text; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2600); }
@@ -71,9 +142,11 @@ function setAuthMode(mode) {
   state.authMode = mode;
   $('loginTab').classList.toggle('active', mode === 'login');
   $('registerTab').classList.toggle('active', mode === 'register');
-  $('authTitle').textContent = mode === 'login' ? 'مرحبًا بعودتك' : 'أنشئ حساب SApay';
-  $('authHint').textContent = mode === 'login' ? 'سجّل الدخول للوصول إلى محفظتك التجريبية.' : 'استخدم بريدًا تجريبيًا وكلمة مرور من 12 حرفًا على الأقل.';
-  $('authSubmit').textContent = mode === 'login' ? 'دخول آمن' : 'إنشاء الحساب';
+  $('authTitle').textContent = t(mode + '.title');
+  $('authHint').textContent = t(mode + '.hint');
+  $('authSubmit').textContent = t(mode + '.submit');
+  $('authSubmit').disabled = authRequestInFlight || cooldownActive(authCooldownKey(mode));
+  $('forgotLink').hidden = mode !== 'login';
   $('password').minLength = mode === 'login' ? 1 : 12;
   $('password').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
   message('authMessage', '');
@@ -85,19 +158,23 @@ $('togglePassword').addEventListener('click', () => {
   const field = $('password'); const button = $('togglePassword');
   const visible = field.type === 'password';
   field.type = visible ? 'text' : 'password';
-  button.textContent = visible ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور';
+  button.textContent = visible ? t('password.hide') : t('password.show');
   button.setAttribute('aria-pressed', String(visible));
 });
-$('authForm').addEventListener('invalid', () => message('authMessage', 'تحقق من البريد الإلكتروني وكلمة المرور ومتطلبات الحقول.'), true);
+$('authForm').addEventListener('invalid', () => message('authMessage', t('invalid.form')), true);
+let authRequestInFlight = false;
 $('authForm').addEventListener('submit', async (event) => {
-  event.preventDefault(); const button = $('authSubmit'); button.disabled = true; message('authMessage', 'جارٍ التحقق…');
+  event.preventDefault(); const button = $('authSubmit');
+  const authMode = state.authMode;
+  if (cooldownActive(authCooldownKey(authMode))) return;
+  authRequestInFlight = true; button.disabled = true; message('authMessage', t('checking'));
   try {
-    const result = await api('/auth/' + (state.authMode === 'login' ? 'login' : 'register'), { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
+    const result = await api('/auth/' + (authMode === 'login' ? 'login' : 'register'), { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
     state.token = result.accessToken; state.user = result.user; sessionStorage.setItem('sapay_access_token', state.token);
     await showDashboard();
-    if(state.authMode==='login') await enrollFaceId($('email').value.trim(),$('password').value);
-  } catch (error) { message('authMessage', error.message); }
-  finally { button.disabled = false; }
+    if(authMode==='login') await enrollFaceId($('email').value.trim(),$('password').value);
+  } catch (error) { showAuthError(authCooldownKey(authMode), error); }
+  finally { authRequestInFlight = false; button.disabled = cooldownActive(authCooldownKey(state.authMode)); }
 });
 function logout(show = true) {
   state.token = ''; state.user = null; state.wallets = []; sessionStorage.removeItem('sapay_access_token');
@@ -366,4 +443,135 @@ if (state.token) {
     openAction('transfer',state.wallets[0].id);
   });
   $('accountLogout').addEventListener('click',()=>logout());
+})();
+
+// ---- Rate-limit countdown (HTTP 429): disables the form's button until the wait is over ----
+const COOLDOWN_TARGETS = {
+  'auth-login': { button: 'authSubmit', message: 'authMessage', mode: 'login' },
+  'auth-register': { button: 'authSubmit', message: 'authMessage', mode: 'register' },
+  faceid: { button: 'faceIdLogin', message: 'biometricMessage' },
+  forgot: { button: 'forgotSubmit', message: 'forgotMessage' },
+  reset: { button: 'resetSubmit', message: 'resetMessage' },
+};
+const cooldowns = {};
+function authCooldownKey(mode) { return 'auth-' + mode; }
+function cooldownActive(key) { return Boolean(cooldowns[key] && cooldowns[key].until > Date.now()); }
+function startCooldown(key, seconds) {
+  const target = COOLDOWN_TARGETS[key];
+  clearInterval(cooldowns[key]?.timer);
+  const until = Date.now() + Math.max(1, seconds) * 1000;
+  const tick = () => {
+    const left = Math.ceil((until - Date.now()) / 1000);
+    const el = $(target.message);
+    if (left > 0) {
+      if (!target.mode || state.authMode === target.mode) {
+        $(target.button).disabled = true;
+        el.textContent = t('err.RATE_LIMITED', { s: left }); el.classList.remove('success'); el.classList.add('waiting');
+      }
+      return;
+    }
+    clearInterval(cooldowns[key].timer); cooldowns[key] = null;
+    if (!target.mode || state.authMode === target.mode) {
+      $(target.button).disabled = false;
+      el.classList.remove('waiting'); message(target.message, t('rate.ready'), true);
+    }
+  };
+  cooldowns[key] = { until, timer: setInterval(tick, 1000) };
+  tick();
+}
+function showAuthError(key, error) {
+  if (error && error.status === 429) { startCooldown(key, error.retryAfter || 60); return; }
+  const text = error && error.status ? error.message : t('err.generic');
+  message(COOLDOWN_TARGETS[key].message, text || t('err.generic'));
+}
+
+// ---- Views: sign in / register, forgot password, set new password ----
+function showAuthView(view) {
+  $('authForm').hidden = view !== 'auth';
+  $('forgotForm').hidden = view !== 'forgot';
+  $('resetForm').hidden = view !== 'reset';
+  document.querySelector('.auth-panel .tabs').hidden = view !== 'auth';
+  const focus = { auth: 'email', forgot: 'forgotEmail', reset: 'resetCode' }[view];
+  if (focus) $(focus).focus({ preventScroll: true });
+}
+$('forgotLink').addEventListener('click', () => {
+  $('forgotEmail').value = $('email').value.trim(); message('forgotMessage', ''); showAuthView('forgot');
+});
+$('haveCodeLink').addEventListener('click', () => { message('resetMessage', ''); showAuthView('reset'); });
+document.querySelectorAll('[data-back-to-login]').forEach((button) => button.addEventListener('click', () => {
+  setAuthMode('login'); showAuthView('auth');
+}));
+
+$('forgotForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (cooldownActive('forgot')) return;
+  const email = $('forgotEmail').value.trim();
+  if (!$('forgotEmail').checkValidity() || !email) { message('forgotMessage', t('err.INVALID_EMAIL')); return; }
+  const button = $('forgotSubmit'); button.disabled = true; message('forgotMessage', t('sending'));
+  try {
+    await api('/auth/password-reset/request', { method: 'POST', body: JSON.stringify({ email }) });
+    // Same text whether or not the email is registered.
+    message('forgotMessage', t('forgot.sent'), true);
+  } catch (error) { showAuthError('forgot', error); }
+  finally { if (!cooldownActive('forgot')) button.disabled = false; }
+});
+
+$('resetForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (cooldownActive('reset')) return;
+  const token = $('resetCode').value.trim();
+  const password = $('resetPassword').value;
+  if (!token) { message('resetMessage', t('reset.missingCode')); return; }
+  if (password.length < 12 || password.length > 128) { message('resetMessage', t('err.WEAK_PASSWORD')); return; }
+  if (password !== $('resetPasswordConfirm').value) { message('resetMessage', t('reset.mismatch')); return; }
+  const button = $('resetSubmit'); button.disabled = true; message('resetMessage', t('checking'));
+  try {
+    await api('/auth/password-reset/confirm', { method: 'POST', body: JSON.stringify({ token, password }) });
+    $('resetForm').reset();
+    // A saved Face ID login would still hold the old password; remove it.
+    let faceIdNote = '';
+    try {
+      if (window.SApayBiometric?.isNative && await window.SApayBiometric.hasCredentials(biometricServer)) {
+        await window.SApayBiometric.clearCredentials(biometricServer);
+        $('faceIdLogin').hidden = true;
+        faceIdNote = ' ' + t('reset.faceIdCleared');
+      }
+    } catch { /* best effort */ }
+    setAuthMode('login'); showAuthView('auth');
+    $('password').value = '';
+    message('authMessage', t('reset.done') + faceIdNote, true);
+  } catch (error) { showAuthError('reset', error); }
+  finally { if (!cooldownActive('reset')) button.disabled = false; }
+});
+
+// ---- Language toggle for the sign-in screens ----
+function applyAuthLanguage() {
+  const panel = document.querySelector('.auth-panel');
+  panel.setAttribute('lang', authLang);
+  panel.setAttribute('dir', authLang === 'en' ? 'ltr' : 'rtl');
+  panel.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  const toggle = $('authLangToggle');
+  toggle.textContent = authLang === 'en' ? 'العربية' : 'English';
+  toggle.setAttribute('lang', authLang === 'en' ? 'ar' : 'en');
+  $('password').placeholder = t('password.placeholder');
+  $('togglePassword').textContent = $('password').type === 'text' ? t('password.hide') : t('password.show');
+  message('forgotMessage', '');
+  message('resetMessage', '');
+  setAuthMode(state.authMode);
+}
+$('authLangToggle').addEventListener('click', () => {
+  authLang = authLang === 'en' ? 'ar' : 'en';
+  try { localStorage.setItem('sapay_auth_lang', authLang); } catch { /* storage may be unavailable */ }
+  applyAuthLanguage();
+});
+applyAuthLanguage();
+
+// ---- Reset link from the email: https://…/#reset=<code> ----
+(() => {
+  const match = /^#reset=([A-Za-z0-9_-]{20,64})$/.exec(window.location.hash || '');
+  if (!match) return;
+  $('resetCode').value = match[1];
+  // Remove the code from the address bar and history.
+  try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch { /* ignore */ }
+  showAuthView('reset');
 })();

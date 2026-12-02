@@ -94,3 +94,6 @@ input::placeholder{color:#777166}input:focus,select:focus{border-color:#d6b66b;b
 .demo-card-event:last-child{border-bottom:0}
 .demo-card-event small{color:var(--muted);font-size:12px}
 @media(max-width:420px){.demo-card-controls{flex-direction:column}.demo-card-event{align-items:flex-start;flex-direction:column;gap:2px}}
+
+/* Auth: language toggle, forgot-password link, rate-limit countdown */
+.auth-lang-row{display:flex;justify-content:flex-end;margin:-8px 0 8px}.link-btn{background:transparent;border:0;color:#e4c77d;font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:8px 2px;text-decoration:underline;text-underline-offset:3px}.forgot-link{display:block;margin:10px auto 0}#forgotForm .link-btn,#resetForm .link-btn{display:block;margin:8px auto 0}.auth-panel[dir="ltr"] .auth-lang-row{justify-content:flex-start}.form-message.waiting{color:#e4c77d}
