@@ -157,3 +157,6 @@ The normal `npm test` command continues to run unit tests only. Integration test
 - Access tokens require `iss=sapay-api` and `aud=sapay-client`, in addition to HS256 signature, `iat`, and a maximum 15-minute lifetime. Deploying this change invalidates tokens issued by earlier builds; users must sign in again.
 - The demo web server sends a restrictive same-origin Content Security Policy and browser security headers. Keep JavaScript and CSS in same-origin external files; do not add inline scripts or styles without revisiting the policy.
 - These controls improve the private/demo beta baseline; they are not a substitute for an external security assessment before public financial use.
+
+## Continuous integration
+GitHub Actions validates unit tests and the production build, isolated PostgreSQL integration/security tests, Docker image contents and non-root runtime, iOS simulator packaging, and an Android debug APK. These checks build artifacts only; they do not publish to an app store or deploy the Render service.
