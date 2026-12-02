@@ -63,7 +63,7 @@ function t(key, vars = {}) {
 function errorText(data, status, retryAfter) {
   if (status === 429) return t('err.RATE_LIMITED', { s: retryAfter });
   if (data && data.code && I18N.ar['err.' + data.code]) return t('err.' + data.code);
-  return (data && typeof data.message === 'string' && data.message) || t('err.generic');
+  return t('err.generic');
 }
 const money = (minor) => { try { return BigInt(minor || '0').toLocaleString('en-US'); } catch { return '0'; } };
 const headers = () => ({ 'Content-Type': 'application/json', ...(state.token ? { Authorization: 'Bearer ' + state.token } : {}) });
@@ -561,5 +561,5 @@ applyAuthLanguage();
   $('resetCode').value = match[1];
   // Remove the code from the address bar and history.
   try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch { /* ignore */ }
-  if (!state.token) showAuthView('reset');
+  showAuthView('reset');
 })();
