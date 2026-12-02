@@ -145,7 +145,7 @@ function setAuthMode(mode) {
   $('authTitle').textContent = t(mode + '.title');
   $('authHint').textContent = t(mode + '.hint');
   $('authSubmit').textContent = t(mode + '.submit');
-  $('authSubmit').disabled = cooldownActive(authCooldownKey(mode));
+  $('authSubmit').disabled = authRequestInFlight || cooldownActive(authCooldownKey(mode));
   $('forgotLink').hidden = mode !== 'login';
   $('password').minLength = mode === 'login' ? 1 : 12;
   $('password').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
@@ -162,18 +162,19 @@ $('togglePassword').addEventListener('click', () => {
   button.setAttribute('aria-pressed', String(visible));
 });
 $('authForm').addEventListener('invalid', () => message('authMessage', t('invalid.form')), true);
+let authRequestInFlight = false;
 $('authForm').addEventListener('submit', async (event) => {
   event.preventDefault(); const button = $('authSubmit');
   const authMode = state.authMode;
   if (cooldownActive(authCooldownKey(authMode))) return;
-  button.disabled = true; message('authMessage', t('checking'));
+  authRequestInFlight = true; button.disabled = true; message('authMessage', t('checking'));
   try {
     const result = await api('/auth/' + (authMode === 'login' ? 'login' : 'register'), { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
     state.token = result.accessToken; state.user = result.user; sessionStorage.setItem('sapay_access_token', state.token);
     await showDashboard();
     if(authMode==='login') await enrollFaceId($('email').value.trim(),$('password').value);
   } catch (error) { showAuthError(authCooldownKey(authMode), error); }
-  finally { button.disabled = cooldownActive(authCooldownKey(state.authMode)); }
+  finally { authRequestInFlight = false; button.disabled = cooldownActive(authCooldownKey(state.authMode)); }
 });
 function logout(show = true) {
   state.token = ''; state.user = null; state.wallets = []; sessionStorage.removeItem('sapay_access_token');
