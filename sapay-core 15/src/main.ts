@@ -22,6 +22,7 @@ async function bootstrap(): Promise<void> {
     'https://sapay-financial-core-git-main-saad-ali5.vercel.app',
     'https://preview-5ff9da3c1ceb6ae4.codeagent-mobile.com',
     'https://preview-452ee9a41b3a2935.codeagent-mobile.com',
+    'https://preview-77295c2382b3ba36.codeagent-mobile.com',
   ]);
   app.enableCors({
     origin: (origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void) => {
