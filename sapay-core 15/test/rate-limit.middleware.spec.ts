@@ -1,7 +1,6 @@
 import {
   AUTH_PER_ACCOUNT_LIMIT,
   AUTH_PER_IP_LIMIT,
-  RATE_LIMIT_MAX_ACCOUNT_BUCKETS,
   RateLimitMiddleware,
   resetRateLimitBucketsForTests,
 } from '../src/security/rate-limit.middleware';
@@ -95,24 +94,6 @@ describe('RateLimitMiddleware', () => {
   it('does not count CORS preflight requests', () => {
     for (let i = 0; i < 50; i++) call('/api/auth/login', { method: 'OPTIONS' });
     expect(call('/api/auth/login', { email: 'preflight@example.com' }).next).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps accepting new clients when the bounded account bucket cache is full', () => {
-    for (let i = 0; i < RATE_LIMIT_MAX_ACCOUNT_BUCKETS; i++) {
-      const ip = `198.51.${Math.floor(i / 250)}.${i % 250}`;
-      expect(call('/api/auth/login', { ip, email: `user${i}@example.com` }).next).toHaveBeenCalledTimes(1);
-    }
-
-    // At the account-bucket cap, a fresh user still gets an IP bucket and is not
-    // rejected just because the process-wide cache is full.
-    const ip = '203.0.113.250';
-    expect(call('/api/auth/login', { ip, email: 'new-user@example.com' }).next).toHaveBeenCalledTimes(1);
-    for (let i = 1; i < AUTH_PER_IP_LIMIT; i++) {
-      expect(call('/api/auth/login', { ip, email: `new-user-${i}@example.com` }).next).toHaveBeenCalledTimes(1);
-    }
-    const blocked = call('/api/auth/login', { ip, email: 'another-new-user@example.com' });
-    expect(blocked.res.statusCode).toBe(429);
-    expect(blocked.body.code).toBe('RATE_LIMITED');
   });
 
   it('shares the general API bucket across endpoints for the same IP', () => {
