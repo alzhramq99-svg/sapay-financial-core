@@ -1,6 +1,6 @@
 // Regression tests for issue #58: the Face ID bridge security model documented
 // in mobile/src/biometric-core.ts (that file refers to this spec by name).
-import { BiometricPlugin, createBiometricBridge, ERROR, MESSAGES, SERVER } from '../mobile/src/biometric-core';
+import { BiometricPlugin, createBiometricBridge, ERROR, FACE_ID_REENROLL_REQUIRED, MESSAGES, SERVER } from '../mobile/src/biometric-core';
 
 const BIOMETRY_CURRENT_SET = 42;
 
@@ -42,7 +42,7 @@ describe('Face ID bridge (issue #58)', () => {
       getSecureCredentials: jest.fn(async () => { throw Object.assign(new Error('x'), { code: ERROR.NO_PROTECTED_CREDENTIALS_FOUND }); }),
     });
     const bridge = createBiometricBridge(impl, true, BIOMETRY_CURRENT_SET);
-    await expect(bridge.getCredentials()).rejects.toThrow(MESSAGES.reEnroll);
+    await expect(bridge.getCredentials()).rejects.toMatchObject({ message: MESSAGES.reEnroll, code: FACE_ID_REENROLL_REQUIRED });
     expect(impl.deleteCredentials).toHaveBeenCalledWith({ server: SERVER });
   });
 
@@ -78,6 +78,43 @@ describe('Face ID bridge (issue #58)', () => {
 describe('Face ID and logout in public/app.js (issue #58)', () => {
   // Imported lazily so the bridge tests above do not depend on the browser harness.
   const { loadApp } = require('./helpers/browser-harness') as typeof import('./helpers/browser-harness');
+
+  it.each([
+    [false, 'تم تفعيل Face ID على هذا الجهاز.'],
+    [true, 'تعذر تفعيل Face ID. يمكنك استخدام كلمة المرور.'],
+  ])('shows enrollment feedback on the open dashboard (save failure: %s)', async (fail: boolean, feedback: string) => {
+    const saveCredentials = jest.fn(async () => { if (fail) throw new Error('Keychain unavailable'); });
+    const app = loadApp({ biometric: {
+      isNative: true, isAvailable: async () => true, hasCredentials: async () => false, saveCredentials,
+    } });
+    app.context.confirm = () => true;
+    await app.login('alice@example.test', 'token-alice', 'user-a');
+    await app.serveDashboard('token-alice', []);
+
+    expect(saveCredentials).toHaveBeenCalledTimes(1);
+    expect(app.byId('authView').hidden).toBe(true);
+    expect(app.byId('toast').textContent).toBe(feedback);
+    expect(app.byId('toast').classList.contains('show')).toBe(true);
+  });
+
+  it.each([
+    [FACE_ID_REENROLL_REQUIRED, MESSAGES.reEnroll, true],
+    [undefined, MESSAGES.cancelled, false],
+  ])('only hides the Face ID button when re-enrollment is required (%s)', async (code, feedback, hidden) => {
+    const app = loadApp({ biometric: {
+      isNative: true, isAvailable: async () => true, hasCredentials: async () => true,
+      getCredentials: async () => { throw Object.assign(new Error(feedback), { code }); },
+    } });
+    await app.flush();
+    const button = app.byId('faceIdLogin');
+    expect(button.hidden).toBe(false);
+    await button.dispatch('click');
+    expect(button.hidden).toBe(hidden);
+    expect(button.disabled).toBe(false);
+    expect(app.byId('authSubmit').disabled).toBe(false);
+    expect(app.byId('biometricMessage').textContent).toBe(feedback);
+    expect(app.pending).toHaveLength(0);
+  });
 
   it('removes the stored Face ID credential when the user explicitly signs out (Vortex findings #7/#8)', async () => {
     const biometric = {
