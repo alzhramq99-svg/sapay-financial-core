@@ -46,10 +46,10 @@ async function enrollFaceId(email,password){
     if(!(await window.SApayBiometric.isAvailable()))return;
     if(window.confirm('هل تريد تفعيل تسجيل الدخول باستخدام Face ID على هذا الجهاز؟')){
       await window.SApayBiometric.saveCredentials(email,password,biometricServer);
-      message('biometricMessage','تم تفعيل Face ID على هذا الجهاز.',true);
+      toast('تم تفعيل Face ID على هذا الجهاز.');
       $('faceIdLogin').hidden=false;
     }
-  }catch{message('biometricMessage','تعذر تفعيل Face ID. يمكنك استخدام كلمة المرور.');}
+  }catch{toast('تعذر تفعيل Face ID. يمكنك استخدام كلمة المرور.');}
 }
 async function initializeFaceId(){
   if(!window.SApayBiometric?.isNative)return;
@@ -66,7 +66,10 @@ $('faceIdLogin').addEventListener('click',async()=>{
     state.token=result.accessToken;state.user=result.user;
     sessionStorage.setItem('sapay_access_token',state.token);
     await showDashboard();
-  }catch(error){message('biometricMessage',error.message||'تعذر استخدام Face ID. استخدم كلمة المرور.');}
+  }catch(error){
+    if(error?.code==='FACE_ID_REENROLL_REQUIRED')button.hidden=true;
+    message('biometricMessage',error.message||'تعذر استخدام Face ID. استخدم كلمة المرور.');
+  }
   finally{button.disabled=false;}
 });
 initializeFaceId();
