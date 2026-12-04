@@ -1,0 +1,59 @@
+/* SApay Developer Handoff, p. 1. Scoped and opt-in until the screen assets are ready. */
+:where([data-sapay-handoff]) {
+  --sa-background: #FFFFFF;
+  --sa-card: #FFFFFF;
+  --sa-card-border: #E5E7EB;
+  --sa-text: #0A1633;
+  --sa-secondary: #333333;
+  --sa-primary: #C9A227;
+  --sa-success: #16A34A;
+  --sa-error: #DC2626;
+  --sa-inactive: #9CA3AF;
+  --sa-card-brand-background: #0A1633;
+  --sa-card-brand-accent: #C9A227;
+
+  --sa-button-height: 48px;
+  --sa-button-radius: 12px;
+  --sa-button-font-size: 16px;
+  --sa-button-font-weight: 700;
+  --sa-card-radius: 16px;
+  --sa-card-gap: 16px;
+  --sa-title-card-gap: 12px;
+  --sa-card-button-gap: 16px;
+  --sa-button-nav-gap: 16px;
+  --sa-logo-header: 32px;
+  --sa-logo-navigation: 48px;
+
+  color-scheme: light;
+  background-color: var(--sa-background);
+  color: var(--sa-text);
+}
+
+:where([data-sapay-handoff][data-theme="dark"]) {
+  --sa-background: #0A1633;
+  --sa-card: #12204A;
+  --sa-card-border: #C9A227;
+  --sa-text: #FFFFFF;
+  --sa-secondary: #C9D1E3;
+
+  color-scheme: dark;
+}
+
+:where([data-sapay-handoff] .sa-card) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  border: 1px solid var(--sa-card-border);
+  border-radius: var(--sa-card-radius);
+  background-color: var(--sa-card);
+}
+
+:where([data-sapay-handoff] .sa-primary) {
+  box-sizing: border-box;
+  min-block-size: var(--sa-button-height);
+  border-radius: var(--sa-button-radius);
+  background-color: var(--sa-primary);
+  color: var(--sa-card-brand-background);
+  font-size: var(--sa-button-font-size);
+  font-weight: var(--sa-button-font-weight);
+  text-align: center;
+}
