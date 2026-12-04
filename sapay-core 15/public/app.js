@@ -124,8 +124,11 @@ function logout(show = true) {
   $('togglePassword').textContent = 'إظهار كلمة المرور'; $('togglePassword').setAttribute('aria-pressed','false');
   $('wallets').replaceChildren(); $('history').replaceChildren(); $('totalBalance').textContent = '—';
   $('homeHistory')?.replaceChildren();
+  journalRows = []; journalFilter = 'all'; journalError = ''; receipt = null;
+  $('shareReceiptBtn').disabled = false;
+  for (const id of ['receiptAmount','receiptDestination','receiptReference','receiptMessage']) $(id).textContent = '';
   if ($('accountEmail')) $('accountEmail').textContent = '—';
-  for (const id of ['actionDialog','walletDialog']) { if ($(id)?.open) $(id).close(); }
+  for (const id of ['actionDialog','walletDialog','receiptDialog']) { if ($(id)?.open) $(id).close(); }
   for (const id of ['actionForm','walletForm','inlineTransfer','serviceSimulation']) $(id)?.reset();
   $('simReview')?.replaceChildren(); $('inlineSource')?.replaceChildren();
   $('appView').hidden = true; $('authView').hidden = false; $('logoutBtn').hidden = true;
@@ -184,31 +187,79 @@ function renderWallets() {
   root.querySelectorAll('[data-send]').forEach(btn => btn.addEventListener('click', () => openAction('transfer', btn.dataset.send)));
 }
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function syncHomeHistory() {
-  const target=$('homeHistory');
-  if (!target) return;
-  const items=Array.from($('history').children).slice(0,3);
-  target.replaceChildren(...items.map(item=>item.cloneNode(true)));
+const journalLabels = {DEMO_CREDIT:'شحن رصيد تجريبي',TRANSFER:'تحويل بين محافظ',EXTERNAL_TRANSFER:'محاكاة تحويل خارجي'};
+let journalRows = [];
+let journalFilter = 'all';
+let journalError = '';
+let receipt = null;
+function paintHistory(root, rows, emptyText) {
+  if (!root) return;
+  if (!rows.length) {
+    const p = document.createElement('p'); p.className='empty'; p.textContent=emptyText; root.replaceChildren(p);
+    return;
+  }
+  root.innerHTML = rows.map(row => {
+    const credit = row.type === 'DEMO_CREDIT';
+    const posting = (row.postings || []).find(p => p.side === 'CREDIT') || (row.postings || [])[0];
+    const amount = posting?.amountMinor || '—'; const currency = posting?.currency || '';
+    const date = row.createdAt ? new Date(row.createdAt).toLocaleString('ar') : '';
+    const label = Object.hasOwn(journalLabels,row.type) ? journalLabels[row.type] : 'عملية تجريبية';
+    return `<div class="history-item"><div><div class="history-title">${label}</div><div class="history-meta">${escapeHtml(date)} · ${escapeHtml(row.status || 'مكتمل')}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}">${money(amount)} ${escapeHtml(currency)}</div></div>`;
+  }).join('');
+}
+function renderHistory() {
+  const filterButtons = document.querySelectorAll('[data-history-filter]');
+  filterButtons.forEach(button => button.setAttribute('aria-pressed',String(button.dataset.historyFilter===journalFilter)));
+  const results = journalFilter==='all' ? journalRows : journalRows.filter(row=>
+    journalFilter==='transfer' ? ['TRANSFER','EXTERNAL_TRANSFER'].includes(row.type) : journalFilter==='credit' && row.type==='DEMO_CREDIT'
+  );
+  paintHistory($('history'),results.slice(0,20),journalError || (journalFilter==='all'?'لا توجد عمليات مسجلة حتى الآن.':'لا توجد عمليات من هذا النوع.'));
 }
 async function loadHistory(session = state.session) {
   try {
     const rows = await api('/ledger/journals');
     if (state.session !== session) return;
-    const root = $('history');
-    if (!rows.length) { root.innerHTML = '<p class="empty">لا توجد عمليات مسجلة حتى الآن.</p>'; return; }
-    root.innerHTML = rows.slice(0, 20).map(row => {
-      const credit = row.type === 'DEMO_CREDIT'; const posting = (row.postings || []).find(p => p.side === (credit ? 'CREDIT' : 'CREDIT')) || (row.postings || [])[0];
-      const amount = posting?.amountMinor || '—'; const currency = posting?.currency || '';
-      const date = row.createdAt ? new Date(row.createdAt).toLocaleString('ar') : '';
-      return `<div class="history-item"><div><div class="history-title">${credit ? 'شحن رصيد تجريبي' : 'تحويل بين محافظ'}</div><div class="history-meta">${escapeHtml(date)} · ${escapeHtml(row.status || 'مكتمل')}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}">${money(amount)} ${escapeHtml(currency)}</div></div>`;
-    }).join('');
+    if (!Array.isArray(rows)) throw new Error('بيانات سجل العمليات غير متاحة.');
+    journalRows=rows; journalError='';
+    renderHistory();
+    paintHistory($('homeHistory'),journalRows.slice(0,3),'لا توجد عمليات مسجلة حتى الآن.');
   } catch (error) {
     if (state.session !== session) return;
-    $('history').innerHTML = '<p class="empty">' + escapeHtml(error.message) + '</p>';
-  } finally {
-    if (state.session === session) syncHomeHistory();
+    journalRows=[]; journalError=error.message;
+    for (const id of ['history','homeHistory']) {
+      const root=$(id);
+      if (!root) continue;
+      const empty=document.createElement('p'); empty.className='empty';
+      empty.textContent=error.message; root.replaceChildren(empty);
+    }
   }
 }
+function showReceipt(result,destination) {
+  if (result?.status !== 'COMPLETED' || !result.journalEntryId) return;
+  receipt = {
+    amount: money(result.amountMinor) + ' ' + result.currency,
+    destination: '•••• ' + destination.slice(-4),
+    reference: String(result.journalEntryId),
+  };
+  $('receiptAmount').textContent=receipt.amount;
+  $('receiptDestination').textContent=receipt.destination;
+  $('receiptReference').textContent=receipt.reference;
+  $('receiptMessage').textContent='';
+  $('receiptDialog').showModal();
+}
+$('shareReceiptBtn').addEventListener('click', async () => {
+  if (!receipt) return;
+  const current=receipt;
+  const text='SApay | إيصال تحويل تجريبي\nالمبلغ: '+current.amount+'\nمحفظة المستلم: '+current.destination+'\nالمرجع: '+current.reference+'\nلا توجد أموال حقيقية.';
+  const button=$('shareReceiptBtn'); button.disabled=true;
+  const report = (message)=>{ if (receipt===current && $('receiptDialog').open) $('receiptMessage').textContent=message; };
+  try {
+    if (navigator.share) await navigator.share({title:'إيصال SApay التجريبي',text});
+    else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); report('تم نسخ الإيصال.'); }
+    else report('المشاركة غير متاحة على هذا الجهاز.');
+  } catch(error) { if (error.name!=='AbortError') report('تعذّرت مشاركة الإيصال.'); }
+  finally { button.disabled=false; }
+});
 $('createWalletBtn').addEventListener('click', () => { message('walletMessage',''); $('walletDialog').showModal(); });
 $('walletForm').addEventListener('submit', async (event) => {
   event.preventDefault(); const button = event.submitter; button.disabled = true;
@@ -227,6 +278,7 @@ function openAction(type, walletId) {
 $('actionForm').addEventListener('submit', async (event) => {
   event.preventDefault(); const type = $('actionType').value; const walletId = $('sourceWallet').value; const amount = $('actionAmount').value;
   if (!/^[1-9][0-9]*$/.test(amount)) { message('actionMessage','أدخل مبلغًا صحيحًا أكبر من صفر.'); return; }
+  const session=state.session; let confirmation; let confirmedDestination;
   const button = $('actionSubmit'); button.disabled = true; message('actionMessage','جارٍ تنفيذ العملية التجريبية…');
   try {
     if (type === 'credit') {
@@ -243,10 +295,16 @@ $('actionForm').addEventListener('submit', async (event) => {
       if (BigInt(amount) > BigInt(source.balanceMinor || '0')) throw new Error('الرصيد التجريبي غير كافٍ.');
       const signature = [walletId, destination.toLowerCase(), amount, source.currency].join('|');
       if (pendingTransferSignature !== signature) { pendingTransferSignature = signature; pendingTransferKey = crypto.randomUUID(); }
-      await api('/transfers', { method:'POST', headers:{'Idempotency-Key':pendingTransferKey}, body:JSON.stringify({ fromWalletId:walletId, toWalletId:destination, amountMinor:amount, currency:source.currency }) });
+      confirmation=await api('/transfers', { method:'POST', headers:{'Idempotency-Key':pendingTransferKey}, body:JSON.stringify({ fromWalletId:walletId, toWalletId:destination, amountMinor:amount, currency:source.currency }) });
+      if (state.session!==session) return;
+      confirmedDestination=destination;
       pendingTransferSignature = null; pendingTransferKey = null;
     }
-    $('actionDialog').close(); toast('تم تسجيل العملية في قاعدة البيانات التجريبية.'); await refreshData();
+    if (state.session!==session) return;
+    $('actionDialog').close();
+    if (confirmation) showReceipt(confirmation, confirmedDestination);
+    if (!$('receiptDialog').open) toast('تم تسجيل العملية في قاعدة البيانات التجريبية.');
+    await refreshData();
   } catch (error) { message('actionMessage', error.message); }
   finally { button.disabled = false; }
 });
@@ -332,6 +390,16 @@ if (state.token) {
   if(walletHeading) pages.wallets.append(walletHeading);
   if(wallets) pages.wallets.append(wallets);
   if(historyHeading) pages.history.append(historyHeading);
+  const filters=document.createElement('div'); filters.className='sa-history-filters';
+  filters.setAttribute('role','group'); filters.setAttribute('aria-label','تصفية سجل العمليات');
+  for (const [key,label] of [['all','الكل'],['transfer','تحويل'],['bill','فواتير'],['credit','شحن']]) {
+    const button=document.createElement('button'); button.type='button';
+    button.dataset.historyFilter=key; button.textContent=label;
+    button.setAttribute('aria-pressed',String(key==='all'));
+    button.addEventListener('click',()=>{journalFilter=key;renderHistory();});
+    filters.append(button);
+  }
+  pages.history.append(filters);
   if(history) pages.history.append(history);
   const intro=(eyebrow,title,description)=>'<div class="page-intro"><div class="eyebrow">'+eyebrow+'</div><h2>'+title+'</h2><p>'+description+'</p></div>';
   // Card controls are a browser-session-only UI simulation; no card API or financial operations.
@@ -516,5 +584,10 @@ if (state.token) {
     const button=e.target.closest('[data-go]');
     if(button) go(button.dataset.go);
   });
+  $('receiptNewTransfer').addEventListener('click',()=>{
+    $('receiptDialog').close(); $('inlineTransfer').reset(); go('transfers');
+  });
+  $('receiptHome').addEventListener('click',()=>{ $('receiptDialog').close(); go('home'); });
+  $('receiptDialog').addEventListener('close',()=>{ if (!$('receiptDialog').open) receipt=null; });
   $('accountLogout').addEventListener('click',()=>logout());
 })();

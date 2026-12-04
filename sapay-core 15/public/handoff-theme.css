@@ -263,3 +263,34 @@ html[data-sapay-handoff] .tab.active {
   color: var(--sa-card-brand-background);
   box-shadow: none;
 }
+
+/* Demo receipts and journal filter bar, using the same tokens in both modes. */
+html[data-sapay-handoff] .sa-history-filters {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px; margin-block: 0 var(--sa-title-card-gap);
+}
+html[data-sapay-handoff] .sa-history-filters button {
+  min-width: 0; min-height: var(--sa-button-height); padding-inline: 4px;
+  color: var(--sa-text); background: var(--sa-card); border: 1px solid var(--sa-card-border);
+  border-radius: var(--sa-button-radius); font-size: var(--sa-type-row); font-weight: 700;
+}
+html[data-sapay-handoff] .sa-history-filters button[aria-pressed="true"] {
+  color: var(--sa-card-brand-background); background: var(--sa-primary);
+}
+html[data-sapay-handoff] .sa-receipt-check {
+  display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto;
+  border: 2px solid var(--sa-success); border-radius: 50%; color: var(--sa-text);
+}
+html[data-sapay-handoff] .sa-receipt > .small { text-align: center; }
+html[data-sapay-handoff] .sa-receipt-details {
+  display: grid; gap: 10px; padding: 14px; margin-block: 12px 16px;
+}
+html[data-sapay-handoff] .sa-receipt-details > div {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px;
+}
+html[data-sapay-handoff] .sa-receipt-details dd {
+  margin: 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+}
+html[data-sapay-handoff] .sa-receipt-details dt { color: var(--sa-secondary); }
+html[data-sapay-handoff] .sa-receipt-actions { display: grid; gap: 8px; }
+html[data-sapay-handoff] .sa-receipt-actions .outline-btn { min-height: 48px; }

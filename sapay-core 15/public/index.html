@@ -85,6 +85,22 @@
       <button class="primary full" id="actionSubmit" type="submit">تأكيد العملية التجريبية</button><p id="actionMessage" class="form-message" role="status"></p>
     </form>
   </dialog>
+  <dialog id="receiptDialog" class="dialog sa-receipt" aria-labelledby="receiptTitle">
+    <form method="dialog" class="dialog-head"><h2 id="receiptTitle">تم التحويل التجريبي</h2><button class="close-btn" aria-label="إغلاق">×</button></form>
+    <span class="sa-receipt-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg></span>
+    <p class="muted small">إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.</p>
+    <dl class="sa-card sa-receipt-details">
+      <div><dt>المبلغ</dt><dd id="receiptAmount" dir="ltr">—</dd></div>
+      <div><dt>محفظة المستلم</dt><dd id="receiptDestination" dir="ltr">—</dd></div>
+      <div><dt>مرجع العملية</dt><dd id="receiptReference" dir="ltr">—</dd></div>
+    </dl>
+    <div class="sa-receipt-actions">
+      <button id="shareReceiptBtn" class="primary full" type="button">مشاركة الإيصال</button>
+      <button id="receiptNewTransfer" class="outline-btn" type="button">تحويل جديد</button>
+      <button id="receiptHome" class="outline-btn" type="button">العودة للرئيسية</button>
+    </div>
+    <p id="receiptMessage" class="form-message" role="status"></p>
+  </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
