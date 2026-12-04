@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-sapay-handoff>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,6 +14,7 @@
   <meta name="description" content="SApay — نموذج محفظة رقمية تجريبي للسودان">
   <title>SApay | محفظتك الرقمية التجريبية</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/handoff-theme.css">
   <script src="/runtime-config.js"></script>
   <script src="/biometric-bridge.js"></script>
   <script src="/app.js" defer></script>
@@ -21,7 +22,7 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="SApay الصفحة الرئيسية"><span class="brand-mark">SA</span><span>SA<span class="brand-green">pay</span></span></a>
+    <a class="brand" href="/" aria-label="SApay الصفحة الرئيسية"><span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" alt="" width="32" height="32"></span><span>SApay</span></a>
     <div class="top-actions"><span class="demo-pill"><i></i> وضع تجريبي</span><button id="logoutBtn" class="text-btn" hidden>تسجيل الخروج</button></div>
   </header>
 
@@ -54,8 +55,8 @@
       <div class="welcome-row"><div><div class="eyebrow">لوحة المحفظة</div><h1>أهلًا بك في SApay</h1><p id="userEmail" class="muted"></p></div><span class="secure-label">● حساب تجريبي</span></div>
       <div class="notice"><strong>تنبيه:</strong> وضع تجريبي — لا توجد أموال حقيقية أو تحويلات بنكية.</div>
       <section class="balance-card">
-        <div class="balance-top"><span>إجمالي الأرصدة التجريبية</span><span class="balance-icon">◈</span></div>
-        <div id="totalBalance" class="total-balance">—</div>
+        <div class="balance-top"><span>إجمالي الأرصدة التجريبية</span><button id="toggleBalance" class="sa-balance-visibility" type="button" aria-controls="totalBalance" aria-pressed="false" aria-label="إخفاء الرصيد"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/><path class="sa-eye-slash" d="m4 4 16 16"/></svg></button></div>
+        <div id="totalBalance" class="total-balance sa-balance">—</div><p id="maskedBalance" hidden aria-label="الرصيد مخفي">••••••</p>
         <div class="balance-foot">يتم جلب الأرصدة مباشرة من قاعدة البيانات</div>
       </section>
       <div class="section-heading"><div><div class="eyebrow">إدارة أموالك</div><h2>محافظك</h2></div><button id="createWalletBtn" class="primary">＋ إنشاء محفظة</button></div>

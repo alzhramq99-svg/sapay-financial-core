@@ -123,6 +123,7 @@ function logout(show = true) {
   $('password').value = ''; $('password').type = 'password';
   $('togglePassword').textContent = 'إظهار كلمة المرور'; $('togglePassword').setAttribute('aria-pressed','false');
   $('wallets').replaceChildren(); $('history').replaceChildren(); $('totalBalance').textContent = '—';
+  $('homeHistory')?.replaceChildren();
   if ($('accountEmail')) $('accountEmail').textContent = '—';
   for (const id of ['actionDialog','walletDialog']) { if ($(id)?.open) $(id).close(); }
   for (const id of ['actionForm','walletForm','inlineTransfer','serviceSimulation']) $(id)?.reset();
@@ -142,6 +143,7 @@ async function refreshData() {
   // moved on by the time they resolve and the stale results must be dropped.
   const session = state.session;
   $('wallets').innerHTML = '<div class="panel loading">جارٍ تحديث المحافظ…</div>';
+  if ($('homeHistory')) $('homeHistory').innerHTML = '<p class="muted">جارٍ تحديث السجل…</p>';
   try {
     const wallets = await api('/demo/wallets');
     if (state.session !== session) return;
@@ -161,6 +163,7 @@ async function refreshData() {
     state.wallets = [];
     $('totalBalance').textContent = 'الرصيد غير متاح حاليًا';
     $('wallets').innerHTML = '<div class="panel empty">' + escapeHtml(error.message) + '</div>';
+    if ($('homeHistory')) $('homeHistory').textContent = 'تعذّر تحديث أحدث المعاملات.';
     if (!state.token) logout(false);
   }
 }
@@ -181,6 +184,12 @@ function renderWallets() {
   root.querySelectorAll('[data-send]').forEach(btn => btn.addEventListener('click', () => openAction('transfer', btn.dataset.send)));
 }
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function syncHomeHistory() {
+  const target=$('homeHistory');
+  if (!target) return;
+  const items=Array.from($('history').children).slice(0,3);
+  target.replaceChildren(...items.map(item=>item.cloneNode(true)));
+}
 async function loadHistory(session = state.session) {
   try {
     const rows = await api('/ledger/journals');
@@ -196,6 +205,8 @@ async function loadHistory(session = state.session) {
   } catch (error) {
     if (state.session !== session) return;
     $('history').innerHTML = '<p class="empty">' + escapeHtml(error.message) + '</p>';
+  } finally {
+    if (state.session === session) syncHomeHistory();
   }
 }
 $('createWalletBtn').addEventListener('click', () => { message('walletMessage',''); $('walletDialog').showModal(); });
@@ -250,6 +261,18 @@ if (state.token) {
   api('/demo/wallets').then(async () => { state.user = { email: 'حسابك' }; await showDashboard(); }).catch(() => logout(false));
 }
 
+/* Handoff matches the iPhone appearance without changing account preferences. */
+(function applyAppearance() {
+  const preference = window.matchMedia?.('(prefers-color-scheme: dark)');
+  const apply = () => {
+    const dark = preference?.matches === true;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0A1633' : '#FFFFFF');
+  };
+  apply();
+  preference?.addEventListener?.('change', apply);
+})();
+
 /* SApay multi-page experience: build page shell around existing live wallet modules */
 (function installMultiPageExperience(){
   const root=$('appView');
@@ -265,18 +288,46 @@ if (state.token) {
   const nav=document.createElement('nav');
   nav.className='app-nav'; nav.setAttribute('aria-label','التنقل الرئيسي');
   const definitions=[['home','⌂','الرئيسية'],['wallets','◈','محافظي'],['cards','▤','البطاقات'],['transfers','⇄','التحويل'],['services','▦','الخدمات'],['history','◷','العمليات'],['account','◎','حسابي'],['support','?','المساعدة'],['settings','⚙','الإعدادات']];
-  definitions.forEach(([key,icon,label],i)=>{
-    const button=document.createElement('button'); button.type='button'; button.className='nav-item'+(i===0?' active':'');
-    button.dataset.page=key; if(i===0)button.setAttribute('aria-current','page'); button.innerHTML='<span>'+icon+'</span>'+label; nav.append(button);
-  });
+  const navPaths = {
+    home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
+    history: '<path d="M6 6h12M6 12h12M6 18h8"/>',
+    cards: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>',
+    account: '<circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>'
+  };
+  for (const key of ['home','history','brand','cards','account']) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = key === 'brand' ? 'nav-item sa-nav-brand' : 'nav-item';
+    button.dataset.page = key === 'brand' ? 'home' : key;
+    if (key === 'brand') {
+      button.setAttribute('aria-label', 'SApay، العودة إلى الرئيسية');
+      button.innerHTML = '<span class="sa-logo sa-logo--navigation"><img src="/icons/sapay-handoff-circular.jpg" width="48" height="48" alt=""></span>';
+    } else {
+      button.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">'+navPaths[key]+'</svg>'+definitions.find(([name])=>name===key)[2];
+    }
+    if (key === 'home') { button.classList.add('active'); button.setAttribute('aria-current','page'); }
+    nav.append(button);
+  }
   notice?.after(nav);
   const makePage=(key)=>{const section=document.createElement('section');section.className='page-view'+(key==='home'?' active':'');section.dataset.view=key;return section;};
   const pages={}; definitions.forEach(([key])=>pages[key]=makePage(key));
   if(balance) pages.home.append(balance);
+  pages.home.querySelector('#toggleBalance')?.addEventListener('click', (event)=>{
+    const button=event.currentTarget;
+    const hide=button.getAttribute('aria-pressed')!=='true';
+    button.setAttribute('aria-pressed',String(hide));
+    button.setAttribute('aria-label',hide?'إظهار الرصيد':'إخفاء الرصيد');
+    $('totalBalance').hidden=hide;
+    $('maskedBalance').hidden=!hide;
+  });
+  const latest=document.createElement('section');
+  latest.className='sa-recent';
+  latest.innerHTML='<h2 class="sa-title">أحدث المعاملات</h2><div id="homeHistory" class="panel history-list" aria-live="polite"><p class="muted">جارٍ تحميل السجل…</p></div>';
+
   const shortcuts=document.createElement('div');shortcuts.className='home-shortcuts';
   shortcuts.innerHTML='<button class="shortcut-card" data-go="wallets" type="button"><span>◈</span><b>إدارة المحافظ</b><small>الأرصدة والمحافظ</small></button><button class="shortcut-card" data-go="transfers" type="button"><span>⇄</span><b>تحويل تجريبي</b><small>بين محافظ SApay</small></button><button class="shortcut-card" data-go="services" type="button"><span>▦</span><b>الخدمات</b><small>الفواتير والخدمات السودانية</small></button>';
   shortcuts.innerHTML += '<button class="shortcut-card" data-go="cards" type="button"><span>▤</span><b>البطاقات الافتراضية</b><small>معاينة تجريبية فقط</small></button>';
-  pages.home.append(shortcuts);
+  pages.home.append(shortcuts, latest);
   if(footer) pages.home.append(footer);
   if(walletHeading) pages.wallets.append(walletHeading);
   if(wallets) pages.wallets.append(wallets);
@@ -428,7 +479,7 @@ if (state.token) {
   pages.services.addEventListener('click',e=>{const item=e.target.closest('[data-institution]');if(item)toast('تم اختيار '+item.dataset.institution+' — عرض الرسوم والدفع غير متاحين في النسخة التجريبية.');});
   pages.account.innerHTML=intro('الإعدادات والملف الشخصي','حسابي','معلومات حسابك وروابط السياسات وقنوات المساعدة.')+
     '<div class="account-card panel"><span class="account-icon">◎</span><div><small>البريد الإلكتروني المسجل</small><strong id="accountEmail">—</strong><small>نوع البيئة</small><strong>نسخة تجريبية فقط</strong></div></div>'+
-    '<div class="account-links"><a href="/privacy.html">سياسة الخصوصية <span>←</span></a><a href="/support.html">الدعم والمساعدة <span>←</span></a><button id="accountLogout" type="button">تسجيل الخروج <span>←</span></button></div>'+
+    '<div class="account-links"><a href="/privacy.html">سياسة الخصوصية <span>←</span></a><button data-go="support" type="button">الدعم والمساعدة <span>←</span></button><button data-go="settings" type="button">الإعدادات <span>←</span></button><button id="accountLogout" type="button">تسجيل الخروج <span>←</span></button></div>'+
     '<div class="notice">لا تشارك كلمة المرور أو رموز الدخول. لا تستخدم بيانات مصرفية حقيقية داخل النسخة التجريبية.</div>';
   pages.support.innerHTML=intro('مركز المساعدة','كيف نساعدك؟','إرشادات استخدام النسخة التجريبية ومعلومات الدعم.')+
     '<div class="faq-list">'+
@@ -447,13 +498,23 @@ if (state.token) {
     '</div><div class="notice">لا تغيّر هذه الإعدادات طريقة معالجة البيانات أو صلاحيات الحساب. لا تدخل معلومات مالية أو شخصية حساسة في النسخة التجريبية.</div>';
   definitions.forEach(([key])=>root.append(pages[key]));
   const go=(key)=>{
-    definitions.forEach(([name])=>{pages[name].classList.toggle('active',name===key);const button=nav.querySelector('[data-page="'+name+'"]');button.classList.toggle('active',name===key);if(name===key)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
+    if (!pages[key]) return;
+    definitions.forEach(([name])=>pages[name].classList.toggle('active',name===key));
+    nav.querySelectorAll('[data-page]:not(.sa-nav-brand)').forEach(button=>{
+      const active=button.dataset.page===key;
+      button.classList.toggle('active',active);
+      if(active) button.setAttribute('aria-current','page');
+      else button.removeAttribute('aria-current');
+    });
     if(key==='transfers') populateTransfer();
     if(key==='history') loadHistory();
     if(key==='account') $('accountEmail').textContent=state.user?.email||'حسابك التجريبي';
     window.scrollTo({top:0,behavior:'smooth'});
   };
   nav.addEventListener('click',e=>{const button=e.target.closest('[data-page]');if(button)go(button.dataset.page);});
-  shortcuts.addEventListener('click',e=>{const button=e.target.closest('[data-go]');if(button)go(button.dataset.go);});
+  root.addEventListener('click', e=>{
+    const button=e.target.closest('[data-go]');
+    if(button) go(button.dataset.go);
+  });
   $('accountLogout').addEventListener('click',()=>logout());
 })();

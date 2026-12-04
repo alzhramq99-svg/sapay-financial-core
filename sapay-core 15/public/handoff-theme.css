@@ -125,3 +125,141 @@
   object-fit: contain;
   transform: translate(-50%, -50%);
 }
+
+/* Active wallet shell: preserve the existing controls and service routes. */
+html[data-sapay-handoff] {
+  --bg: var(--sa-background);
+  --surface: var(--sa-card);
+  --line: var(--sa-card-border);
+  --ink: var(--sa-text);
+  --muted: var(--sa-secondary);
+  --gold: var(--sa-primary);
+}
+html[data-sapay-handoff] body {
+  background: var(--sa-background);
+  color: var(--sa-text);
+}
+html[data-sapay-handoff] [hidden] { display: none !important; }
+html[data-sapay-handoff] .topbar,
+html[data-sapay-handoff] .app-nav,
+html[data-sapay-handoff] .dialog,
+html[data-sapay-handoff] .panel,
+html[data-sapay-handoff] .wallet-card,
+html[data-sapay-handoff] .balance-card,
+html[data-sapay-handoff] .shortcut-card,
+html[data-sapay-handoff] .directory-panel,
+html[data-sapay-handoff] .service-card,
+html[data-sapay-handoff] .faq-item,
+html[data-sapay-handoff] .account-links,
+html[data-sapay-handoff] .settings-list,
+html[data-sapay-handoff] .action-feature {
+  background: var(--sa-card);
+  color: var(--sa-text);
+  border-color: var(--sa-card-border);
+  box-shadow: none;
+}
+html[data-sapay-handoff] .notice,
+html[data-sapay-handoff] .demo-pill,
+html[data-sapay-handoff] .secure-label {
+  background: var(--sa-card);
+  color: var(--sa-text);
+  border-color: var(--sa-card-border);
+}
+html[data-sapay-handoff] :is(h1,h2,h3,h4,.brand,.history-title,.total-balance,.balance-top,.wallet-balance,.nav-item,.text-btn,.tab,.setting-row,.account-links > *,.demo-card-button,.account-card strong,.setting-row b) {
+  color: var(--sa-text);
+}
+html[data-sapay-handoff] :is(.muted,.eyebrow,.history-meta,.balance-foot,.page-intro p,.shortcut-card small,.wallet-meta,.faq-item p,.service-card p,.account-card small,.setting-row small,.footer-note) {
+  color: var(--sa-secondary);
+}
+html[data-sapay-handoff] :is(.section-heading h2,.welcome-row h1,.page-intro h2,.dialog-head h2,.auth-panel h2) {
+  font-size: var(--sa-type-title);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+html[data-sapay-handoff] :is(.history-title,.history-amount,.shortcut-card b) { font-size: var(--sa-type-row); }
+html[data-sapay-handoff] :is(.history-meta,.balance-foot,.shortcut-card small,.footer-note) { font-size: var(--sa-type-detail); }
+html[data-sapay-handoff] .balance-card { border-radius: var(--sa-card-radius); }
+html[data-sapay-handoff] .total-balance {
+  font-size: var(--sa-type-balance);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+html[data-sapay-handoff] .total-balance small { font-size: var(--sa-type-currency); }
+html[data-sapay-handoff] #maskedBalance {
+  margin: 0; font-size: var(--sa-type-balance); line-height: 1.25;
+}
+html[data-sapay-handoff] .sa-balance-visibility {
+  display: inline-grid; place-items: center; flex: 0 0 48px;
+  width: 48px; height: 48px; border: 0; border-radius: 12px;
+  background: transparent; color: var(--sa-text); cursor: pointer;
+}
+html[data-sapay-handoff] .sa-balance-visibility:not([aria-pressed="true"]) .sa-eye-slash { display: none; }
+html[data-sapay-handoff] :is(.primary,.primary:hover,.primary:active) {
+  background: var(--sa-primary);
+  color: var(--sa-card-brand-background);
+  min-height: var(--sa-button-height);
+  border-radius: var(--sa-button-radius);
+  font-size: var(--sa-button-font-size);
+  font-weight: var(--sa-button-font-weight);
+}
+html[data-sapay-handoff] :is(input,select,.tab,.outline-btn,.biometric-login,.subtle-btn) {
+  background: var(--sa-card);
+  color: var(--sa-text);
+  border-color: var(--sa-card-border);
+}
+html[data-sapay-handoff] :is(button,a,input,select,summary):focus-visible {
+  outline: 2px solid var(--sa-text);
+  outline-offset: 2px;
+}
+html[data-sapay-handoff] .app-nav {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  justify-items: stretch;
+  gap: 2px;
+  overflow: visible;
+}
+html[data-sapay-handoff] .nav-item {
+  min-width: 0;
+  min-height: 56px;
+  padding-inline: 2px;
+  font-size: .75rem;
+  line-height: 1.3;
+  flex-direction: column;
+}
+html[data-sapay-handoff] .nav-item[aria-current="page"] {
+  background: var(--sa-background);
+  border-color: currentColor;
+  font-weight: 800;
+}
+html[data-sapay-handoff] .nav-item svg { display: block; margin: 0 auto; }
+html[data-sapay-handoff] .sa-nav-brand { justify-content: center; }
+html[data-sapay-handoff] .sa-recent { margin: var(--sa-card-gap) 0; }
+html[data-sapay-handoff] .sa-recent h2 { margin: 0 0 var(--sa-title-card-gap); }
+html[data-sapay-handoff] .history-item > * { min-width: 0; overflow-wrap: anywhere; }
+html[data-sapay-handoff] :is(.history-amount,.history-amount.credit,.history-amount.debit) {
+  color: var(--sa-text);
+  unicode-bidi: isolate;
+  direction: ltr;
+}
+html[data-sapay-handoff] .history-amount.credit { border-inline-start: 3px solid var(--sa-success); padding-inline-start: 6px; }
+html[data-sapay-handoff] .history-amount.debit { border-inline-start: 3px solid var(--sa-error); padding-inline-start: 6px; }
+html[data-sapay-handoff] :is(#inlineTransfer,#actionForm) :is(input,select) { min-height: 48px; font-size: 1rem; }
+html[data-sapay-handoff] #inlineTransfer .primary { margin-block-start: var(--sa-card-button-gap); width: 100%; }
+html[data-sapay-handoff] .dialog { max-height: calc(100dvh - 24px); overflow-y: auto; }
+@media (max-width: 760px) {
+  html[data-sapay-handoff] .app-nav { bottom: 0; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
+  html[data-sapay-handoff] .welcome-row { flex-wrap: wrap; }
+  html[data-sapay-handoff] .welcome-row > div { min-width: 0; overflow-wrap: anywhere; }
+}
+html[data-sapay-handoff] :is(.total-currency small,.total-separator,.wallet-currency,.intro > p,.feature-line,.footer-note a) { color: var(--sa-secondary); }
+html[data-sapay-handoff] .total-balance { align-items: baseline; justify-content: flex-end; }
+html[data-sapay-handoff] .total-currency { max-inline-size: 100%; white-space: normal; }
+html[data-sapay-handoff] .total-currency b { min-inline-size: 0; overflow-wrap: anywhere; }
+html[data-sapay-handoff] .intro h1 span { color: var(--sa-text); }
+html[data-sapay-handoff] .tabs { background: var(--sa-background); }
+html[data-sapay-handoff] .tab.active {
+  background: var(--sa-primary);
+  color: var(--sa-card-brand-background);
+  box-shadow: none;
+}
