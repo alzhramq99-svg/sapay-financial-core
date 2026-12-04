@@ -98,3 +98,30 @@
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
+
+/* Display the approved JPEG as a circular mark without changing its pixels.
+   The viewport covers a centered 1380px diameter in the 1600px original. */
+:where([data-sapay-handoff] .sa-logo) {
+  --sa-logo-size: var(--sa-logo-header);
+  display: inline-block;
+  position: relative;
+  flex: none;
+  inline-size: var(--sa-logo-size);
+  block-size: var(--sa-logo-size);
+  vertical-align: middle;
+  overflow: hidden;
+  border-radius: 50%;
+}
+:where([data-sapay-handoff] .sa-logo--navigation) {
+  --sa-logo-size: var(--sa-logo-navigation);
+}
+:where([data-sapay-handoff] .sa-logo > img) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 115.942%;
+  height: 115.942%;
+  max-width: none;
+  object-fit: contain;
+  transform: translate(-50%, -50%);
+}
