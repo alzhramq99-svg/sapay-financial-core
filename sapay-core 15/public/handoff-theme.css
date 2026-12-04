@@ -57,3 +57,44 @@
   font-weight: var(--sa-button-font-weight);
   text-align: center;
 }
+
+/* iPhone review: reduce competing text; keep controls and amounts readable.
+   Relative sizes respect a user's font-size preference. */
+:where([data-sapay-handoff]) {
+  --sa-type-title: 1.125rem;
+  --sa-type-balance: 1.625rem;
+  --sa-type-body: 1rem;
+  --sa-type-row: .875rem;
+  --sa-type-detail: .8125rem;
+  --sa-type-currency: .875rem;
+
+  font-size: var(--sa-type-body);
+  line-height: 1.55;
+}
+:where([data-sapay-handoff] .sa-title) {
+  font-size: var(--sa-type-title);
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+:where([data-sapay-handoff] .sa-balance) {
+  font-size: var(--sa-type-balance);
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  unicode-bidi: isolate;
+}
+:where([data-sapay-handoff] .sa-currency) {
+  font-size: var(--sa-type-currency);
+}
+:where([data-sapay-handoff] .sa-row-text) {
+  font-size: var(--sa-type-row);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+:where([data-sapay-handoff] .sa-detail) {
+  color: var(--sa-secondary);
+  font-size: var(--sa-type-detail);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
