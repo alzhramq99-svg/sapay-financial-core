@@ -294,3 +294,80 @@ html[data-sapay-handoff] .sa-receipt-details dd {
 html[data-sapay-handoff] .sa-receipt-details dt { color: var(--sa-secondary); }
 html[data-sapay-handoff] .sa-receipt-actions { display: grid; gap: 8px; }
 html[data-sapay-handoff] .sa-receipt-actions .outline-btn { min-height: 48px; }
+
+/* Real account information and preview-only card controls. */
+html[data-sapay-handoff] .virtual-payment-card {
+  direction: rtl;
+  min-height: 176px;
+  background: var(--sa-card-brand-background);
+  border-color: var(--sa-card-brand-accent);
+  border-radius: var(--sa-card-radius);
+  box-shadow: none;
+  padding: 16px;
+}
+html[data-sapay-handoff] .sa-card-brand {
+  display: flex; gap: 8px; align-items: center;
+}
+html[data-sapay-handoff] .sa-card-brand strong {
+  font-size: 1rem; color: var(--sa-card-brand-accent);
+}
+html[data-sapay-handoff] .virtual-card-number {
+  font-size: 1.125rem; letter-spacing: .075em; text-align: start;
+}
+html[data-sapay-handoff] :is(.virtual-card-top,.virtual-card-bottom) {
+  flex-wrap: wrap; font-size: var(--sa-type-detail);
+}
+html[data-sapay-handoff] .virtual-card-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr));
+  gap: var(--sa-card-gap);
+  margin-block: 16px;
+}
+html[data-sapay-handoff] .demo-card-button {
+  min-height: var(--sa-button-height);
+  border-radius: var(--sa-button-radius);
+  font-size: var(--sa-type-row);
+}
+html[data-sapay-handoff] .demo-card-button[aria-pressed="true"] {
+  background: var(--sa-primary);
+  color: var(--sa-card-brand-background);
+}
+html[data-sapay-handoff] .sa-facts { margin: 0; display: grid; }
+html[data-sapay-handoff] .sa-facts > div {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 12px;
+  padding-block: 10px; border-block-end: 1px solid var(--sa-card-border);
+}
+html[data-sapay-handoff] .sa-facts > div:last-child { border-block-end: 0; }
+html[data-sapay-handoff] .sa-facts dd {
+  margin: 0; min-width: 0; overflow-wrap: anywhere; font-weight: 700;
+}
+html[data-sapay-handoff] .account-card {
+  gap: 12px; padding: 16px; border-radius: var(--sa-card-radius);
+}
+html[data-sapay-handoff] .account-card > div { min-width: 0; }
+html[data-sapay-handoff] .account-card strong {
+  font-size: var(--sa-type-body); text-align: right;
+}
+html[data-sapay-handoff] .account-icon {
+  flex: 0 0 48px; width: 48px; height: 48px;
+  color: var(--sa-text); background: var(--sa-background);
+  border: 1px solid var(--sa-card-border);
+}
+html[data-sapay-handoff] :is(.account-links,.settings-list) {
+  border: 1px solid var(--sa-card-border); border-radius: var(--sa-card-radius);
+  margin-bottom: 16px;
+}
+html[data-sapay-handoff] :is(.account-links > *, .setting-row) {
+  width: 100%; min-height: 48px; padding: 10px 14px; gap: 8px;
+  border-color: var(--sa-card-border); font-size: var(--sa-type-body);
+}
+html[data-sapay-handoff] button.setting-row {
+  appearance: none; border: 0; border-block-end: 1px solid var(--sa-card-border);
+  cursor: pointer;
+}
+html[data-sapay-handoff] :is(.account-links > *,.setting-row):last-child { border-block-end: 0; }
+html[data-sapay-handoff] :is(.account-links,.settings-list) :focus-visible { outline-offset: -3px; }
+html[data-sapay-handoff] .sa-signout {
+  width: 100%; min-height: 48px; margin-block: 0 16px;
+  border: 1px solid var(--sa-error); border-radius: var(--sa-button-radius);
+  color: var(--sa-text); font-size: 1rem; font-weight: 700;
+}

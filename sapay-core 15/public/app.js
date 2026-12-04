@@ -124,6 +124,7 @@ function logout(show = true) {
   $('togglePassword').textContent = 'إظهار كلمة المرور'; $('togglePassword').setAttribute('aria-pressed','false');
   $('wallets').replaceChildren(); $('history').replaceChildren(); $('totalBalance').textContent = '—';
   $('homeHistory')?.replaceChildren();
+  $('appView').dispatchEvent(new Event('sapay:logout'));
   journalRows = []; journalFilter = 'all'; journalError = ''; receipt = null;
   $('shareReceiptBtn').disabled = false;
   for (const id of ['receiptAmount','receiptDestination','receiptReference','receiptMessage']) $(id).textContent = '';
@@ -325,6 +326,7 @@ if (state.token) {
   const apply = () => {
     const dark = preference?.matches === true;
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    if ($('settingsAppearance')) $('settingsAppearance').textContent=dark?'داكن':'فاتح';
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0A1633' : '#FFFFFF');
   };
   apply();
@@ -414,14 +416,25 @@ if (state.token) {
     }
   } catch { /* Ignore malformed browser-session state. */ }
   const cardNames={visa:'Visa',mastercard:'Mastercard'};
+  let selectedDemoCard=null;
+  const demoLogo='<span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" width="32" height="32" alt=""></span>';
+  const renderCardDetails=()=>{
+    const target=pages.cards.querySelector('#demoCardDetails');
+    const detailsToggle=pages.cards.querySelectorAll('[data-card-details]');
+    detailsToggle.forEach(button=>button.setAttribute('aria-expanded',String(button.dataset.cardDetails===selectedDemoCard)));
+    target.hidden=!selectedDemoCard;
+    if(!selectedDemoCard) return;
+    target.querySelector('#demoCardType').textContent=cardNames[selectedDemoCard];
+    target.querySelector('#demoCardState').textContent=demoCardState[selectedDemoCard]?'مقفلة في المعاينة':'نموذج غير صادر';
+  };
   const persistDemoCards=()=>{try{sessionStorage.setItem(demoCardKey,JSON.stringify(demoCardState));}catch{/* storage optional */}};
   const renderDemoCards=()=>{
     const cards=pages.cards.querySelectorAll('[data-demo-card]');
     cards.forEach(card=>{
       const key=card.dataset.demoCard;
       const frozen=demoCardState[key];
-      card.querySelector('[data-card-status]').textContent=frozen?'مجمّدة في المعاينة':'غير مفعّلة · نموذج';
-      card.querySelector('[data-card-toggle]').textContent=frozen?'إلغاء التجميد التجريبي':'تجميد تجريبي';
+      card.querySelector('[data-card-status]').textContent=frozen?'مقفلة في المعاينة':'نموذج غير صادر';
+      card.querySelector('[data-card-toggle]').textContent=frozen?'إلغاء قفل النموذج':'قفل النموذج';
       card.querySelector('[data-card-toggle]').setAttribute('aria-pressed',String(frozen));
       card.classList.toggle('is-frozen',frozen);
     });
@@ -439,23 +452,35 @@ if (state.token) {
       });
     }
   };
-  pages.cards.innerHTML=intro('بطاقات SApay','إدارة البطاقات الافتراضية','نماذج تفاعلية لأغراض اختبار الواجهة فقط. لا توجد بطاقات صادرة أو أرقام بطاقات أو عمليات دفع أو ربط Visa/Mastercard أو Apple Pay.')+
-    '<div class="virtual-card-grid" aria-label="نماذج البطاقات الافتراضية">'+
-    '<article class="virtual-card-manager" data-demo-card="visa"><div class="virtual-payment-card"><div class="virtual-card-top"><strong>SApay</strong><span>VISA · نموذج توضيحي</span></div><div class="virtual-card-chip" aria-hidden="true">▦</div><div class="virtual-card-number">•••• •••• •••• ••••</div><div class="virtual-card-bottom"><span>DEMO ONLY · تجريبي</span><span data-card-status>غير مفعّلة · نموذج</span></div></div><div class="demo-card-controls"><button type="button" class="subtle-btn demo-card-button" data-card-details="visa">تفاصيل البطاقة</button><button type="button" class="subtle-btn demo-card-button" data-card-toggle="visa">تجميد تجريبي</button></div></article>'+
-    '<article class="virtual-card-manager" data-demo-card="mastercard"><div class="virtual-payment-card secondary"><div class="virtual-card-top"><strong>SApay</strong><span>Mastercard · نموذج توضيحي</span></div><div class="virtual-card-chip" aria-hidden="true">▦</div><div class="virtual-card-number">•••• •••• •••• ••••</div><div class="virtual-card-bottom"><span>DEMO ONLY · تجريبي</span><span data-card-status>غير مفعّلة · نموذج</span></div></div><div class="demo-card-controls"><button type="button" class="subtle-btn demo-card-button" data-card-details="mastercard">تفاصيل البطاقة</button><button type="button" class="subtle-btn demo-card-button" data-card-toggle="mastercard">تجميد تجريبي</button></div></article>'+
-    '</div><section class="panel demo-card-details" id="demoCardDetails" aria-live="polite"><h3>تفاصيل البطاقة</h3><p>اختر «تفاصيل البطاقة» لعرض نوع النموذج وحالته. لا توجد بيانات بطاقة حقيقية أو CVV أو تاريخ انتهاء.</p></section>'+
-    '<section class="panel demo-card-history"><h3>سجل إجراءات البطاقات التجريبية</h3><div id="demoCardHistory" aria-live="polite"></div></section>'+
-    '<p class="virtual-card-warning">التجميد وإلغاء التجميد يغيّران حالة المعاينة على هذا المتصفح فقط، ولا يؤثران على أي بطاقة أو رصيد. السجل يخص إجراءات الواجهة وليس معاملات مالية.</p>';
+  const cardTemplate=(key)=>`<article class="virtual-card-manager" data-demo-card="${key}">
+    <div class="virtual-payment-card" dir="rtl">
+      <div class="virtual-card-top"><div class="sa-card-brand">${demoLogo}<strong>SApay</strong></div><span dir="ltr">${cardNames[key]}</span></div>
+      <div class="virtual-card-number" dir="ltr" aria-label="لا يوجد رقم بطاقة">•••• •••• •••• ••••</div>
+      <div class="virtual-card-bottom"><span>معاينة تجريبية</span><span data-card-status>نموذج غير صادر</span></div>
+    </div>
+    <div class="demo-card-controls">
+      <button type="button" class="outline-btn demo-card-button" data-card-details="${key}" aria-controls="demoCardDetails" aria-expanded="false">تفاصيل البطاقة</button>
+      <button type="button" class="outline-btn demo-card-button" data-card-toggle="${key}" aria-pressed="false">قفل النموذج</button>
+    </div>
+  </article>`;
+  pages.cards.innerHTML=intro('بطاقات SApay','البطاقات','هذه نماذج للعرض فقط. لا توجد بطاقات صادرة أو وسائل دفع مفعّلة.')+
+    '<div class="virtual-card-grid" aria-label="نماذج البطاقات">'+Object.keys(cardNames).map(cardTemplate).join('')+'</div>'+
+    '<section class="panel demo-card-details" id="demoCardDetails" tabindex="-1" hidden aria-labelledby="demoCardDetailsTitle">'+
+      '<h3 class="sa-title" id="demoCardDetailsTitle">تفاصيل البطاقة</h3>'+
+      '<dl class="sa-facts"><div><dt>نوع النموذج</dt><dd id="demoCardType" dir="ltr"></dd></div>'+
+      '<div><dt>الحالة</dt><dd id="demoCardState" aria-live="polite"></dd></div>'+
+      '<div><dt>رقم البطاقة وتاريخ الانتهاء</dt><dd>غير متاحين؛ لم تصدر بطاقة</dd></div></dl></section>'+
+    '<section class="panel demo-card-history"><h3 class="sa-title">سجل إجراءات المعاينة</h3><div id="demoCardHistory" aria-live="polite"></div></section>'+
+    '<p class="virtual-card-warning">القفل يخص نموذج العرض في هذه الجلسة فقط، ولا يؤثر على أي بطاقة أو رصيد.</p>';
   pages.cards.addEventListener('click',e=>{
     const details=e.target.closest('[data-card-details]');
     if(details){
       const key=details.dataset.cardDetails;
-      if(!Object.prototype.hasOwnProperty.call(cardNames,key))return;
-      const target=pages.cards.querySelector('#demoCardDetails');
-      target.replaceChildren();
-      const title=document.createElement('h3');title.textContent='تفاصيل نموذج '+cardNames[key];
-      const desc=document.createElement('p');desc.textContent='الحالة: '+(demoCardState[key]?'مجمّدة في المعاينة':'غير مفعّلة')+' · العملة: غير محددة · رقم البطاقة: غير متاح · CVV: غير متاح · تاريخ الانتهاء: غير متاح · الدفع: غير متاح.';
-      target.append(title,desc);return;
+      if(!Object.hasOwn(cardNames,key))return;
+      selectedDemoCard=selectedDemoCard===key?null:key;
+      renderCardDetails();
+      if(selectedDemoCard) pages.cards.querySelector('#demoCardDetails').focus();
+      return;
     }
     const toggle=e.target.closest('[data-card-toggle]');
     if(!toggle)return;
@@ -464,10 +489,16 @@ if (state.token) {
     demoCardState[key]=!demoCardState[key];
     demoCardState.events.unshift({card:key,action:demoCardState[key]?'freeze':'unfreeze',time:new Date().toLocaleString('ar')});
     demoCardState.events=demoCardState.events.slice(0,12);
-    persistDemoCards();renderDemoCards();
+    persistDemoCards();renderDemoCards();renderCardDetails();
     toast('تم تحديث حالة نموذج '+cardNames[key]+' داخل هذه الجلسة فقط.');
   });
   renderDemoCards();
+  root.addEventListener('sapay:logout',()=>{
+    try { sessionStorage.removeItem(demoCardKey); } catch { /* storage optional */ }
+    demoCardState={visa:false,mastercard:false,events:[]};
+    selectedDemoCard=null;
+    renderDemoCards();renderCardDetails();
+  });
   pages.transfers.innerHTML=intro('حركة الأموال','التحويل بين المحافظ','تحويل تجريبي فقط · لا توجد أموال حقيقية')+
     '<form id="inlineTransfer" class="panel directory-panel"><label for="inlineSource">محفظة المصدر</label><select id="inlineSource" class="directory-search" required></select><label for="inlineDestination">معرّف محفظة المستلم</label><input id="inlineDestination" class="directory-search" dir="ltr" required autocomplete="off"><label for="inlineAmount">المبلغ (بوحدات الرصيد التجريبي)</label><input id="inlineAmount" class="directory-search" inputmode="numeric" pattern="[1-9][0-9]*" required><button class="primary" type="submit">مراجعة التحويل</button><p id="inlineTransferMessage" role="status"></p></form>';
   // pages.transfers is not attached to the document yet at this point in
@@ -545,9 +576,18 @@ if (state.token) {
   renderInstitutions(publicInstitutions,publicRoot);renderInstitutions(privateInstitutions,privateRoot);
   institutionSearch.addEventListener('input',()=>{const q=institutionSearch.value.trim();renderInstitutions(publicInstitutions.filter(n=>n.includes(q)),publicRoot);renderInstitutions(privateInstitutions.filter(n=>n.includes(q)),privateRoot);});
   pages.services.addEventListener('click',e=>{const item=e.target.closest('[data-institution]');if(item)toast('تم اختيار '+item.dataset.institution+' — عرض الرسوم والدفع غير متاحين في النسخة التجريبية.');});
-  pages.account.innerHTML=intro('الإعدادات والملف الشخصي','حسابي','معلومات حسابك وروابط السياسات وقنوات المساعدة.')+
-    '<div class="account-card panel"><span class="account-icon">◎</span><div><small>البريد الإلكتروني المسجل</small><strong id="accountEmail">—</strong><small>نوع البيئة</small><strong>نسخة تجريبية فقط</strong></div></div>'+
-    '<div class="account-links"><a href="/privacy.html">سياسة الخصوصية <span>←</span></a><button data-go="support" type="button">الدعم والمساعدة <span>←</span></button><button data-go="settings" type="button">الإعدادات <span>←</span></button><button id="accountLogout" type="button">تسجيل الخروج <span>←</span></button></div>'+
+  const rowIcon='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';
+  const profileIcon='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>';
+  pages.account.innerHTML=intro('حسابي','الملف الشخصي','معلومات حسابك التجريبي.')+
+    '<section class="account-card panel"><span class="account-icon">'+profileIcon+'</span><div>'+
+      '<small>البريد الإلكتروني المسجل</small><strong id="accountEmail" dir="ltr">—</strong><small>نسخة SApay التجريبية</small></div></section>'+
+    '<nav class="account-links" aria-label="خيارات الملف الشخصي">'+
+      '<button data-go="wallets" type="button">المحافظ '+rowIcon+'</button>'+
+      '<button data-go="cards" type="button">البطاقات '+rowIcon+'</button>'+
+      '<button data-go="settings" type="button">الإعدادات '+rowIcon+'</button>'+
+      '<a href="/privacy.html">سياسة الخصوصية '+rowIcon+'</a>'+
+      '<button data-go="support" type="button">الدعم والمساعدة '+rowIcon+'</button>'+
+    '</nav><button id="accountLogout" type="button" class="outline-btn sa-signout">تسجيل الخروج</button>'+
     '<div class="notice">لا تشارك كلمة المرور أو رموز الدخول. لا تستخدم بيانات مصرفية حقيقية داخل النسخة التجريبية.</div>';
   pages.support.innerHTML=intro('مركز المساعدة','كيف نساعدك؟','إرشادات استخدام النسخة التجريبية ومعلومات الدعم.')+
     '<div class="faq-list">'+
@@ -557,13 +597,16 @@ if (state.token) {
     '<details class="faq-item"><summary>هل التحويل إلى البنوك أو شركات الاتصالات متاح؟</summary><p>لا. تظهر هذه الخدمات ضمن خارطة الطريق فقط، ولا توجد تكاملات مصرفية أو حكومية فعالة.</p></details>'+
     '<div class="support-contact panel"><h3>تحتاج إلى مساعدة إضافية؟</h3><p>راجع صفحة الدعم لمعرفة حالة قنوات التواصل الرسمية.</p><a class="primary support-link" href="/support.html">فتح صفحة الدعم</a></div></div>';
   pages.settings.innerHTML=intro('تفضيلات الحساب','الإعدادات','إعدادات النسخة التجريبية والخصوصية.')+
-    '<div class="settings-list">'+
+    '<div class="settings-list" aria-label="تفضيلات العرض">'+
     '<div class="setting-row"><div><b>اللغة</b><small>لغة واجهة التطبيق الحالية</small></div><strong>العربية</strong></div>'+
-    '<div class="setting-row"><div><b>اتجاه العرض</b><small>واجهة من اليمين إلى اليسار</small></div><strong>RTL</strong></div>'+
-    '<div class="setting-row"><div><b>بيئة التشغيل</b><small>لا توجد أموال حقيقية أو ربط مصرفي</small></div><strong>Demo</strong></div>'+
-    '<a class="setting-row" href="/privacy.html"><div><b>سياسة الخصوصية</b><small>معلومات الخصوصية والبيانات</small></div><span>←</span></a>'+
-    '<a class="setting-row" href="/support.html"><div><b>الدعم والمساعدة</b><small>قنوات التواصل وحالة الدعم</small></div><span>←</span></a>'+
-    '</div><div class="notice">لا تغيّر هذه الإعدادات طريقة معالجة البيانات أو صلاحيات الحساب. لا تدخل معلومات مالية أو شخصية حساسة في النسخة التجريبية.</div>';
+    '<div class="setting-row"><div><b>اتجاه العرض</b><small>واجهة من اليمين إلى اليسار</small></div><strong dir="ltr">RTL</strong></div>'+
+    '<div class="setting-row"><div><b>مظهر الواجهة</b><small>يتبع إعدادات جهازك</small></div><strong id="settingsAppearance">—</strong></div></div>'+
+    '<div class="settings-list" aria-label="الحساب والمساعدة">'+
+    '<button class="setting-row" type="button" data-go="account"><div><b>الملف الشخصي</b></div>'+rowIcon+'</button>'+
+    '<a class="setting-row" href="/privacy.html"><div><b>سياسة الخصوصية</b></div>'+rowIcon+'</a>'+
+    '<button class="setting-row" type="button" data-go="support"><div><b>الدعم والمساعدة</b></div>'+rowIcon+'</button>'+
+    '</div><button id="settingsLogout" type="button" class="outline-btn sa-signout">تسجيل الخروج</button>'+
+    '<div class="notice">لا توجد أموال حقيقية أو ربط مصرفي. لا تدخل معلومات مالية أو شخصية حساسة.</div>';
   definitions.forEach(([key])=>root.append(pages[key]));
   const go=(key)=>{
     if (!pages[key]) return;
@@ -577,6 +620,7 @@ if (state.token) {
     if(key==='transfers') populateTransfer();
     if(key==='history') loadHistory();
     if(key==='account') $('accountEmail').textContent=state.user?.email||'حسابك التجريبي';
+    if(key==='settings') $('settingsAppearance').textContent=document.documentElement.dataset.theme==='dark'?'داكن':'فاتح';
     window.scrollTo({top:0,behavior:'smooth'});
   };
   nav.addEventListener('click',e=>{const button=e.target.closest('[data-page]');if(button)go(button.dataset.page);});
@@ -590,4 +634,5 @@ if (state.token) {
   $('receiptHome').addEventListener('click',()=>{ $('receiptDialog').close(); go('home'); });
   $('receiptDialog').addEventListener('close',()=>{ if (!$('receiptDialog').open) receipt=null; });
   $('accountLogout').addEventListener('click',()=>logout());
+  $('settingsLogout').addEventListener('click',()=>logout());
 })();
