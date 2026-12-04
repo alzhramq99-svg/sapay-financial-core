@@ -371,3 +371,62 @@ html[data-sapay-handoff] .sa-signout {
   border: 1px solid var(--sa-error); border-radius: var(--sa-button-radius);
   color: var(--sa-text); font-size: 1rem; font-weight: 700;
 }
+
+/* Bills and government categories: separate reference screens and local-only review. */
+html[data-sapay-handoff] .sa-service-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 10px;
+  margin-block: 0 var(--sa-card-gap);
+}
+html[data-sapay-handoff] .sa-government-grid {
+  grid-template-columns: repeat(3, minmax(0,1fr));
+}
+html[data-sapay-handoff] .sa-service-tile {
+  width: 100%;
+  min-height: 78px;
+  padding: 8px 3px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  cursor: pointer;
+  color: var(--sa-text);
+  border: 1px solid var(--sa-card-border);
+  border-radius: var(--sa-card-radius);
+  font: inherit;
+  font-size: var(--sa-type-row);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+html[data-sapay-handoff] .sa-service-tile[aria-pressed="true"] {
+  background: var(--sa-primary);
+  color: var(--sa-card-brand-background);
+}
+html[data-sapay-handoff] :is(.sa-simulation,.sa-due,[data-view="government"] > [data-directory]) {
+  margin-bottom: var(--sa-card-gap);
+}
+html[data-sapay-handoff] .sa-due { padding: 14px; }
+html[data-sapay-handoff] :is(.sa-simulation,.sa-due) h3 { margin: 0; }
+html[data-sapay-handoff] .sa-simulation form { display: grid; gap: 8px; }
+html[data-sapay-handoff] .sa-simulation :is(input,select) {
+  min-height: var(--sa-button-height);
+  font-size: 1rem;
+}
+html[data-sapay-handoff] .sa-simulation .primary {
+  margin-block-start: 8px;
+  width: 100%;
+}
+html[data-sapay-handoff] .sa-service-back {
+  min-height: var(--sa-button-height); width: 100%; font-size: 1rem;
+}
+html[data-sapay-handoff] :is(.directory-heading h3,.directory-item b,.institution-group h4) {
+  color: var(--sa-text);
+}
+html[data-sapay-handoff] :is(.directory-item em,.institution-chip,.directory-heading > span) {
+  color: var(--sa-text); border-color: var(--sa-card-border);
+}
+@media (max-width: 350px) {
+  html[data-sapay-handoff] .sa-government-grid { gap: 6px; }
+  html[data-sapay-handoff] .sa-government-grid .sa-service-tile { font-size: var(--sa-type-detail); }
+}

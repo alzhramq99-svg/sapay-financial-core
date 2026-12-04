@@ -347,7 +347,7 @@ if (state.token) {
   const footer=root.querySelector('.footer-note');
   const nav=document.createElement('nav');
   nav.className='app-nav'; nav.setAttribute('aria-label','التنقل الرئيسي');
-  const definitions=[['home','⌂','الرئيسية'],['wallets','◈','محافظي'],['cards','▤','البطاقات'],['transfers','⇄','التحويل'],['services','▦','الخدمات'],['history','◷','العمليات'],['account','◎','حسابي'],['support','?','المساعدة'],['settings','⚙','الإعدادات']];
+  const definitions=[['home','⌂','الرئيسية'],['wallets','◈','محافظي'],['cards','▤','البطاقات'],['transfers','⇄','التحويل'],['services','▦','الخدمات'],['government','▧','الخدمات الحكومية'],['history','◷','العمليات'],['account','◎','حسابي'],['support','?','المساعدة'],['settings','⚙','الإعدادات']];
   const navPaths = {
     home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
     history: '<path d="M6 6h12M6 12h12M6 18h8"/>',
@@ -514,22 +514,31 @@ if (state.token) {
     $('destinationWallet').value=pages.transfers.querySelector('#inlineDestination').value;
     $('actionAmount').value=pages.transfers.querySelector('#inlineAmount').value;
   });
-  pages.services.innerHTML=intro('منظومة خدمات السودان','الخدمات والمدفوعات','استعرض الجهات السودانية والخدمات المستهدفة. جميع خيارات السداد والربط معروضة للتعريف والتخطيط فقط، وليست متاحة للدفع الحقيقي.')+
-    '<div class="service-grid">'+
-    '<article class="service-card"><span>▤</span><h3>فواتير الاتصالات</h3><p>زين، سوداني، MTN، كنار</p><em>عرض الجهات</em></article>'+
-    '<article class="service-card"><span>▧</span><h3>الخدمات الحكومية</h3><p>الجوازات، المرور، الأحوال المدنية وغيرها</p><em>قيد التطوير</em></article>'+
-    '<article class="service-card"><span>▣</span><h3>رسوم الجامعات والكليات</h3><p>قائمة المؤسسات التعليمية السودانية</p><em>دليل تعريفي</em></article>'+
-    '<article class="service-card"><span>⌂</span><h3>التحويل إلى البنوك</h3><p>تصور تكامل مصرفي مستقبلي</p><em>غير متاح تجريبيًا</em></article>'+
-    '<article class="service-card"><span>◎</span><h3>التحويلات الدولية</h3><p>تصور خدمات عابرة للحدود</p><em>قيد التطوير</em></article>'+
-    '<article class="service-card"><span>＋</span><h3>خدمات أخرى</h3><p>إضافات ضمن المنظومة</p><em>قيد التخطيط</em></article></div>'+
+  const serviceIcons = {
+    electricity:'<path d="M13 2 5 14h6l-1 8 9-12h-6z"/>',
+    water:'<path d="M12 3c4 5 7 8 7 12a7 7 0 1 1-14 0c0-4 3-7 7-12Z"/>',
+    telecom:'<path d="M4 20v-4m5 4v-8m5 8V8m5 12V4"/>',
+    internet:'<path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0m-11 4a5.5 5.5 0 0 1 8 0m-4 4h.01"/>',
+    education:'<path d="m2 9 10-5 10 5-10 5zM6 11v6c4 3 8 3 12 0v-6m3 0v6"/>',
+    government:'<path d="m3 9 9-5 9 5M4 20h16M6 10v7m4-7v7m4-7v7m4-7v7"/>'
+  };
+  const serviceIcon=(name)=>'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">'+serviceIcons[name]+'</svg>';
+  const billTiles=[['electricity','الكهرباء'],['water','المياه'],['telecom','الاتصالات'],['internet','الإنترنت'],['education','الجامعات']];
+  const govtTiles=[['customs','الجمارك'],['passports','الجوازات'],['tax','الضرائب'],['civil','الأحوال المدنية'],['insurance','التأمينات'],['education','التعليم'],['traffic','المرور'],['health','الصحة'],['inquiry','الاستعلامات']];
+  const serviceTile=(attrs,icon,label)=>'<button type="button" class="service-card sa-service-tile" '+attrs+'>'+serviceIcon(icon)+'<strong>'+label+'</strong></button>';
+  pages.services.innerHTML=intro('الخدمات','دفع الفواتير','محاكاة فقط. لا خصم من المحفظة ولا سداد لأي جهة.')+
+    '<div class="service-grid sa-service-grid" aria-label="فئات الفواتير">'+
+      billTiles.map(([key,label])=>serviceTile('data-bill="'+key+'" aria-pressed="false"',key,label)).join('')+
+      serviceTile('data-go="government"','government','خدمات حكومية')+'</div>'+
+    '<div id="billSimulationSlot"></div>'+
     '<div class="service-directory">'+
-    '<section class="directory-panel"><div class="directory-heading"><span>01</span><div><h3>شركات الاتصالات السودانية</h3><p>الجهات المعروفة في قطاع الاتصالات</p></div></div><div class="directory-list">'+
+    '<section class="directory-panel" data-directory="telecom"><div class="directory-heading"><span>01</span><div><h3>شركات الاتصالات السودانية</h3><p>الجهات المعروفة في قطاع الاتصالات</p></div></div><div class="directory-list">'+
     '<div class="directory-item"><b>زين السودان</b><small>Zain Sudan · اتصالات وإنترنت</small><em>استعراض فقط</em></div>'+
     '<div class="directory-item"><b>سوداني</b><small>Sudani · مجموعة سوداتل</small><em>استعراض فقط</em></div>'+
     '<div class="directory-item"><b>MTN السودان</b><small>MTN Sudan · اتصالات وإنترنت</small><em>استعراض فقط</em></div>'+
     '<div class="directory-item"><b>كنار</b><small>Canar Telecom · اتصالات وخدمات إنترنت</small><em>استعراض فقط</em></div>'+
     '</div></section>'+
-    '<section class="directory-panel"><div class="directory-heading"><span>02</span><div><h3>الخدمات الحكومية</h3><p>تصنيف المعاملات الحكومية المقترحة</p></div></div><div class="directory-list">'+
+    '<section class="directory-panel" data-directory="government"><div class="directory-heading"><span>02</span><div><h3>الخدمات الحكومية</h3><p>تصنيف المعاملات الحكومية المقترحة</p></div></div><div class="directory-list">'+
     '<div class="directory-item"><b>الإدارة العامة للجوازات والهجرة</b><small>إصدار وتجديد الجوازات، والاستعلام عن المعاملات</small><em>غير متاح للدفع</em></div>'+
     '<div class="directory-item"><b>الإدارة العامة للمرور</b><small>رسوم وتجديد رخص القيادة، وترخيص المركبات والمخالفات</small><em>غير متاح للدفع</em></div>'+
     '<div class="directory-item"><b>السجل المدني والأحوال المدنية</b><small>شهادات الميلاد والوفاة والرقم الوطني</small><em>قيد الدراسة</em></div>'+
@@ -537,36 +546,98 @@ if (state.token) {
     '<div class="directory-item"><b>الأراضي والتسجيلات</b><small>رسوم المعاملات والشهادات</small><em>قيد الدراسة</em></div>'+
     '<div class="directory-item"><b>المحليات والولايات</b><small>رسوم الخدمات والتصاديق المحلية</small><em>قيد الدراسة</em></div>'+
     '</div></section>'+
-    '<section class="directory-panel"><div class="directory-heading"><span>03</span><div><h3>رسوم الجامعات والكليات</h3><p>ابحث عن المؤسسة التعليمية لعرضها ضمن دليل رسوم الطلاب</p></div></div>'+
+    '<section class="directory-panel" data-directory="education"><div class="directory-heading"><span>03</span><div><h3>رسوم الجامعات والكليات</h3><p>ابحث عن المؤسسة التعليمية لعرضها ضمن دليل رسوم الطلاب</p></div></div>'+
     '<label class="directory-search-label" for="institutionSearch">ابحث باسم الجامعة أو الكلية</label><input id="institutionSearch" class="directory-search" type="search" placeholder="مثال: جامعة الخرطوم، جامعة السودان..." autocomplete="off">'+
     '<div class="institution-group"><h4>جامعات حكومية</h4><div id="publicInstitutions" class="institution-chips"></div></div>'+
     '<div class="institution-group"><h4>جامعات أهلية وخاصة وكليات</h4><div id="privateInstitutions" class="institution-chips"></div></div>'+
     '<p class="directory-footnote">الأسماء دليل أولي للتصنيف فقط. لم يتم ربط أي جامعة بنظام تحصيل الرسوم، ويجب اعتماد المؤسسات والبرامج والرسوم رسميًا قبل إتاحة الدفع.</p></section></div>';
   const bankDirectory=document.createElement('section');
-  bankDirectory.className='directory-panel';
+  bankDirectory.className='directory-panel'; bankDirectory.dataset.directory='bank';
   bankDirectory.innerHTML='<h3>دليل البنوك السودانية</h3><p>أمثلة تعريفية غير مرتبطة بنظام دفع. لا تمثل قائمة رسمية محدثة.</p><div class="institution-chips">'+['بنك الخرطوم','بنك فيصل الإسلامي السوداني','بنك أم درمان الوطني','بنك النيل','بنك البركة السودان','بنك التضامن الإسلامي','بنك السودان الفرنسي'].map(name=>'<span class="institution-chip">'+escapeHtml(name)+'</span>').join('')+'</div><p>التحويل المصرفي والدولي غير متاحين من هذه الواجهة حاليًا.</p>';
   pages.services.querySelector('.service-directory').append(bankDirectory);
+  pages.government.innerHTML=intro('الخدمات','الخدمات الحكومية','أمثلة للمعاينة فقط؛ لا اتصال بجهة حكومية.')+
+    '<div class="service-grid sa-service-grid sa-government-grid" aria-label="فئات الخدمات الحكومية">'+
+      govtTiles.map(([key,label])=>serviceTile('data-govt="'+key+'" aria-pressed="false"','government',label)).join('')+'</div>'+
+    '<div id="governmentSimulationSlot"></div>'+
+    '<section class="panel sa-due"><h3 class="sa-title">فواتير مستحقة</h3><p class="muted">لا توجد فواتير حقيقية مرتبطة بالحساب التجريبي.</p></section>'+
+    '<button type="button" class="outline-btn sa-service-back" data-go="services">العودة إلى الفواتير</button>';
+  const governmentDirectory=pages.services.querySelector('[data-directory="government"]');
+  pages.government.querySelector('.sa-due').after(governmentDirectory);
+
   const simulation=document.createElement('section');
-  simulation.className='directory-panel';
-  simulation.innerHTML='<h3>محاكاة الخدمات والتحويلات الخارجية</h3><p>معاينة محلية فقط: لا خصم من المحفظة ولا إرسال لأي جهة.</p><form id="serviceSimulation"><label for="simType">نوع الخدمة</label><select id="simType" class="directory-search"><option value="bank">تحويل مصرفي</option><option value="international">تحويل دولي</option><option value="telecom">اتصالات</option><option value="government">خدمات حكومية</option><option value="education">رسوم تعليمية</option></select><label for="simProvider">الجهة أو الوجهة التجريبية</label><select id="simProvider" class="directory-search" required></select><label for="simAmount">المبلغ الافتراضي</label><input id="simAmount" class="directory-search" inputmode="numeric" pattern="[1-9][0-9]*" required><button class="primary" type="submit">مراجعة المحاكاة</button></form><div id="simReview" aria-live="polite"></div>';
-  pages.services.prepend(simulation);
-  const simOptions={bank:['بنك الخرطوم','بنك فيصل الإسلامي','بنك أم درمان الوطني','بنك النيل'],international:['مصر','السعودية','الإمارات'],telecom:['زين','سوداني','MTN','كنار'],government:['الجوازات','المرور','السجل المدني'],education:['جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا','جامعة الجزيرة']};
-  // Same detached-page caveat as the transfers form above: pages.services is
-  // not attached to the document yet, so these lookups must stay scoped to
-  // pages.services rather than going through document.getElementById.
-  const simRefresh=()=>{pages.services.querySelector('#simProvider').replaceChildren(...simOptions[pages.services.querySelector('#simType').value].map(name=>new Option(name,name)));pages.services.querySelector('#simReview').replaceChildren();};
-  pages.services.querySelector('#simType').addEventListener('change',simRefresh);simRefresh();
-  pages.services.querySelector('#serviceSimulation').addEventListener('input',()=>pages.services.querySelector('#simReview').replaceChildren());
-  pages.services.querySelector('#serviceSimulation').addEventListener('submit',e=>{
-    e.preventDefault();
-    const amount=pages.services.querySelector('#simAmount').value;
-    if(!/^[1-9][0-9]*$/.test(amount))return;
-    const review=pages.services.querySelector('#simReview');review.replaceChildren();
-    const details=document.createElement('p');details.textContent=pages.services.querySelector('#simProvider').value+' · '+money(amount)+' وحدة افتراضية · لا خصم أو إرسال.';
-    const confirm=document.createElement('button');confirm.type='button';confirm.className='primary';confirm.textContent='تأكيد المعاينة التجريبية';
-    confirm.addEventListener('click',()=>{review.textContent='اكتملت المحاكاة المحلية فقط. لم تُنفذ معاملة مالية.';},{once:true});
-    review.append(details,confirm);
+  simulation.className='directory-panel sa-simulation';
+  simulation.innerHTML='<h3 class="sa-title" id="simTitle">محاكاة الخدمة</h3><p class="muted">هذه معاينة محلية فقط.</p>'+
+    '<form id="serviceSimulation"><label for="simType">نوع الخدمة</label><select id="simType" class="directory-search">'+
+    '<option value="electricity">الكهرباء</option><option value="water">المياه</option><option value="telecom">الاتصالات</option><option value="internet">الإنترنت</option>'+
+    '<option value="government">الخدمات الحكومية</option><option value="education">رسوم الجامعات</option>'+
+    '<option value="bank">تحويل مصرفي تجريبي</option><option value="international">تحويل دولي تجريبي</option>'+
+    '</select><label for="simProvider">الجهة أو الخدمة التجريبية</label><select id="simProvider" class="directory-search" required></select>'+
+    '<label for="simAmount">المبلغ الافتراضي</label><input id="simAmount" class="directory-search" inputmode="numeric" pattern="[1-9][0-9]{0,11}" maxlength="12" required>'+
+    '<button class="primary" type="submit">مراجعة المحاكاة</button></form><div id="simReview" aria-live="polite"></div>';
+  const simType=simulation.querySelector('#simType'), simProvider=simulation.querySelector('#simProvider'),
+    simAmount=simulation.querySelector('#simAmount'), simReview=simulation.querySelector('#simReview');
+  const simOptions={
+    electricity:['فاتورة كهرباء تجريبية'],water:['فاتورة مياه تجريبية'],internet:['زين','سوداني','MTN','كنار'],
+    bank:['بنك الخرطوم','بنك فيصل الإسلامي','بنك أم درمان الوطني','بنك النيل'],
+    international:['مصر','السعودية','الإمارات'],telecom:['زين','سوداني','MTN','كنار'],
+    government:govtTiles.map(([,label])=>label),
+    education:['جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا','جامعة الجزيرة']
+  };
+  const billSlot=pages.services.querySelector('#billSimulationSlot');
+  const governmentSlot=pages.government.querySelector('#governmentSimulationSlot');
+  let billMode='electricity';
+  function paintSimulation(key, destination, label) {
+    if(!Object.hasOwn(simOptions,key)) return;
+    const target=key==='government' ? governmentSlot : billSlot;
+    if(simulation.parentElement!==target) target.append(simulation);
+    if(key!=='government') billMode=key;
+    simType.value=key;
+    simulation.querySelector('#simTitle').textContent=label || simType.options[simType.selectedIndex].textContent;
+    simProvider.replaceChildren(...simOptions[key].map(name=>new Option(name,name)));
+    if(destination && simOptions[key].includes(destination)) simProvider.value=destination;
+    simAmount.value='';
+    simReview.replaceChildren();
+    pages.services.querySelectorAll('[data-bill]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.bill===key)));
+    pages.government.querySelectorAll('[data-govt]').forEach(button=>button.setAttribute('aria-pressed',String(key==='government' && govtTiles.find(([id])=>id===button.dataset.govt)?.[1]===simProvider.value)));
+    pages.services.querySelectorAll('[data-directory]').forEach(panel=>{
+      panel.hidden=panel.dataset.directory!==key && !(panel.dataset.directory==='telecom' && key==='internet');
+    });
+  }
+  pages.services.addEventListener('click',event=>{
+    const tile=event.target.closest('[data-bill]');
+    if(tile) { paintSimulation(tile.dataset.bill); simulation.querySelector('#simTitle').scrollIntoView?.({block:'nearest'}); }
   });
+  pages.government.addEventListener('click',event=>{
+    const tile=event.target.closest('[data-govt]');
+    if(!tile) return;
+    const label=govtTiles.find(([id])=>id===tile.dataset.govt)?.[1];
+    if(label) { paintSimulation('government',label); simulation.querySelector('#simTitle').scrollIntoView?.({block:'nearest'}); }
+  });
+  simType.addEventListener('change',()=>{
+    if(simType.value==='government') go('government');
+    else if(simulation.parentElement===governmentSlot){const key=simType.value;go('services');paintSimulation(key);}
+    else paintSimulation(simType.value);
+  });
+  simProvider.addEventListener('change',()=>{
+    if(simType.value!=='government') return;
+    simulation.querySelector('#simTitle').textContent=simProvider.value;
+    pages.government.querySelectorAll('[data-govt]').forEach(button=>
+      button.setAttribute('aria-pressed',String(govtTiles.find(([id])=>id===button.dataset.govt)?.[1]===simProvider.value)));
+
+  });
+  simulation.querySelector('#serviceSimulation').addEventListener('input',()=>simReview.replaceChildren());
+  simulation.querySelector('#serviceSimulation').addEventListener('submit',event=>{
+    event.preventDefault();
+    const amount=simAmount.value;
+    simReview.replaceChildren();
+    if(!/^[1-9][0-9]{0,11}$/.test(amount) || !Object.hasOwn(simOptions,simType.value) || !simOptions[simType.value].includes(simProvider.value))return;
+    const details=document.createElement('p'); details.textContent=simProvider.value+' · '+money(amount)+' وحدة افتراضية · لا خصم أو إرسال.';
+    const confirm=document.createElement('button'); confirm.type='button'; confirm.className='primary'; confirm.textContent='تأكيد المعاينة';
+    confirm.addEventListener('click',()=>{simReview.textContent='اكتملت المعاينة المحلية. لم تُنفذ معاملة مالية.';},{once:true});
+    simReview.append(details,confirm);
+  });
+  paintSimulation('electricity');
+  root.addEventListener('sapay:logout',()=>paintSimulation('electricity'));
   const publicInstitutions=['جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا','جامعة النيلين','جامعة بحري','جامعة أم درمان الإسلامية','جامعة الجزيرة','جامعة وادي النيل','جامعة شندي','جامعة كسلا','جامعة القضارف','جامعة البحر الأحمر','جامعة دنقلا','جامعة سنار','جامعة النيل الأزرق','جامعة كردفان','جامعة الفاشر','جامعة زالنجي','جامعة نيالا','جامعة بخت الرضا','جامعة القرآن الكريم والعلوم الإسلامية','جامعة الإمام المهدي','جامعة غرب كردفان','جامعة الدلنج','جامعة شرق كردفان','جامعة الجنينة','جامعة الضعين','جامعة المناقل','جامعة مروي التكنولوجية','جامعة السودان المفتوحة'];
   const privateInstitutions=['جامعة الأحفاد للبنات','جامعة السودان العالمية','جامعة أم درمان الأهلية','جامعة العلوم والتقانة','جامعة العلوم الطبية والتكنولوجيا','جامعة المستقبل','جامعة المغتربين','جامعة ود مدني الأهلية','الجامعة الوطنية','جامعة المشرق','جامعة الرازي','الجامعة العربية المفتوحة','جامعة قاردن سيتي','جامعة ابن سينا','جامعة الشيخ عبدالله البدري','جامعة النيل','جامعة البيان','جامعة النصر','جامعة الشرق للعلوم والتكنولوجيا','جامعة بورتسودان الأهلية','كلية شرق النيل','كلية المدار','كلية السودان الجامعية للبنات','أكاديمية السودان للعلوم المصرفية والمالية','كلية كمبوني للعلوم والتكنولوجيا','كلية الإمام الهادي','كلية غرب النيل','كلية بحري الأهلية','كلية أم درمان للعلوم والتكنولوجيا','كلية اليرموك','كلية الكاملين للعلوم والتقانة','كلية النور للعلوم والتكنولوجيا','كلية ستارز للعلوم الطبية والتقنية','كلية الحكمة للعلوم والتكنولوجيا','كلية النهضة','كلية الصفوة','كلية السلامة للعلوم والتكنولوجيا','كلية الريادة','كلية الأفق للعلوم والتكنولوجيا','كلية مكة التقنية لطب العيون','كلية نبتة','كلية الجزيرة للعلوم الطبية والتكنولوجيا','كلية الفجر للعلوم والتكنولوجيا','كلية فكتوريا للعلوم والتكنولوجيا','كلية القضارف للعلوم والتكنولوجيا','كلية المعرفة للعلوم والتكنولوجيا','كلية رويال للعلوم والتكنولوجيا','كلية شمال كردفان','كلية دار العلوم والتكنولوجيا','كلية المدائن للعلوم الطبية والتكنولوجيا'];
   const renderInstitutions=(items,root)=>{root.innerHTML=items.map(name=>'<button type="button" class="institution-chip" data-institution="'+escapeHtml(name)+'">'+escapeHtml(name)+'</button>').join('');};
@@ -619,6 +690,8 @@ if (state.token) {
     });
     if(key==='transfers') populateTransfer();
     if(key==='history') loadHistory();
+    if(key==='services' && simulation.parentElement!==billSlot) paintSimulation(billMode);
+    if(key==='government' && simulation.parentElement!==governmentSlot) paintSimulation('government','الجوازات');
     if(key==='account') $('accountEmail').textContent=state.user?.email||'حسابك التجريبي';
     if(key==='settings') $('settingsAppearance').textContent=document.documentElement.dataset.theme==='dark'?'داكن':'فاتح';
     window.scrollTo({top:0,behavior:'smooth'});
