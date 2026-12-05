@@ -7,6 +7,7 @@
   --sa-text: #0A1633;
   --sa-secondary: #333333;
   --sa-primary: #C9A227;
+  --sa-gold-accent: var(--sa-primary);
   --sa-success: #16A34A;
   --sa-error: #DC2626;
   --sa-inactive: #9CA3AF;
@@ -18,7 +19,10 @@
   --sa-button-font-size: 16px;
   --sa-button-font-weight: 700;
   --sa-card-radius: 16px;
-  --sa-card-gap: 16px;
+  --sa-outer-space: 16px;
+  --sa-card-gap: 12px;
+  --sa-section-space: 16px;
+  --sa-card-padding: 16px;
   --sa-title-card-gap: 12px;
   --sa-card-button-gap: 16px;
   --sa-button-nav-gap: 16px;
@@ -33,7 +37,8 @@
 :where([data-sapay-handoff][data-theme="dark"]) {
   --sa-background: #0A1633;
   --sa-card: #12204A;
-  --sa-card-border: #C9A227;
+  --sa-card-border: var(--sa-gold-accent);
+  --sa-gold-accent: #B8A05A;
   --sa-card-shadow: none;
   --sa-text: #FFFFFF;
   --sa-secondary: #C9D1E3;
@@ -60,44 +65,45 @@
   text-align: center;
 }
 
-/* iPhone review: reduce competing text; keep controls and amounts readable.
-   Relative sizes respect a user's font-size preference. */
+/* SApay scale, specified for 390×844; use rem so text can still resize. */
 :where([data-sapay-handoff]) {
-  --sa-type-title: 1.125rem;
-  --sa-type-balance: 1.625rem;
-  --sa-type-body: 1rem;
-  --sa-type-row: .875rem;
-  --sa-type-detail: .8125rem;
-  --sa-type-currency: .875rem;
-
-  font-size: var(--sa-type-body);
-  line-height: 1.55;
+  --sa-type-display: 1.75rem;
+  --sa-leading-display: 2rem;
+  --sa-type-title: 1.25rem;
+  --sa-leading-title: 1.5rem;
+  --sa-type-body: .875rem;
+  --sa-leading-body: 1.25rem;
+  --sa-type-caption: .75rem;
+  --sa-leading-caption: 1rem;
+  --sa-type-balance: var(--sa-type-display);
+  --sa-type-row: var(--sa-type-body);
+  --sa-type-detail: var(--sa-type-caption);
+  --sa-type-currency: var(--sa-type-body);
 }
 :where([data-sapay-handoff] .sa-title) {
   font-size: var(--sa-type-title);
   font-weight: 700;
-  line-height: 1.4;
+  line-height: var(--sa-leading-title);
   overflow-wrap: anywhere;
 }
 :where([data-sapay-handoff] .sa-balance) {
-  font-size: var(--sa-type-balance);
+  font-size: var(--sa-type-display);
   font-weight: 700;
-  line-height: 1.25;
+  line-height: var(--sa-leading-display);
   font-variant-numeric: tabular-nums;
   unicode-bidi: isolate;
 }
-:where([data-sapay-handoff] .sa-currency) {
-  font-size: var(--sa-type-currency);
-}
+:where([data-sapay-handoff] .sa-currency) { font-size: var(--sa-type-currency); }
 :where([data-sapay-handoff] .sa-row-text) {
-  font-size: var(--sa-type-row);
-  line-height: 1.5;
+  font-size: var(--sa-type-body);
+  line-height: var(--sa-leading-body);
   overflow-wrap: anywhere;
 }
 :where([data-sapay-handoff] .sa-detail) {
   color: var(--sa-secondary);
-  font-size: var(--sa-type-detail);
-  line-height: 1.55;
+  font-size: var(--sa-type-caption);
+  line-height: var(--sa-leading-caption);
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
@@ -139,7 +145,9 @@ html[data-sapay-handoff] {
 }
 html[data-sapay-handoff] body {
   background: var(--sa-background);
-  color: var(--sa-text);
+  color: var(--sa-secondary);
+  font-size: var(--sa-type-body);
+  line-height: var(--sa-leading-body);
 }
 html[data-sapay-handoff] [hidden] { display: none !important; }
 html[data-sapay-handoff] .topbar,
@@ -175,7 +183,8 @@ html[data-sapay-handoff] :is(.muted,.eyebrow,.history-meta,.balance-foot,.page-i
 }
 html[data-sapay-handoff] :is(.section-heading h2,.welcome-row h1,.page-intro h2,.dialog-head h2,.auth-panel h2) {
   font-size: var(--sa-type-title);
-  line-height: 1.4;
+  line-height: var(--sa-leading-title);
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 html[data-sapay-handoff] :is(.history-title,.history-amount,.shortcut-card b) { font-size: var(--sa-type-row); }
@@ -183,12 +192,13 @@ html[data-sapay-handoff] :is(.history-meta,.balance-foot,.shortcut-card small,.f
 html[data-sapay-handoff] .balance-card { border-radius: var(--sa-card-radius); }
 html[data-sapay-handoff] .total-balance {
   font-size: var(--sa-type-balance);
-  line-height: 1.25;
+  line-height: var(--sa-leading-display);
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 html[data-sapay-handoff] .total-balance small { font-size: var(--sa-type-currency); }
 html[data-sapay-handoff] #maskedBalance {
-  margin: 0; font-size: var(--sa-type-balance); line-height: 1.25;
+  margin: 0; font-size: var(--sa-type-balance); line-height: var(--sa-leading-display); font-weight: 700;
 }
 html[data-sapay-handoff] .sa-balance-visibility {
   display: inline-grid; place-items: center; flex: 0 0 48px;
@@ -225,8 +235,9 @@ html[data-sapay-handoff] .nav-item {
   min-width: 0;
   min-height: 56px;
   padding-inline: 2px;
-  font-size: .75rem;
-  line-height: 1.3;
+  font-size: var(--sa-type-caption);
+  line-height: var(--sa-leading-caption);
+  font-weight: 500;
   flex-direction: column;
 }
 html[data-sapay-handoff] .nav-item[aria-current="page"] {
@@ -236,7 +247,7 @@ html[data-sapay-handoff] .nav-item[aria-current="page"] {
 }
 html[data-sapay-handoff] .nav-item svg { display: block; margin: 0 auto; }
 html[data-sapay-handoff] .sa-nav-brand { justify-content: center; }
-html[data-sapay-handoff] .sa-recent { margin: var(--sa-card-gap) 0; }
+html[data-sapay-handoff] .sa-recent { margin: var(--sa-section-space) 0; }
 html[data-sapay-handoff] .sa-recent h2 { margin: 0 0 var(--sa-title-card-gap); }
 html[data-sapay-handoff] .history-item > * { min-width: 0; overflow-wrap: anywhere; }
 html[data-sapay-handoff] :is(.history-amount,.history-amount.credit,.history-amount.debit) {
@@ -406,7 +417,7 @@ html[data-sapay-handoff] .sa-service-tile[aria-pressed="true"] {
   color: var(--sa-card-brand-background);
 }
 html[data-sapay-handoff] :is(.sa-simulation,.sa-due,[data-view="government"] > [data-directory]) {
-  margin-bottom: var(--sa-card-gap);
+  margin-bottom: var(--sa-section-space);
 }
 html[data-sapay-handoff] .sa-due { padding: 14px; }
 html[data-sapay-handoff] :is(.sa-simulation,.sa-due) h3 { margin: 0; }
@@ -448,13 +459,13 @@ html[data-sapay-handoff] .sa-ref-head button {
 }
 html[data-sapay-handoff] .sa-ref-head button svg { width: 20px; height: 20px; }
 html[data-sapay-handoff] .sa-ref-heading { display: grid; justify-items: center; gap: 4px; text-align: center; }
-html[data-sapay-handoff] .sa-ref-heading h2 { font-size: var(--sa-type-title); line-height: 1.35; margin: 0; overflow-wrap: anywhere; }
+html[data-sapay-handoff] .sa-ref-heading h2 { font-size: var(--sa-type-title); line-height: var(--sa-leading-title); font-weight: 700; margin: 0; overflow-wrap: anywhere; }
 html[data-sapay-handoff] .sa-service-grid { gap: var(--sa-card-gap); }
 html[data-sapay-handoff] .sa-service-tile {
-  min-height: clamp(115px, 18dvh, 154px); padding: 12px 6px; gap: 9px; border-radius: var(--sa-card-radius);
+  min-height: clamp(115px, 18dvh, 154px); padding: var(--sa-card-padding); gap: 9px; border-radius: var(--sa-card-radius);
   color: var(--sa-text); border-color: var(--sa-card-border); box-shadow: var(--sa-card-shadow);
 }
-html[data-sapay-handoff] .sa-service-tile svg { color: var(--sa-primary); width: 32px; height: 32px; }
+html[data-sapay-handoff] .sa-service-tile svg { color: var(--sa-gold-accent); width: 32px; height: 32px; }
 html[data-sapay-handoff] .sa-government-grid { gap: var(--sa-card-gap); }
 html[data-sapay-handoff] .sa-government-grid .sa-service-tile { min-height: clamp(86px, 12dvh, 108px); padding: 8px 3px; font-size: var(--sa-type-detail); gap: 5px; }
 html[data-sapay-handoff] .sa-government-grid .sa-service-tile svg { width: 25px; height: 25px; }
@@ -462,7 +473,7 @@ html[data-sapay-handoff] .sa-due { padding: 8px 0; border-top: 1px solid var(--s
 html[data-sapay-handoff] .sa-due p { margin-block: 6px 0; }
 html[data-sapay-handoff] .sa-test-caption { margin: 12px 0; text-align: center; }
 html[data-sapay-handoff] :is(.sa-transfer-tabs,.sa-quick-amounts) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--sa-card-gap); }
-html[data-sapay-handoff] .sa-transfer-tabs { margin-bottom: var(--sa-card-gap); }
+html[data-sapay-handoff] .sa-transfer-tabs { margin-bottom: var(--sa-section-space); }
 html[data-sapay-handoff] :is(.sa-transfer-tabs,.sa-quick-amounts) button {
   min-height: var(--sa-button-height); padding: 5px; border: 1px solid var(--sa-card-border);
   border-radius: var(--sa-button-radius); color: var(--sa-text); background: var(--sa-card);
@@ -485,3 +496,18 @@ html[data-sapay-handoff] .sa-ref-directory > summary {
 }
 html[data-sapay-handoff] .sa-ref-directory[open] > summary { margin-bottom: 10px; }
 html[data-sapay-handoff].sa-reference-route .dialog :is(label,.muted) { color: var(--sa-text); }
+
+/* Shared inset and type roles in the app shell. */
+html[data-sapay-handoff] .shell {
+  padding-inline-start: max(var(--sa-outer-space), env(safe-area-inset-right, 0px));
+  padding-inline-end: max(var(--sa-outer-space), env(safe-area-inset-left, 0px));
+}
+html[data-sapay-handoff] :is(.history-meta,.balance-foot,.shortcut-card small,.footer-note,.sa-detail) {
+  font-size: var(--sa-type-caption);
+  line-height: var(--sa-leading-caption);
+  font-weight: 500;
+}
+html[data-sapay-handoff] :is(.home-shortcuts,.wallet-grid,.virtual-card-grid) { gap: var(--sa-card-gap); }
+html[data-sapay-handoff] :is(.sa-service-tile,.history-title,.history-amount) { line-height: var(--sa-leading-body); }
+html[data-sapay-handoff] .sa-government-grid .sa-service-tile { line-height: var(--sa-leading-caption); }
+html[data-sapay-handoff] .sa-due { padding: var(--sa-section-space) 0; }
