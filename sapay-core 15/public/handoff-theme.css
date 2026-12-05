@@ -583,3 +583,151 @@ html[data-sapay-handoff] .sa-home-notice {
   color: var(--sa-secondary); font-size: var(--sa-type-caption); line-height: var(--sa-leading-caption);
 }
 html[data-sapay-handoff] [data-view="home"] .footer-note { margin-block: 0; }
+
+/* Handoff screens 04, 10, 12, 14, 16, 17, 19 and 20. */
+html[data-sapay-handoff] .sa-reference-section {
+  padding: var(--sa-card-padding); margin-block: 0 var(--sa-section-space);
+}
+html[data-sapay-handoff] :is(.sa-reference-section,.sa-reference-person,.sa-offer-card) :is(h3,p) {
+  margin: 0;
+}
+html[data-sapay-handoff] :is(.sa-reference-empty,.sa-reference-person,.sa-market-summary) {
+  display: grid; justify-items: center; text-align: center; gap: var(--sa-card-gap);
+}
+html[data-sapay-handoff] .sa-reference-person {
+  padding: var(--sa-card-padding); margin-block-end: var(--sa-section-space);
+}
+html[data-sapay-handoff] .sa-reference-person p {
+  max-width: 100%; overflow-wrap: anywhere;
+}
+html[data-sapay-handoff] .sa-empty-icon {
+  display: inline-grid; width: 48px; height: 48px; place-items: center;
+  flex: none; border: 1px solid var(--sa-gold-accent); border-radius: 50%;
+  color: var(--sa-text);
+}
+html[data-sapay-handoff] .sa-home-greeting { position: relative; padding-inline: 48px; }
+html[data-sapay-handoff] .sa-home-notifications {
+  position: absolute; inset-inline-end: 0; top: -8px;
+  width: 48px; height: 48px; border: 0; border-radius: var(--sa-button-radius);
+  display: grid; place-items: center; cursor: pointer;
+  color: var(--sa-text); background: transparent;
+}
+html[data-sapay-handoff] :is(.sa-feed,.sa-offer-stack) { display: grid; gap: var(--sa-card-gap); }
+html[data-sapay-handoff] .sa-feed-row {
+  padding: var(--sa-card-padding); display: flex; align-items: center; gap: var(--sa-card-gap);
+}
+html[data-sapay-handoff] .sa-feed-row > span:last-child { min-width: 0; display: grid; }
+html[data-sapay-handoff] .sa-feed-row time {
+  color: var(--sa-secondary); font: 500 var(--sa-type-caption)/var(--sa-leading-caption) system-ui,sans-serif;
+}
+html[data-sapay-handoff] :is(.sa-summary-grid,.sa-reference-actions) {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: var(--sa-card-gap); margin-block: 0 var(--sa-section-space);
+}
+html[data-sapay-handoff] .sa-reference-actions:has(:only-child) { grid-template-columns: minmax(0,1fr); }
+html[data-sapay-handoff] .sa-summary-tile {
+  min-height: 88px; display: grid; align-content: center; gap: 6px;
+  padding: var(--sa-card-padding); overflow-wrap: anywhere;
+}
+html[data-sapay-handoff] .sa-summary-tile strong { color: var(--sa-text); }
+html[data-sapay-handoff] .sa-reference-button {
+  min-height: var(--sa-button-height); font-size: var(--sa-button-font-size);
+  border-radius: var(--sa-button-radius); padding: 6px;
+}
+html[data-sapay-handoff] .sa-reference-details {
+  display: grid; gap: var(--sa-card-gap); padding: var(--sa-card-padding);
+  margin: 0 0 var(--sa-section-space);
+}
+html[data-sapay-handoff] .sa-reference-details > div {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 6px 10px; flex-wrap: wrap;
+}
+html[data-sapay-handoff] .sa-reference-details dd {
+  color: var(--sa-text); font-weight: 700; margin: 0; max-width: 100%; overflow-wrap: anywhere;
+}
+html[data-sapay-handoff] .sa-stats-balance { text-align: center; }
+html[data-sapay-handoff] .sa-stats-balance .sa-balance { margin-top: 8px; }
+html[data-sapay-handoff] .sa-unavailable-qr {
+  display: inline-grid; place-items: center; inline-size: 104px; block-size: 104px;
+  color: var(--sa-text); border: 1px dashed var(--sa-gold-accent); border-radius: var(--sa-card-radius);
+}
+html[data-sapay-handoff] .sa-offer-card {
+  display: flex; align-items: center; gap: var(--sa-card-gap); margin: 0; min-height: 130px;
+}
+html[data-sapay-handoff] :is(#monthlyStatsBody,#profileStatsChart) > p { margin-block: var(--sa-title-card-gap); }
+html[data-sapay-handoff] .sa-month-row {
+  display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; margin-block: 12px;
+}
+html[data-sapay-handoff] .sa-month-row progress {
+  inline-size:100%; block-size: 10px; grid-column: 1 / -1; accent-color: var(--sa-gold-accent);
+}
+html[data-sapay-handoff] .sa-logo--login { --sa-logo-size: 112px; }
+html[data-sapay-handoff] .auth-layout {
+  max-width: 440px; margin-inline: auto; display: grid; grid-template-columns: minmax(0,1fr);
+  min-height: 0; align-items: start; gap: var(--sa-section-space);
+}
+html[data-sapay-handoff] .sa-login-intro { text-align: center; margin-inline: auto; }
+html[data-sapay-handoff] .sa-login-intro h1 {
+  margin: 4px 0 8px; letter-spacing: normal;
+  font: 700 var(--sa-type-title) / var(--sa-leading-title) system-ui,sans-serif;
+}
+html[data-sapay-handoff] .sa-login-intro p { margin: 0; font-size: var(--sa-type-body); line-height: var(--sa-leading-body); }
+html[data-sapay-handoff] .auth-panel { border-radius: var(--sa-card-radius); padding: var(--sa-card-padding); }
+html[data-sapay-handoff] .auth-panel .tabs { margin-bottom: var(--sa-section-space); }
+html[data-sapay-handoff] .auth-panel :is(input,button) { min-height: var(--sa-button-height); }
+html[data-sapay-handoff] .auth-panel input { font-size: 1rem; }
+html[data-sapay-handoff] #togglePassword { margin-top: 6px; }
+html[data-sapay-handoff] .auth-panel .form-message:empty { display: none; }
+html[data-sapay-handoff] .sa-auth-links { margin: 0; text-align: center; }
+html[data-sapay-handoff] .sa-auth-links a { color: var(--sa-text); }
+html[data-sapay-handoff] :is(#receiptDialog,#actionDialog[data-action-mode="transfer"]) {
+  width: min(100%,480px); max-width: 480px; padding: var(--sa-outer-space);
+  border-radius: var(--sa-card-radius);
+}
+html[data-sapay-handoff] :is(#receiptDialog,#actionDialog[data-action-mode="transfer"]) .dialog-head {
+  margin-bottom: var(--sa-section-space);
+}
+html[data-sapay-handoff] #receiptDialog .sa-receipt-check { margin: var(--sa-section-space) auto; }
+html[data-sapay-handoff] #receiptDialog .sa-receipt-actions { gap: var(--sa-card-gap); }
+html[data-sapay-handoff] #receiptDialog #shareReceiptBtn { margin: 0; }
+@media (max-width: 480px) {
+  html[data-sapay-handoff] :is(#receiptDialog,#actionDialog[data-action-mode="transfer"])[open] {
+    width: 100%; height: 100%; max-height: 100dvh; margin: 0;
+    border-radius: 0; border: 0; padding-top: max(var(--sa-outer-space),env(safe-area-inset-top,0px));
+    padding-bottom: max(var(--sa-section-space),env(safe-area-inset-bottom,0px));
+    background: var(--sa-background);
+  }
+}
+
+html[data-sapay-handoff] {
+  --sa-chart-blue: #536d99;
+  --sa-chart-green: #16A34A;
+}
+html[data-sapay-handoff] .sa-month-donut {
+  display: grid; place-items: center; width: min(156px, 100%); aspect-ratio: 1;
+  border-radius: 50%; background-color: var(--sa-card-border); margin: 18px auto;
+}
+html[data-sapay-handoff] .sa-month-donut > div {
+  display: grid; place-content: center; text-align: center;
+  width: 66%; aspect-ratio: 1; border-radius: 50%; background: var(--sa-card);
+  color: var(--sa-text);
+}
+html[data-sapay-handoff] .sa-month-donut strong { font-size: var(--sa-type-title); }
+html[data-sapay-handoff] .sa-month-legend .sa-month-row {
+  grid-template-columns: 10px 1fr auto; align-items: center;
+}
+html[data-sapay-handoff] .sa-legend-swatch {
+  width: 10px; height: 10px; border-radius: 50%; background: var(--series);
+}
+html[data-sapay-handoff] .sa-month-bars {
+  display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; text-align: center;
+}
+html[data-sapay-handoff] .sa-month-bars > div { display: grid; gap: 4px; }
+html[data-sapay-handoff] .sa-month-bars small { font-size: var(--sa-type-caption); }
+html[data-sapay-handoff] .sa-week-bar {
+  display: flex; align-items: end; justify-content: center; height: 88px;
+  border-bottom: 1px solid var(--sa-card-border);
+}
+html[data-sapay-handoff] .sa-week-bar > span {
+  display: block; width: 54%; height: var(--level); background: var(--sa-gold-accent);
+  border-radius: 4px 4px 0 0;
+}
