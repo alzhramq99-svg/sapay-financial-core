@@ -59,21 +59,38 @@ async function api(path, options = {}) {
 function message(id, text, ok = false) { const el = $(id); el.textContent = text || ''; el.classList.toggle('success', !!ok); }
 // Native Face ID is opt-in and uses iOS Keychain protected by the current biometric set.
 const biometricServer='sapay-financial-core';
-async function enrollFaceId(email,password){
+let faceIdWrite = Promise.resolve();
+function queueFaceIdWrite(action) {
+  const result = faceIdWrite.then(action);
+  faceIdWrite = result.catch(() => {});
+  return result;
+}
+async function enrollFaceId(email,password,session){
   if(!window.SApayBiometric?.isNative || state.authMode!=='login')return;
   try{
-    if(!(await window.SApayBiometric.isAvailable()))return;
+    if(!(await window.SApayBiometric.isAvailable()) || session !== state.session)return;
     if(window.confirm(localized('هل تريد تفعيل تسجيل الدخول باستخدام Face ID على هذا الجهاز؟'))){
-      await window.SApayBiometric.saveCredentials(email,password,biometricServer);
+      await queueFaceIdWrite(async () => {
+        if (session !== state.session) return;
+        await window.SApayBiometric.saveCredentials(email,password,biometricServer);
+      });
+      if (session !== state.session) return;
       toast('تم تفعيل Face ID على هذا الجهاز.');
       $('faceIdLogin').hidden=false;
     }
-  }catch{toast('تعذر تفعيل Face ID. يمكنك استخدام كلمة المرور.');}
+  }catch{
+    if (session === state.session) toast('تعذر تفعيل Face ID. يمكنك استخدام كلمة المرور.');
+  }
 }
 async function initializeFaceId(){
+  const session = state.session;
   if(!window.SApayBiometric?.isNative)return;
-  try{$('faceIdLogin').hidden=!(await window.SApayBiometric.hasCredentials(biometricServer));}
-  catch{$('faceIdLogin').hidden=true;}
+  try {
+    const saved = await window.SApayBiometric.hasCredentials(biometricServer);
+    if (session === state.session) $('faceIdLogin').hidden = !saved;
+  } catch {
+    if (session === state.session) $('faceIdLogin').hidden = true;
+  }
 }
 $('faceIdLogin').addEventListener('click',async()=>{
   const button=$('faceIdLogin');button.disabled=true;
@@ -120,8 +137,9 @@ $('authForm').addEventListener('submit', async (event) => {
   try {
     const result = await api('/auth/' + (state.authMode === 'login' ? 'login' : 'register'), { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
     state.token = result.accessToken; state.user = result.user; sessionStorage.setItem('sapay_access_token', state.token);
+    const session = state.session;
     await showDashboard();
-    if(state.authMode==='login') await enrollFaceId($('email').value.trim(),$('password').value);
+    if(state.authMode==='login' && session === state.session) await enrollFaceId($('email').value.trim(),$('password').value,session);
   } catch (error) { message('authMessage', error.message); }
   finally { button.disabled = false; }
 });
@@ -133,9 +151,21 @@ function logout(show = true) {
   // Only an explicit, user-initiated sign-out removes the on-device Face ID
   // credential; an automatic logout (expired/invalid token) does not imply
   // the user wants Face ID disabled.
-  if (show && window.SApayBiometric?.isNative) {
-    window.SApayBiometric.clearCredentials().catch(() => {
-      toast('تعذر حذف بيانات Face ID من هذا الجهاز بالكامل. يمكنك إزالتها من إعدادات الجهاز.');
+  const nativeSignOut = show && window.SApayBiometric?.isNative;
+  if (show) {
+    $('faceIdLogin').hidden = true;
+    message('biometricMessage', '');
+  }
+  if (nativeSignOut) {
+    const session = state.session;
+    // A save already in flight must finish before deleting. Any later
+    // enrollment also waits for the deletion and belongs to a new session.
+    queueFaceIdWrite(() => window.SApayBiometric.clearCredentials()).then(() => {
+      if (session === state.session && !state.token) toast('تم تسجيل الخروج.');
+    }, () => {
+      if (session === state.session && !state.token) {
+        toast('تعذر حذف بيانات Face ID من هذا الجهاز بالكامل. يمكنك إزالتها من إعدادات الجهاز.');
+      }
     });
   }
   state.token = ''; state.user = null; state.wallets = []; sessionStorage.removeItem('sapay_access_token');
@@ -154,7 +184,7 @@ function logout(show = true) {
   $('transferReviewSummary').hidden=true;
   $('transferReviewRecipient').textContent=''; $('transferReviewAmount').textContent='';
   $('appView').hidden = true; $('authView').hidden = false; $('logoutBtn').hidden = true;
-  if (show) toast('تم تسجيل الخروج.');
+  if (show && !nativeSignOut) toast('تم تسجيل الخروج.');
 }
 $('logoutBtn').addEventListener('click', () => logout());
 async function showDashboard() {
