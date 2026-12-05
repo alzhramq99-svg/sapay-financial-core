@@ -731,3 +731,18 @@ html[data-sapay-handoff] .sa-week-bar > span {
   display: block; width: 54%; height: var(--level); background: var(--sa-gold-accent);
   border-radius: 4px 4px 0 0;
 }
+
+/* Mirror only presentation. Numeric balances and wallet IDs remain LTR in both languages. */
+html[data-sapay-handoff] .sa-auth-options { text-align: center; }
+html[data-sapay-handoff] .sa-auth-options label { color: var(--sa-text); margin: 0 0 6px; }
+html[data-sapay-handoff] .sa-auth-options select { width: min(160px,100%); margin-bottom: 12px; }
+html[data-sapay-handoff] .setting-row label { margin: 0; color: var(--sa-text); }
+html[data-sapay-handoff] .setting-row [data-sapay-locale] { width: min(145px,48%); flex: none; }
+html[data-sapay-handoff][dir="rtl"] .sa-direction-en,
+html[data-sapay-handoff][dir="ltr"] .sa-direction-ar { display: none; }
+html[data-sapay-handoff][dir="ltr"] :is(.sa-ref-head button,.account-links button,.account-links a,.setting-row) svg { transform: scaleX(-1); }
+html[data-sapay-handoff][dir="ltr"] :is(.page-intro,.wallet-card,.shortcut-card,.directory-item,.service-directory,.setting-row,.account-links > *) { text-align: start; }
+html[data-sapay-handoff][dir="ltr"] .nav-item { overflow-wrap: anywhere; }
+html[data-sapay-handoff] .sa-feed-row > span:last-child > small {
+  font-size: var(--sa-type-caption); line-height: var(--sa-leading-caption); color: var(--sa-secondary);
+}

@@ -14,10 +14,11 @@
   <meta name="description" content="SApay — نموذج محفظة رقمية تجريبي للسودان">
   <title>SApay | محفظتك الرقمية التجريبية</title>
   <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/handoff-theme.css?v=10">
+  <link rel="stylesheet" href="/handoff-theme.css?v=11">
   <script src="/runtime-config.js"></script>
   <script src="/biometric-bridge.js"></script>
-  <script src="/app.js?v=10" defer></script>
+  <script src="/handoff-locale.js?v=11" defer></script>
+  <script src="/app.js?v=11" defer></script>
   <script src="/sw-register.js" defer></script>
 </head>
 <body>
@@ -46,7 +47,8 @@
           <p id="authMessage" class="form-message" role="status" aria-live="polite"></p>
         </form>
       </section>
-      <p class="sa-auth-links sa-detail"><a href="/privacy.html">سياسة الخصوصية</a> · <a href="/support.html">الدعم والمساعدة</a></p>
+      <div class="sa-auth-options"><label for="loginLanguage">اللغة</label><select id="loginLanguage" data-sapay-locale><option lang="ar" value="ar" data-i18n-raw>العربية</option><option lang="en" value="en" data-i18n-raw>English</option></select>
+        <p class="sa-auth-links sa-detail"><a href="/privacy.html">سياسة الخصوصية</a> · <a href="/support.html">الدعم والمساعدة</a></p></div>
     </section>
 
     <section id="appView" hidden>

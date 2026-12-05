@@ -1,5 +1,24 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
+const localized = (text)=>window.SApayLocale?.text(text)??text;
+const sourceText = (el)=>window.SApayLocale?.sourceText(el)??el.textContent;
+const language = ()=>window.SApayLocale?.language==='en'?'en':'ar';
+function localDate(input,style='full') {
+  const date = new Date(input);
+  if (Number.isNaN(date.getTime())) return '';
+  if (style==='short') return date.toLocaleDateString(language(),{day:'numeric',month:'short'});
+  if (style==='long') return date.toLocaleDateString(language(),{day:'numeric',month:'long'});
+  if (style==='receipt') return date.toLocaleString(language(),{dateStyle:'medium',timeStyle:'short'});
+  return date.toLocaleString(language());
+}
+function dateMarkup(date,style) {
+  if(!date || Number.isNaN(date.getTime()))return '';
+  return '<time data-i18n-raw data-sa-date-style="'+style+'" datetime="'+date.toISOString()+'">'+escapeHtml(localDate(date,style))+'</time>';
+}
+document.addEventListener('sapay:language',()=>{
+  for(const time of document.querySelectorAll('[data-sa-date-style][datetime]'))
+    time.textContent=localDate(time.getAttribute('datetime'),time.dataset.saDateStyle);
+});
 const state = { token: sessionStorage.getItem('sapay_access_token') || '', user: null, wallets: [], authMode: 'login', session: 0 };
 const money = (minor) => { try { return BigInt(minor || '0').toLocaleString('en-US'); } catch { return '0'; } };
 const headers = () => ({ 'Content-Type': 'application/json', ...(state.token ? { Authorization: 'Bearer ' + state.token } : {}) });
@@ -44,7 +63,7 @@ async function enrollFaceId(email,password){
   if(!window.SApayBiometric?.isNative || state.authMode!=='login')return;
   try{
     if(!(await window.SApayBiometric.isAvailable()))return;
-    if(window.confirm('هل تريد تفعيل تسجيل الدخول باستخدام Face ID على هذا الجهاز؟')){
+    if(window.confirm(localized('هل تريد تفعيل تسجيل الدخول باستخدام Face ID على هذا الجهاز؟'))){
       await window.SApayBiometric.saveCredentials(email,password,biometricServer);
       toast('تم تفعيل Face ID على هذا الجهاز.');
       $('faceIdLogin').hidden=false;
@@ -208,13 +227,12 @@ function paintHistory(root, rows, emptyText) {
     const amount = posting?.amountMinor || '—'; const currency = posting?.currency || '';
     const home = root.id === 'homeHistory';
     const stamp = row.createdAt ? new Date(row.createdAt) : null;
-    const date = stamp && !Number.isNaN(stamp.getTime()) ? (home ?
-      stamp.toLocaleDateString('ar', {day:'numeric',month:'short'}) : stamp.toLocaleString('ar')) : '';
+    const date = dateMarkup(stamp,home?'short':'full');
     const label = Object.hasOwn(journalLabels,row.type) ? journalLabels[row.type] : 'عملية تجريبية';
     const icon=home ? '<span class="sa-home-history-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">'+
       (credit ? '<path d="M12 4v14m-5-5 5 5 5-5"/>' : '<path d="m6 18 12-12M8 6h10v10"/>')+'</svg></span>' : '';
-    const detail = home ? date : [date,row.status || 'مكتمل'].filter(Boolean).join(' · ');
-    return `<div class="history-item"><div class="sa-history-description">${icon}<div><div class="history-title">${label}</div>${detail ? `<div class="history-meta">${escapeHtml(detail)}</div>` : ''}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}">${money(amount)} ${escapeHtml(currency)}</div></div>`;
+    const detail = home ? date : [date,'<span>'+escapeHtml(row.status || 'مكتمل')+'</span>'].filter(Boolean).join(' · ');
+    return `<div class="history-item"><div class="sa-history-description">${icon}<div><div class="history-title">${label}</div>${detail ? `<div class="history-meta">${detail}</div>` : ''}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}">${money(amount)} ${escapeHtml(currency)}</div></div>`;
   }).join('');
 }
 function renderHistory() {
@@ -256,18 +274,18 @@ function showReceipt(result,destination) {
   $('receiptAmount').textContent=receipt.amount;
   $('receiptDestination').textContent=receipt.destination;
   $('receiptReference').textContent=receipt.reference;
-  $('receiptDate').textContent=new Date().toLocaleString('ar',{dateStyle:'medium',timeStyle:'short'});
+  $('receiptDate').innerHTML=dateMarkup(new Date(),'receipt');
   $('receiptMessage').textContent='';
   $('receiptDialog').showModal();
 }
 $('shareReceiptBtn').addEventListener('click', async () => {
   if (!receipt) return;
   const current=receipt;
-  const text='SApay | إيصال تحويل تجريبي\nالمبلغ: '+current.amount+'\nمحفظة المستلم: '+current.destination+'\nالمرجع: '+current.reference+'\nلا توجد أموال حقيقية.';
+  const text=['SApay | '+localized('إيصال SApay التجريبي'),localized('المبلغ:')+' '+current.amount,localized('محفظة المستلم:')+' '+current.destination,localized('المرجع:')+' '+current.reference,localized('لا توجد أموال حقيقية.')].join('\n');
   const button=$('shareReceiptBtn'); button.disabled=true;
   const report = (message)=>{ if (receipt===current && $('receiptDialog').open) $('receiptMessage').textContent=message; };
   try {
-    if (navigator.share) await navigator.share({title:'إيصال SApay التجريبي',text});
+    if (navigator.share) await navigator.share({title:localized('إيصال SApay التجريبي'),text});
     else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); report('تم نسخ الإيصال.'); }
     else report('المشاركة غير متاحة على هذا الجهاز.');
   } catch(error) { if (error.name!=='AbortError') report('تعذّرت مشاركة الإيصال.'); }
@@ -500,7 +518,9 @@ if (state.token) {
         const row=document.createElement('div');row.className='demo-card-event';
         const action=e.action==='freeze'?'تجميد':'إلغاء تجميد';
         const label=document.createElement('strong');label.textContent=action+' نموذج '+cardNames[e.card];
-        const time=document.createElement('small');time.textContent=e.time;
+        const time=document.createElement('small');
+        if(/^\d{4}-\d{2}-\d{2}T/.test(e.time)) time.innerHTML=dateMarkup(new Date(e.time),'full');
+        else time.textContent=e.time;
         row.append(label,time);history.append(row);
       });
     }
@@ -540,7 +560,7 @@ if (state.token) {
     const key=toggle.dataset.cardToggle;
     if(!Object.prototype.hasOwnProperty.call(cardNames,key))return;
     demoCardState[key]=!demoCardState[key];
-    demoCardState.events.unshift({card:key,action:demoCardState[key]?'freeze':'unfreeze',time:new Date().toLocaleString('ar')});
+    demoCardState.events.unshift({card:key,action:demoCardState[key]?'freeze':'unfreeze',time:new Date().toISOString()});
     demoCardState.events=demoCardState.events.slice(0,12);
     persistDemoCards();renderDemoCards();renderCardDetails();
     toast('تم تحديث حالة نموذج '+cardNames[key]+' داخل هذه الجلسة فقط.');
@@ -675,7 +695,7 @@ if (state.token) {
       option.disabled=option.hidden;
     }
     simType.value=key;
-    simulation.querySelector('#simTitle').textContent=destination || simType.options[simType.selectedIndex].textContent;
+    simulation.querySelector('#simTitle').textContent=destination || sourceText(simType.options[simType.selectedIndex]);
     simProvider.replaceChildren(...simOptions[key].map(name=>new Option(name,name)));
     if(destination && simOptions[key].includes(destination)) simProvider.value=destination;
     simAmount.value='';
@@ -741,7 +761,12 @@ if (state.token) {
   const privateRoot=billDetail.querySelector('#privateInstitutions');
   const institutionSearch=billDetail.querySelector('#institutionSearch');
   renderInstitutions(publicInstitutions,publicRoot);renderInstitutions(privateInstitutions,privateRoot);
-  institutionSearch.addEventListener('input',()=>{const q=institutionSearch.value.trim();renderInstitutions(publicInstitutions.filter(n=>n.includes(q)),publicRoot);renderInstitutions(privateInstitutions.filter(n=>n.includes(q)),privateRoot);});
+  const filterInstitutions=()=>{const q=institutionSearch.value.trim().toLowerCase();
+    const matches=name=>name.includes(q)||localized(name).toLowerCase().includes(q);
+    renderInstitutions(publicInstitutions.filter(matches),publicRoot);renderInstitutions(privateInstitutions.filter(matches),privateRoot);
+  };
+  institutionSearch.addEventListener('input',filterInstitutions);
+  document.addEventListener('sapay:language',filterInstitutions);
   billDetail.addEventListener('click',e=>{const item=e.target.closest('[data-institution]');if(item)toast('تم اختيار '+item.dataset.institution+' — عرض الرسوم والدفع غير متاحين في النسخة التجريبية.');});
   const rowIcon='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';
   const profileIcon='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>';
@@ -769,8 +794,8 @@ if (state.token) {
     '<div class="support-contact panel"><h3>تحتاج إلى مساعدة إضافية؟</h3><p>راجع صفحة الدعم لمعرفة حالة قنوات التواصل الرسمية.</p><a class="primary support-link" href="/support.html">فتح صفحة الدعم</a></div></div>';
   pages.settings.innerHTML=screenTitle('الإعدادات','account')+
     '<div class="settings-list" aria-label="تفضيلات العرض">'+
-    '<div class="setting-row"><div><b>اللغة</b><small>لغة واجهة التطبيق الحالية</small></div><strong>العربية</strong></div>'+
-    '<div class="setting-row"><div><b>اتجاه العرض</b><small>واجهة من اليمين إلى اليسار</small></div><strong dir="ltr">RTL</strong></div>'+
+    '<div class="setting-row"><div><label for="appLanguage">اللغة</label><small>لغة واجهة التطبيق الحالية</small></div><select id="appLanguage" data-sapay-locale><option lang="ar" value="ar" data-i18n-raw>العربية</option><option lang="en" value="en" data-i18n-raw>English</option></select></div>'+
+    '<div class="setting-row"><div><b>اتجاه العرض</b></div><strong dir="ltr"><span class="sa-direction-ar">RTL</span><span class="sa-direction-en">LTR</span></strong></div>'+
     '<div class="setting-row"><div><b>مظهر الواجهة</b><small>يتبع إعدادات جهازك</small></div><strong id="settingsAppearance">—</strong></div></div>'+
     '<div class="settings-list" aria-label="الحساب والمساعدة">'+
     '<button class="setting-row" type="button" data-go="account"><div><b>الملف الشخصي</b></div>'+rowIcon+'</button>'+
@@ -885,7 +910,7 @@ if (state.token) {
     const month=current.filter(row=>Object.hasOwn(count,row.type)&&matchMonth(row,now));
     const monthCount=countActivity(month);
     const monthTotal=Object.values(monthCount).reduce((a,b)=>a+b,0);
-    const balanceText=$('totalBalance').hidden?'الرصيد مخفي':($('totalBalance').textContent.trim()||'—');
+    const balanceText=$('totalBalance').hidden?'الرصيد مخفي':(sourceText($('totalBalance')).trim()||'—');
     if(key==='notifications') {
       const outlet=target.querySelector('#demoNotifications');
       const items=current.filter(row=>Object.hasOwn(journalLabels,row.type)).slice(0,6);
@@ -895,8 +920,9 @@ if (state.token) {
         const item=document.createElement('article'); item.className='sa-card sa-feed-row';
         const date=new Date(row.createdAt);
         const title=document.createElement('strong');title.textContent=journalLabels[row.type];
-        const time=document.createElement('time');
-        time.textContent=row.createdAt&&!Number.isNaN(date.getTime())?date.toLocaleDateString('ar',{day:'numeric',month:'long'}):'عملية تجريبية';
+        const time=document.createElement('small');
+        if(row.createdAt&&!Number.isNaN(date.getTime()))time.innerHTML=dateMarkup(date,'long');
+        else time.textContent='عملية تجريبية';
         const body=document.createElement('span');body.append(title,time);
         item.innerHTML=emptyIcon(bell);item.append(body);outlet.append(item);
       }
