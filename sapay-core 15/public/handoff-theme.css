@@ -430,3 +430,85 @@ html[data-sapay-handoff] :is(.directory-item em,.institution-chip,.directory-hea
   html[data-sapay-handoff] .sa-government-grid { gap: 6px; }
   html[data-sapay-handoff] .sa-government-grid .sa-service-tile { font-size: var(--sa-type-detail); }
 }
+
+/* Match the mobile references: separate screen headers, airy icon grids and muted champagne. */
+html[data-sapay-handoff].sa-reference-route {
+  --ref-bg: #fff;
+  --ref-panel: #fff;
+  --ref-ink: #172338;
+  --ref-muted: #4f5968;
+  --ref-line: #e5e1d7;
+  --ref-gold: #80652c;
+  --ref-gold-line: #b89a62;
+  --ref-shadow: 0 2px 6px #3424140c;
+  --sa-background: var(--ref-bg);
+  --sa-card: var(--ref-panel);
+  --sa-card-border: var(--ref-line);
+  --sa-text: var(--ref-ink);
+  --sa-secondary: var(--ref-muted);
+  --sa-primary: #d4b873;
+}
+html[data-sapay-handoff].sa-reference-route[data-theme="dark"] {
+  --ref-bg: #0e192d;
+  --ref-panel: #14223d;
+  --ref-ink: #f5f2ea;
+  --ref-muted: #c2cbd8;
+  --ref-line: #596174;
+  --ref-gold: #ddc58b;
+  --ref-gold-line: #8a754e;
+  --ref-shadow: none;
+}
+html[data-sapay-handoff].sa-reference-route body { background: var(--ref-bg); }
+html[data-sapay-handoff].sa-reference-route .topbar { display: none; }
+html[data-sapay-handoff].sa-reference-route .shell { max-width: 560px; padding-top: max(10px, env(safe-area-inset-top, 0px)); }
+html[data-sapay-handoff].sa-reference-route .app-nav { border-color: var(--ref-line); background: var(--ref-bg); }
+html[data-sapay-handoff].sa-reference-route .app-nav .nav-item { color: var(--ref-ink); }
+html[data-sapay-handoff] .sa-ref-head {
+  display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; align-items: center;
+  gap: 5px; margin: 0 0 18px;
+}
+html[data-sapay-handoff] .sa-ref-head button {
+  display: grid; place-items: center; width: 44px; height: 44px; border: 0;
+  background: transparent; color: var(--ref-ink); border-radius: 10px; cursor: pointer;
+}
+html[data-sapay-handoff] .sa-ref-head button svg { width: 20px; height: 20px; }
+html[data-sapay-handoff] .sa-ref-heading { display: grid; justify-items: center; gap: 4px; text-align: center; }
+html[data-sapay-handoff] .sa-ref-heading h2 { font-size: var(--sa-type-title); line-height: 1.35; margin: 0; overflow-wrap: anywhere; }
+html[data-sapay-handoff][data-theme="dark"] .sa-ref-heading .sa-logo { display: none; }
+html[data-sapay-handoff] .sa-service-grid { gap: 12px; }
+html[data-sapay-handoff] .sa-service-tile {
+  min-height: clamp(115px, 18dvh, 154px); padding: 12px 6px; gap: 9px; border-radius: 12px;
+  color: var(--ref-ink); border-color: var(--ref-line); box-shadow: var(--ref-shadow);
+}
+html[data-sapay-handoff] .sa-service-tile svg { color: var(--ref-gold); width: 32px; height: 32px; }
+html[data-sapay-handoff][data-theme="dark"] .sa-service-tile { border-color: var(--ref-gold-line); }
+html[data-sapay-handoff] .sa-government-grid { gap: 8px; }
+html[data-sapay-handoff] .sa-government-grid .sa-service-tile { min-height: clamp(86px, 12dvh, 108px); padding: 8px 3px; font-size: var(--sa-type-detail); gap: 5px; }
+html[data-sapay-handoff] .sa-government-grid .sa-service-tile svg { width: 25px; height: 25px; }
+html[data-sapay-handoff] .sa-due { padding: 8px 0; border-top: 1px solid var(--ref-line); }
+html[data-sapay-handoff] .sa-due p { margin-block: 6px 0; }
+html[data-sapay-handoff] .sa-test-caption { margin: 12px 0; text-align: center; }
+html[data-sapay-handoff] :is(.sa-transfer-tabs,.sa-quick-amounts) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+html[data-sapay-handoff] .sa-transfer-tabs { margin-bottom: 20px; }
+html[data-sapay-handoff] :is(.sa-transfer-tabs,.sa-quick-amounts) button {
+  min-height: 44px; padding: 5px; border: 1px solid var(--ref-line);
+  border-radius: 9px; color: var(--ref-ink); background: var(--ref-panel);
+  font: inherit; font-size: var(--sa-type-row); cursor: pointer;
+}
+html[data-sapay-handoff] .sa-transfer-tabs button[aria-pressed="true"] {
+  background: #d4b873; color: #172338; border-color: transparent; font-weight: 700;
+}
+html[data-sapay-handoff] .sa-quick-amounts { margin-top: 10px; }
+html[data-sapay-handoff] .sa-quick-amounts button { font-variant-numeric: tabular-nums; }
+html[data-sapay-handoff] .sa-transfer-form label,
+html[data-sapay-handoff].sa-reference-route .sa-simulation label { color: var(--ref-ink); }
+html[data-sapay-handoff] .sa-transfer-form #inlineAmount { text-align: center; font-weight: 700; }
+html[data-sapay-handoff].sa-reference-route :is(.sa-transfer-form,.sa-simulation,.dialog) .primary {
+  background: linear-gradient(103deg, #c4a361, #e7d4a0 52%, #c5a564); color: #172338;
+}
+html[data-sapay-handoff] .sa-ref-directory > summary {
+  min-height: 44px; padding: 10px 12px; border: 1px solid var(--ref-line);
+  border-radius: 10px; color: var(--ref-ink); cursor: pointer;
+}
+html[data-sapay-handoff] .sa-ref-directory[open] > summary { margin-bottom: 10px; }
+html[data-sapay-handoff].sa-reference-route .dialog :is(label,.muted) { color: var(--ref-ink); }
