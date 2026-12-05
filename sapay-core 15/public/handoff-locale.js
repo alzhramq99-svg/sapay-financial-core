@@ -31,6 +31,7 @@ const english = Object.freeze({
   "جارٍ تحميل المحافظ…": "Loading wallets…",
   "آخر النشاطات": "Recent activity",
   "سجل العمليات": "Transaction history",
+  "سجل المعاملات": "Transaction history",
   "تحديث ↻": "Refresh ↻",
   "جارٍ تحميل السجل…": "Loading history…",
   "SApay Demo · لا تمثل هذه النسخة ترخيصًا ماليًا أو خدمة دفع فعلية.": "SApay Demo · This is not a financial licence or a live payment service.",

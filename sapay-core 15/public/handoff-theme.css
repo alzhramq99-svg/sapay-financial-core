@@ -746,3 +746,49 @@ html[data-sapay-handoff][dir="ltr"] .nav-item { overflow-wrap: anywhere; }
 html[data-sapay-handoff] .sa-feed-row > span:last-child > small {
   font-size: var(--sa-type-caption); line-height: var(--sa-leading-caption); color: var(--sa-secondary);
 }
+
+/* Bring the journal, profile and transfer screens onto the same reference shell. */
+html[data-sapay-handoff] .sa-history-tools {
+  margin: 0 0 var(--sa-card-gap);
+  justify-content: flex-end;
+}
+html[data-sapay-handoff] .sa-history-tools > div { display: none; }
+html[data-sapay-handoff] .sa-history-tools button { min-height: 48px; border-radius: var(--sa-button-radius); }
+html[data-sapay-handoff] #history {
+  display: grid; gap: var(--sa-card-gap); padding: 0; background: transparent; border: 0;
+}
+html[data-sapay-handoff] #history .history-item {
+  background: var(--sa-card); border: 1px solid var(--sa-card-border);
+  border-radius: var(--sa-card-radius); align-items: center; padding: 10px 12px;
+}
+html[data-sapay-handoff] #history .history-item:last-child { border-bottom: 1px solid var(--sa-card-border); }
+html[data-sapay-handoff] #history .sa-history-description { display: flex; align-items: center; gap: 8px; }
+html[data-sapay-handoff] #history .history-item .history-meta { overflow-wrap: anywhere; }
+html[data-sapay-handoff] [data-view="account"] .sa-reference-person { justify-items: center; }
+html[data-sapay-handoff] [data-view="account"] .account-links { border: 0; background: transparent; }
+html[data-sapay-handoff] [data-view="account"] .account-links > * { min-height: 48px; }
+html[data-sapay-handoff] .sa-dialog-header {
+  display: grid; grid-template-columns: 48px minmax(0,1fr) 48px; align-items: center;
+  gap: 4px; text-align: center;
+}
+html[data-sapay-handoff] .sa-dialog-header > span { justify-self: center; }
+html[data-sapay-handoff] .sa-dialog-header .close-btn {
+  width: 48px; height: 48px; border-radius: var(--sa-button-radius);
+  background: var(--sa-card); color: var(--sa-text); border: 1px solid var(--sa-card-border);
+}
+html[data-sapay-handoff] .sa-receipt-amount { display: block; margin: 0 auto 10px; text-align: center; }
+html[data-sapay-handoff] .sa-dialog-nav {
+  display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 2px;
+  margin: auto 0 0; padding: 4px 0 max(4px,env(safe-area-inset-bottom,0px));
+  background: var(--sa-background); border-top: 1px solid var(--sa-card-border);
+}
+html[data-sapay-handoff] .sa-dialog-nav .nav-item { display: flex; justify-content: center; }
+html[data-sapay-handoff] #actionDialog:not([data-action-mode="transfer"]) .sa-dialog-nav { display: none; }
+html[data-sapay-handoff] :is(#receiptDialog,#actionDialog[data-action-mode="transfer"])[open] {
+  display: flex; flex-direction: column;
+}
+html[data-sapay-handoff] :is(#receiptDialog,#actionDialog[data-action-mode="transfer"])[open] > * { flex: none; }
+html[data-sapay-handoff] [data-view="cards"] .virtual-card-grid { grid-template-columns: minmax(0,1fr); }
+html[data-sapay-handoff] [data-view="cards"] .virtual-payment-card {
+  width: 100%; min-width: 0; min-height: 152px; aspect-ratio: 1.9 / 1;
+}

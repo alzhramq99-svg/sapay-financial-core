@@ -259,8 +259,8 @@ function paintHistory(root, rows, emptyText) {
     const stamp = row.createdAt ? new Date(row.createdAt) : null;
     const date = dateMarkup(stamp,home?'short':'full');
     const label = Object.hasOwn(journalLabels,row.type) ? journalLabels[row.type] : 'عملية تجريبية';
-    const icon=home ? '<span class="sa-home-history-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">'+
-      (credit ? '<path d="M12 4v14m-5-5 5 5 5-5"/>' : '<path d="m6 18 12-12M8 6h10v10"/>')+'</svg></span>' : '';
+    const icon='<span class="sa-home-history-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">'+
+      (credit ? '<path d="M12 4v14m-5-5 5 5 5-5"/>' : '<path d="m6 18 12-12M8 6h10v10"/>')+'</svg></span>';
     const detail = home ? date : [date,'<span>'+escapeHtml(row.status || 'مكتمل')+'</span>'].filter(Boolean).join(' · ');
     return `<div class="history-item"><div class="sa-history-description">${icon}<div><div class="history-title">${label}</div>${detail ? `<div class="history-meta">${detail}</div>` : ''}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}">${money(amount)} ${escapeHtml(currency)}</div></div>`;
   }).join('');
@@ -443,6 +443,7 @@ if (state.token) {
     cards: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>',
     account: '<circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>'
   };
+  const fillNav=(target,selectHome=false)=>{
   for (const key of ['home','history','brand','cards','account']) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -454,9 +455,11 @@ if (state.token) {
     } else {
       button.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">'+navPaths[key]+'</svg>'+definitions.find(([name])=>name===key)[1];
     }
-    if (key === 'home') { button.classList.add('active'); button.setAttribute('aria-current','page'); }
-    nav.append(button);
+    if (key === 'home' && selectHome) { button.classList.add('active'); button.setAttribute('aria-current','page'); }
+    target.append(button);
   }
+  };
+  fillNav(nav,true);
   notice?.after(nav);
   const makePage=(key)=>{const section=document.createElement('section');section.className='page-view'+(key==='home'?' active':'');section.dataset.view=key;if(numbers[key]) section.dataset.handoffScreen=numbers[key];return section;};
   const pages={}; definitions.forEach(([key])=>pages[key]=makePage(key));
@@ -492,7 +495,11 @@ if (state.token) {
   if(footer) pages.home.append(footer);
   if(walletHeading) pages.wallets.append(walletHeading);
   if(wallets) pages.wallets.append(wallets);
-  if(historyHeading) pages.history.append(historyHeading);
+  pages.history.innerHTML=screenTitle('سجل المعاملات','home');
+  if(historyHeading) {
+    historyHeading.classList.add('sa-history-tools');
+    pages.history.append(historyHeading);
+  }
   const filters=document.createElement('div'); filters.className='sa-history-filters';
   filters.setAttribute('role','group'); filters.setAttribute('aria-label','تصفية سجل العمليات');
   for (const [key,label] of [['all','الكل'],['transfer','تحويل'],['bill','فواتير'],['credit','شحن']]) {
@@ -518,6 +525,7 @@ if (state.token) {
   } catch { /* Ignore malformed browser-session state. */ }
   const cardNames={visa:'Visa',mastercard:'Mastercard'};
   let selectedDemoCard=null;
+  let visibleDemoCard='visa';
   const demoLogo='<span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" width="32" height="32" alt=""></span>';
   const renderCardDetails=()=>{
     const target=pages.cards.querySelector('#demoCardDetails');
@@ -534,6 +542,7 @@ if (state.token) {
     cards.forEach(card=>{
       const key=card.dataset.demoCard;
       const frozen=demoCardState[key];
+      card.hidden=key!==visibleDemoCard;
       card.querySelector('[data-card-status]').textContent=frozen?'مقفلة في المعاينة':'نموذج غير صادر';
       card.querySelector('[data-card-toggle]').textContent=frozen?'إلغاء قفل النموذج':'قفل النموذج';
       card.querySelector('[data-card-toggle]').setAttribute('aria-pressed',String(frozen));
@@ -574,7 +583,14 @@ if (state.token) {
       '<div><dt>الحالة</dt><dd id="demoCardState" aria-live="polite"></dd></div>'+
       '<div><dt>رقم البطاقة وتاريخ الانتهاء</dt><dd>غير متاحين؛ لم تصدر بطاقة</dd></div></dl></section>'+
     '<section class="panel demo-card-history"><h3 class="sa-title">سجل إجراءات المعاينة</h3><div id="demoCardHistory" aria-live="polite"></div></section>'+
-    '<p class="virtual-card-warning">القفل يخص نموذج العرض في هذه الجلسة فقط، ولا يؤثر على أي بطاقة أو رصيد.</p>';
+    '<p class="virtual-card-warning">القفل يخص نموذج العرض في هذه الجلسة فقط، ولا يؤثر على أي بطاقة أو رصيد.</p>'+
+    '<label for="previewCardModel">نوع النموذج</label><select id="previewCardModel"><option value="visa">Visa</option><option value="mastercard">Mastercard</option></select>';
+  pages.cards.querySelector('#previewCardModel').addEventListener('change',e=>{
+    const key=e.currentTarget.value;
+    if(!Object.hasOwn(cardNames,key))return;
+    visibleDemoCard=key; selectedDemoCard=key;
+    renderDemoCards(); renderCardDetails();
+  });
   pages.cards.addEventListener('click',e=>{
     const details=e.target.closest('[data-card-details]');
     if(details){
@@ -599,7 +615,8 @@ if (state.token) {
   root.addEventListener('sapay:logout',()=>{
     try { sessionStorage.removeItem(demoCardKey); } catch { /* storage optional */ }
     demoCardState={visa:false,mastercard:false,events:[]};
-    selectedDemoCard=null;
+    visibleDemoCard='visa'; selectedDemoCard=null;
+    pages.cards.querySelector('#previewCardModel').value='visa';
     renderDemoCards();renderCardDetails();
   });
   pages.transfers.innerHTML=screenTitle('تحويل الأموال','home')+
@@ -800,9 +817,9 @@ if (state.token) {
   billDetail.addEventListener('click',e=>{const item=e.target.closest('[data-institution]');if(item)toast('تم اختيار '+item.dataset.institution+' — عرض الرسوم والدفع غير متاحين في النسخة التجريبية.');});
   const rowIcon='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';
   const profileIcon='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>';
-  pages.account.innerHTML=intro('حسابي','الملف الشخصي','معلومات حسابك التجريبي.')+
-    '<section class="account-card panel"><span class="account-icon">'+profileIcon+'</span><div>'+
-      '<small>البريد الإلكتروني المسجل</small><strong id="accountEmail" dir="ltr">—</strong><small>نسخة SApay التجريبية</small></div></section>'+
+  pages.account.innerHTML=screenTitle('الملف الشخصي','home')+
+    '<section class="sa-card sa-reference-person"><span class="account-icon">'+profileIcon+'</span>'+
+    '<div><h3 class="sa-title">حسابك التجريبي</h3><p id="accountEmail" dir="ltr">—</p></div></section>'+
     '<nav class="account-links" aria-label="خيارات الملف الشخصي">'+
       '<button data-go="wallets" type="button">المحافظ '+rowIcon+'</button>'+
       '<button data-go="services" type="button">دفع الفواتير '+rowIcon+'</button>'+
@@ -993,7 +1010,7 @@ if (state.token) {
     if (!pages[key]) return;
     definitions.forEach(([name])=>pages[name].classList.toggle('active',name===key));
     root.dataset.currentPage=key;
-    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail'].includes(key)));
+    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail'].includes(key)));
     nav.querySelectorAll('[data-page]:not(.sa-nav-brand)').forEach(button=>{
       const active=button.dataset.page===key;
       button.classList.toggle('active',active);
@@ -1013,6 +1030,20 @@ if (state.token) {
     const button=e.target.closest('[data-go]');
     if(button) go(button.dataset.go);
   });
+  for (const id of ['actionDialog','receiptDialog']) {
+    const dialog=$(id);
+    const modalNav=document.createElement('nav');
+    modalNav.className='sa-dialog-nav';
+    modalNav.setAttribute('aria-label','التنقل الرئيسي');
+    fillNav(modalNav);
+    modalNav.addEventListener('click',e=>{
+      const control=e.target.closest('[data-page]');
+      if (!control) return;
+      dialog.close();
+      go(control.dataset.page);
+    });
+    dialog.append(modalNav);
+  }
   $('receiptNewTransfer').addEventListener('click',()=>{
     $('receiptDialog').close(); $('inlineTransfer').reset(); go('transfers');
   });
