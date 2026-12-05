@@ -503,11 +503,11 @@ if (state.token) {
     renderDemoCards();renderCardDetails();
   });
   pages.transfers.innerHTML=screenTitle('تحويل الأموال','home')+
-    '<div class="sa-transfer-tabs" role="group" aria-label="نوع التحويل"><button type="button" data-transfer-mode="internal" aria-pressed="true">إلى حساب داخلي</button><button type="button" data-transfer-mode="external" aria-pressed="false">إلى حساب آخر</button></div>'+
+    '<div class="sa-transfer-tabs" role="group" aria-label="نوع التحويل"><button type="button" data-transfer-mode="internal" aria-pressed="true">إلى حساب داخلي</button><button type="button" data-transfer-mode="external" aria-pressed="false">إلى بنك آخر</button></div>'+
     '<form id="inlineTransfer" class="sa-transfer-form"><label for="inlineSource">محفظة المصدر</label><select id="inlineSource" required></select>'+
     '<label for="inlineDestination">معرّف محفظة المستلم</label><input id="inlineDestination" dir="ltr" required autocomplete="off" spellcheck="false">'+
     '<label for="inlineAmount">المبلغ</label><input id="inlineAmount" dir="ltr" inputmode="numeric" pattern="[1-9][0-9]*" required>'+
-    '<div class="sa-quick-amounts" role="group" aria-label="مبالغ سريعة">'+[100,500,1000,2000,5000,10000].map(amount=>'<button type="button" data-quick-amount="'+amount+'">'+money(amount)+'</button>').join('')+'</div>'+
+    '<div class="sa-quick-amounts" role="group" aria-label="مبالغ سريعة">'+[1000,2000,5000,10000].map(amount=>'<button type="button" data-quick-amount="'+amount+'">'+money(amount)+'</button>').join('')+'</div>'+
     '<button class="primary" type="submit">متابعة</button><p class="sa-detail sa-test-caption">تحويل تجريبي فقط. لا توجد أموال حقيقية.</p><p id="inlineTransferMessage" role="status" hidden></p></form>'+
     '<div id="externalTransferSlot" hidden></div>';
   // pages.transfers is not attached to the document yet at this point in
