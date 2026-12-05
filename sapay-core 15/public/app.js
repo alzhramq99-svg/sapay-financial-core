@@ -123,7 +123,7 @@ function logout(show = true) {
   $('password').value = ''; $('password').type = 'password';
   $('togglePassword').textContent = 'إظهار كلمة المرور'; $('togglePassword').setAttribute('aria-pressed','false');
   $('wallets').replaceChildren(); $('history').replaceChildren(); $('totalBalance').textContent = '—';
-  $('homeHistory')?.replaceChildren();
+  $('homeHistory')?.replaceChildren(); $('userEmail').textContent='';
   $('appView').dispatchEvent(new Event('sapay:logout'));
   journalRows = []; journalFilter = 'all'; journalError = ''; receipt = null;
   $('shareReceiptBtn').disabled = false;
@@ -203,9 +203,15 @@ function paintHistory(root, rows, emptyText) {
     const credit = row.type === 'DEMO_CREDIT';
     const posting = (row.postings || []).find(p => p.side === 'CREDIT') || (row.postings || [])[0];
     const amount = posting?.amountMinor || '—'; const currency = posting?.currency || '';
-    const date = row.createdAt ? new Date(row.createdAt).toLocaleString('ar') : '';
+    const home = root.id === 'homeHistory';
+    const stamp = row.createdAt ? new Date(row.createdAt) : null;
+    const date = stamp && !Number.isNaN(stamp.getTime()) ? (home ?
+      stamp.toLocaleDateString('ar', {day:'numeric',month:'short'}) : stamp.toLocaleString('ar')) : '';
     const label = Object.hasOwn(journalLabels,row.type) ? journalLabels[row.type] : 'عملية تجريبية';
-    return `<div class="history-item"><div><div class="history-title">${label}</div><div class="history-meta">${escapeHtml(date)} · ${escapeHtml(row.status || 'مكتمل')}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}">${money(amount)} ${escapeHtml(currency)}</div></div>`;
+    const icon=home ? '<span class="sa-home-history-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">'+
+      (credit ? '<path d="M12 4v14m-5-5 5 5 5-5"/>' : '<path d="m6 18 12-12M8 6h10v10"/>')+'</svg></span>' : '';
+    const detail = home ? date : [date,row.status || 'مكتمل'].filter(Boolean).join(' · ');
+    return `<div class="history-item"><div class="sa-history-description">${icon}<div><div class="history-title">${label}</div>${detail ? `<div class="history-meta">${escapeHtml(detail)}</div>` : ''}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}">${money(amount)} ${escapeHtml(currency)}</div></div>`;
   }).join('');
 }
 function renderHistory() {
@@ -338,6 +344,7 @@ if (state.token) {
   const root=$('appView');
   if(!root || root.dataset.multiPageReady==='1') return;
   root.dataset.multiPageReady='1';
+  root.dataset.currentPage='home';
   const notice=root.querySelector('.notice');
   const balance=root.querySelector('.balance-card');
   const walletHeading=root.querySelector('#createWalletBtn')?.closest('.section-heading');
@@ -371,7 +378,7 @@ if (state.token) {
   notice?.after(nav);
   const makePage=(key)=>{const section=document.createElement('section');section.className='page-view'+(key==='home'?' active':'');section.dataset.view=key;return section;};
   const pages={}; definitions.forEach(([key])=>pages[key]=makePage(key));
-  for (const node of [root.querySelector('.welcome-row'), notice, balance]) if(node) pages.home.append(node);
+  for (const node of [root.querySelector('.welcome-row'), balance]) if(node) pages.home.append(node);
   const screenTitle=(title,back)=>'<header class="sa-ref-head">'+
     '<button type="button" data-go="'+back+'" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>'+
     '<span class="sa-ref-heading"><span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" width="32" height="32" alt=""></span><h2 tabindex="-1">'+title+'</h2></span><span></span></header>';
@@ -383,14 +390,22 @@ if (state.token) {
     $('totalBalance').hidden=hide;
     $('maskedBalance').hidden=!hide;
   });
+  const cardPreview=document.createElement('button');
+  cardPreview.type='button';
+  cardPreview.className='sa-home-card';
+  cardPreview.dataset.go='cards';
+  cardPreview.setAttribute('aria-label','فتح معاينة بطاقة SApay التجريبية');
+  cardPreview.innerHTML='<span class="sa-logo sa-logo--home-card"><img src="/icons/sapay-handoff-circular.jpg" alt="" width="84" height="84"></span><span class="sa-home-card-label">بطاقة تجريبية</span>';
+  const quick=document.createElement('section');
+  quick.className='sa-home-quick';
+  quick.innerHTML='<h2 class="sa-title">تحويل سريع</h2><button type="button" class="primary" data-go="transfers">'+
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 8h17m-4-4 4 4-4 4m5 4H4m4-4-4 4 4 4"/></svg>تحويل</button>';
   const latest=document.createElement('section');
   latest.className='sa-recent';
-  latest.innerHTML='<h2 class="sa-title">أحدث المعاملات</h2><div id="homeHistory" class="panel history-list" aria-live="polite"><p class="muted">جارٍ تحميل السجل…</p></div>';
-
-  const shortcuts=document.createElement('div');shortcuts.className='home-shortcuts';
-  shortcuts.innerHTML='<button class="shortcut-card" data-go="wallets" type="button"><span>◈</span><b>إدارة المحافظ</b><small>الأرصدة والمحافظ</small></button><button class="shortcut-card" data-go="transfers" type="button"><span>⇄</span><b>تحويل تجريبي</b><small>بين محافظ SApay</small></button><button class="shortcut-card" data-go="services" type="button"><span>▦</span><b>الخدمات</b><small>الفواتير والخدمات السودانية</small></button>';
-  shortcuts.innerHTML += '<button class="shortcut-card" data-go="cards" type="button"><span>▤</span><b>البطاقات الافتراضية</b><small>معاينة تجريبية فقط</small></button>';
-  pages.home.append(shortcuts, latest);
+  latest.innerHTML='<div class="sa-home-section-title"><h2 class="sa-title">أحدث المعاملات</h2><button class="text-btn" type="button" data-go="history">عرض الكل</button></div>'+
+    '<div id="homeHistory" class="panel history-list" aria-live="polite"><p class="muted">جارٍ تحميل السجل…</p></div>';
+  pages.home.append(cardPreview,quick,latest);
+  if(notice) pages.home.append(notice);
   if(footer) pages.home.append(footer);
   if(walletHeading) pages.wallets.append(walletHeading);
   if(wallets) pages.wallets.append(wallets);
@@ -699,6 +714,7 @@ if (state.token) {
       '<small>البريد الإلكتروني المسجل</small><strong id="accountEmail" dir="ltr">—</strong><small>نسخة SApay التجريبية</small></div></section>'+
     '<nav class="account-links" aria-label="خيارات الملف الشخصي">'+
       '<button data-go="wallets" type="button">المحافظ '+rowIcon+'</button>'+
+      '<button data-go="services" type="button">دفع الفواتير '+rowIcon+'</button>'+
       '<button data-go="cards" type="button">البطاقات '+rowIcon+'</button>'+
       '<button data-go="settings" type="button">الإعدادات '+rowIcon+'</button>'+
       '<a href="/privacy.html">سياسة الخصوصية '+rowIcon+'</a>'+
