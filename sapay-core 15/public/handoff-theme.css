@@ -310,7 +310,6 @@ html[data-sapay-handoff] .sa-receipt-actions .outline-btn { min-height: 48px; }
 
 /* Real account information and preview-only card controls. */
 html[data-sapay-handoff] .virtual-payment-card {
-  direction: rtl;
   min-height: 176px;
   background: var(--sa-card-brand-background);
   border-color: var(--sa-card-brand-accent);
@@ -553,7 +552,7 @@ html[data-sapay-handoff] .sa-home-card::before {
   content: ''; position: absolute; inset: 6px; border: 1px solid color-mix(in srgb, var(--sa-gold-accent) 52%, transparent);
   border-radius: 11px; z-index: -1;
 }
-html[data-sapay-handoff] .sa-logo--home-card { --sa-logo-size: 84px; }
+html[data-sapay-handoff] .sa-logo--card-art { --sa-logo-size: clamp(90px, 29vw, 116px); }
 html[data-sapay-handoff] .sa-home-card-label {
   font: 500 var(--sa-type-caption) / var(--sa-leading-caption) system-ui,sans-serif;
 }
@@ -792,3 +791,55 @@ html[data-sapay-handoff] [data-view="cards"] .virtual-card-grid { grid-template-
 html[data-sapay-handoff] [data-view="cards"] .virtual-payment-card {
   width: 100%; min-width: 0; min-height: 152px; aspect-ratio: 1.9 / 1;
 }
+
+
+/* Both Visa surfaces use the same centered brand mark; controls mirror with the page. */
+html[data-sapay-handoff] .sa-card-lock {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block-end: 12px;
+}
+html[data-sapay-handoff] .sa-card-lock .demo-card-button { flex: none; }
+html[data-sapay-handoff] [data-view="cards"] .sa-centered-card {
+  position: relative; isolation: isolate; display: grid; place-items: center;
+  direction: inherit;
+  grid-template-columns: minmax(0,1fr); justify-content: stretch;
+  min-height: 148px; aspect-ratio: 2.15 / 1; max-height: 185px;
+  padding: var(--sa-card-padding);
+}
+html[data-sapay-handoff] .sa-centered-card::before {
+  content: ''; position: absolute; inset: 6px; border: 1px solid color-mix(in srgb, var(--sa-gold-accent) 52%, transparent);
+  border-radius: 11px; z-index: -1;
+}
+html[data-sapay-handoff] .sa-card-network {
+  position: absolute; inset-inline-end: 14px; inset-block-end: 10px;
+  font-size: var(--sa-type-caption); color: var(--sa-card-brand-accent);
+}
+html[data-sapay-handoff] .sa-card-masked {
+  display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: end;
+}
+html[data-sapay-handoff] .sa-card-unavailable-eye:disabled {
+  display: grid; place-items: center; inline-size: 48px; min-height: 48px; padding: 0;
+  color: var(--sa-secondary); opacity: .7; cursor: default;
+  border: 0; background: transparent; box-shadow: none;
+}
+
+html[data-sapay-handoff] .sa-journal-loading {
+  color: var(--sa-secondary); min-inline-size: min(220px, 100%); padding: 8px;
+}
+html[data-sapay-handoff] .sa-journal-loading i {
+  display: block; block-size: 12px; border-radius: 6px; margin-block: 12px;
+  background: color-mix(in srgb, var(--sa-secondary) 16%, transparent);
+  animation: sa-journal-pulse 1.35s ease-in-out infinite alternate;
+}
+html[data-sapay-handoff] .sa-journal-loading i:nth-child(2) { inline-size: 76%; }
+html[data-sapay-handoff] .sa-journal-loading i:nth-child(3) { inline-size: 58%; }
+html[data-sapay-handoff] .sa-journal-empty { padding: var(--sa-card-padding); }
+html[data-sapay-handoff] .sa-journal-empty .outline-btn { min-height: 48px; }
+@keyframes sa-journal-pulse { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-sapay-handoff] .sa-journal-loading i { animation: none; }
+}
+
+html[data-sapay-handoff] .sa-home-recipients { margin-block-start: 12px; }
+html[data-sapay-handoff] .sa-home-recipients p { margin: 0 0 8px; }
+html[data-sapay-handoff] .sa-home-recipients > div { display: flex; flex-wrap: wrap; gap: 8px; }
+html[data-sapay-handoff] .sa-home-recipients .outline-btn { width: auto; min-height: 48px; font-size: var(--sa-type-caption); }

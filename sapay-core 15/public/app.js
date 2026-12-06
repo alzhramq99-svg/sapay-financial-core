@@ -174,7 +174,8 @@ function logout(show = true) {
   $('wallets').replaceChildren(); $('history').replaceChildren(); $('totalBalance').textContent = '—';
   $('homeHistory')?.replaceChildren(); $('userEmail').textContent='';
   $('appView').dispatchEvent(new Event('sapay:logout'));
-  journalRows = []; journalFilter = 'all'; journalError = ''; receipt = null;
+  sessionRecipients.clear(); sessionTransferReferences.clear();
+  journalRows = []; journalFilter = 'all'; journalError = ''; journalPending = true; receipt = null;
   $('shareReceiptBtn').disabled = false;
   for (const id of ['receiptAmount','receiptDestination','receiptReference','receiptDate','receiptMessage']) $(id).textContent = '';
   if ($('accountEmail')) $('accountEmail').textContent = '—';
@@ -219,6 +220,7 @@ async function refreshData() {
     $('totalBalance').textContent = 'الرصيد غير متاح حاليًا';
     $('wallets').innerHTML = '<div class="panel empty">' + escapeHtml(error.message) + '</div>';
     if ($('homeHistory')) $('homeHistory').textContent = 'تعذّر تحديث أحدث المعاملات.';
+    if(journalPending){journalPending=false;journalError='تعذّر تحديث سجل العمليات.';renderHistory();}
     $('appView').dispatchEvent(new Event('sapay:data'));
     if (!state.token) logout(false);
   }
@@ -244,7 +246,30 @@ const journalLabels = {DEMO_CREDIT:'شحن رصيد تجريبي',TRANSFER:'تح
 let journalRows = [];
 let journalFilter = 'all';
 let journalError = '';
+let journalPending = true;
+let latestJournal = 0;
+function journalSkeleton(label='جارٍ تحميل السجل…') {
+  return '<div class="sa-journal-loading" role="status"><span>'+label+'</span>'+
+    '<div aria-hidden="true">'+ '<i></i>'.repeat(3) +'</div></div>';
+}
+function journalEmpty(title) {
+  return '<div class="sa-reference-empty sa-journal-empty"><span class="sa-empty-icon" aria-hidden="true">'+
+    '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8h17m-4-4 4 4-4 4m5 4H4m4-4-4 4 4 4"/></svg></span>'+
+    '<p>'+title+'</p><button type="button" class="outline-btn" data-go="transfers">بدء تحويل</button></div>';
+}
 let receipt = null;
+const sessionRecipients = new Map();
+const sessionTransferReferences = new Set();
+function rememberRecipient(result, destination) {
+  if(result?.status!=='COMPLETED' || typeof result.journalEntryId!=='string' ||
+     !result.journalEntryId || sessionTransferReferences.has(result.journalEntryId))return;
+  if(sessionTransferReferences.size>=100)return;
+  sessionTransferReferences.add(result.journalEntryId);
+  const id=destination.toLowerCase();
+  const count=sessionRecipients.get(id)||0;
+  sessionRecipients.delete(id);
+  sessionRecipients.set(id,count+1);
+}
 function paintHistory(root, rows, emptyText) {
   if (!root) return;
   if (!rows.length) {
@@ -268,30 +293,37 @@ function paintHistory(root, rows, emptyText) {
 function renderHistory() {
   const filterButtons = document.querySelectorAll('[data-history-filter]');
   filterButtons.forEach(button => button.setAttribute('aria-pressed',String(button.dataset.historyFilter===journalFilter)));
+  const root=$('history');
+  if(journalPending){root.innerHTML=journalSkeleton();return;}
+  if(!journalError&&!journalRows.length&&journalFilter==='all'){root.innerHTML=journalEmpty('لا توجد عمليات مسجلة حتى الآن.');return;}
   const results = journalFilter==='all' ? journalRows : journalRows.filter(row=>
     journalFilter==='transfer' ? ['TRANSFER','EXTERNAL_TRANSFER'].includes(row.type) : journalFilter==='credit' && row.type==='DEMO_CREDIT'
   );
   paintHistory($('history'),results.slice(0,20),journalError || (journalFilter==='all'?'لا توجد عمليات مسجلة حتى الآن.':'لا توجد عمليات من هذا النوع.'));
 }
 async function loadHistory(session = state.session) {
+  const request=++latestJournal;
+  const current=()=>state.session===session&&request===latestJournal;
+  if(!current())return;
+  journalPending=true;
+  renderHistory();
+  $('appView').dispatchEvent(new Event('sapay:data'));
   try {
     const rows = await api('/ledger/journals');
-    if (state.session !== session) return;
+    if (!current()) return;
     if (!Array.isArray(rows)) throw new Error('بيانات سجل العمليات غير متاحة.');
     journalRows=rows; journalError='';
-    renderHistory();
     paintHistory($('homeHistory'),journalRows.slice(0,3),'لا توجد عمليات مسجلة حتى الآن.');
-    $('appView').dispatchEvent(new Event('sapay:data'));
   } catch (error) {
-    if (state.session !== session) return;
-    journalRows=[]; journalError=error.message;
-    for (const id of ['history','homeHistory']) {
-      const root=$(id);
-      if (!root) continue;
-      const empty=document.createElement('p'); empty.className='empty';
-      empty.textContent=error.message; root.replaceChildren(empty);
+    if (!current()) return;
+    journalRows=[]; journalError=error.message || 'تعذّر تحديث سجل العمليات.';
+    paintHistory($('homeHistory'),[],journalError);
+  } finally {
+    if(current()){
+      journalPending=false;
+      renderHistory();
+      $('appView').dispatchEvent(new Event('sapay:data'));
     }
-    $('appView').dispatchEvent(new Event('sapay:data'));
   }
 }
 function showReceipt(result,destination) {
@@ -375,6 +407,7 @@ $('actionForm').addEventListener('submit', async (event) => {
       confirmation=await api('/transfers', { method:'POST', headers:{'Idempotency-Key':pendingTransferKey}, body:JSON.stringify({ fromWalletId:walletId, toWalletId:destination, amountMinor:amount, currency:source.currency }) });
       if (state.session!==session) return;
       confirmedDestination=destination;
+      rememberRecipient(confirmation, destination);
       pendingTransferSignature = null; pendingTransferKey = null;
     }
     if (state.session!==session) return;
@@ -481,11 +514,15 @@ if (state.token) {
   cardPreview.className='sa-home-card';
   cardPreview.dataset.go='cards';
   cardPreview.setAttribute('aria-label','فتح معاينة بطاقة SApay التجريبية');
-  cardPreview.innerHTML='<span class="sa-logo sa-logo--home-card"><img src="/icons/sapay-handoff-circular.jpg" alt="" width="84" height="84"></span><span class="sa-home-card-label">بطاقة تجريبية</span>';
+  cardPreview.innerHTML='<span class="sa-logo sa-logo--card-art"><img src="/icons/sapay-handoff-circular.jpg" alt="" width="112" height="112"></span><span class="sa-home-card-label">بطاقة تجريبية</span>';
   const quick=document.createElement('section');
   quick.className='sa-home-quick';
   quick.innerHTML='<h2 class="sa-title">تحويل سريع</h2><button type="button" class="primary" data-go="transfers">'+
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 8h17m-4-4 4 4-4 4m5 4H4m4-4-4 4 4 4"/></svg>تحويل</button>';
+  const recipients=document.createElement('div');
+  recipients.className='sa-home-recipients';
+  recipients.hidden=true;
+  quick.append(recipients);
   const latest=document.createElement('section');
   latest.className='sa-recent';
   latest.innerHTML='<div class="sa-home-section-title"><h2 class="sa-title">أحدث المعاملات</h2><button class="text-btn" type="button" data-go="history">عرض الكل</button></div>'+
@@ -526,7 +563,8 @@ if (state.token) {
   const cardNames={visa:'Visa',mastercard:'Mastercard'};
   let selectedDemoCard=null;
   let visibleDemoCard='visa';
-  const demoLogo='<span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" width="32" height="32" alt=""></span>';
+  const demoLogo='<span class="sa-logo sa-logo--card-art"><img src="/icons/sapay-handoff-circular.jpg" width="112" height="112" alt=""></span>';
+  const unavailableEye='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>';
   const renderCardDetails=()=>{
     const target=pages.cards.querySelector('#demoCardDetails');
     const detailsToggle=pages.cards.querySelectorAll('[data-card-details]');
@@ -565,23 +603,30 @@ if (state.token) {
     }
   };
   const cardTemplate=(key)=>`<article class="virtual-card-manager" data-demo-card="${key}">
-    <div class="virtual-payment-card" dir="rtl">
-      <div class="virtual-card-top"><div class="sa-card-brand">${demoLogo}<strong>SApay</strong></div><span dir="ltr">${cardNames[key]}</span></div>
-      <div class="virtual-card-number" dir="ltr" aria-label="لا يوجد رقم بطاقة">•••• •••• •••• ••••</div>
-      <div class="virtual-card-bottom"><span>معاينة تجريبية</span><span data-card-status>نموذج غير صادر</span></div>
+    <div class="sa-card-lock">
+      <span data-card-status>نموذج غير صادر</span>
+      <button type="button" class="outline-btn demo-card-button" data-card-toggle="${key}" aria-pressed="false">قفل النموذج</button>
+    </div>
+    <div class="virtual-payment-card sa-centered-card">
+      ${demoLogo}
+      <span class="sa-card-network" dir="ltr">${cardNames[key]}</span>
     </div>
     <div class="demo-card-controls">
       <button type="button" class="outline-btn demo-card-button" data-card-details="${key}" aria-controls="demoCardDetails" aria-expanded="false">تفاصيل البطاقة</button>
-      <button type="button" class="outline-btn demo-card-button" data-card-toggle="${key}" aria-pressed="false">قفل النموذج</button>
     </div>
   </article>`;
   pages.cards.innerHTML=screenTitle('تفاصيل البطاقة','home')+'<p class="sa-detail">نماذج للعرض فقط. لا توجد بطاقات صادرة أو وسائل دفع مفعّلة.</p>'+
     '<div class="virtual-card-grid" aria-label="نماذج البطاقات">'+Object.keys(cardNames).map(cardTemplate).join('')+'</div>'+
     '<section class="panel demo-card-details" id="demoCardDetails" tabindex="-1" hidden aria-labelledby="demoCardDetailsTitle">'+
       '<h3 class="sa-title" id="demoCardDetailsTitle">تفاصيل البطاقة</h3>'+
+      '<p id="demoCardUnavailable" class="sa-detail">لم تُصدر بطاقة في هذه المعاينة.</p>'+
       '<dl class="sa-facts"><div><dt>نوع النموذج</dt><dd id="demoCardType" dir="ltr"></dd></div>'+
       '<div><dt>الحالة</dt><dd id="demoCardState" aria-live="polite"></dd></div>'+
-      '<div><dt>رقم البطاقة وتاريخ الانتهاء</dt><dd>غير متاحين؛ لم تصدر بطاقة</dd></div></dl></section>'+
+      '<div><dt>رقم البطاقة</dt><dd class="sa-card-masked"><bdi dir="ltr" aria-hidden="true">•••• •••• •••• ••••</bdi>'+
+      '<button type="button" class="sa-card-unavailable-eye" disabled aria-label="رقم البطاقة غير متاح" aria-describedby="demoCardUnavailable">'+unavailableEye+'</button></dd></div>'+
+      '<div><dt>رمز الأمان</dt><dd class="sa-card-masked"><bdi dir="ltr" aria-hidden="true">•••</bdi>'+
+      '<button type="button" class="sa-card-unavailable-eye" disabled aria-label="رمز الأمان غير متاح" aria-describedby="demoCardUnavailable">'+unavailableEye+'</button></dd></div>'+
+      '<div><dt>تاريخ الانتهاء</dt><dd>غير متاح</dd></div><div><dt>حد البطاقة</dt><dd>غير متاح</dd></div></dl></section>'+
     '<section class="panel demo-card-history"><h3 class="sa-title">سجل إجراءات المعاينة</h3><div id="demoCardHistory" aria-live="polite"></div></section>'+
     '<p class="virtual-card-warning">القفل يخص نموذج العرض في هذه الجلسة فقط، ولا يؤثر على أي بطاقة أو رصيد.</p>'+
     '<label for="previewCardModel">نوع النموذج</label><select id="previewCardModel"><option value="visa">Visa</option><option value="mastercard">Mastercard</option></select>';
@@ -962,7 +1007,8 @@ if (state.token) {
       const outlet=target.querySelector('#demoNotifications');
       const items=current.filter(row=>Object.hasOwn(journalLabels,row.type)).slice(0,6);
       outlet.replaceChildren();
-      if(!items.length){outlet.innerHTML=info(bell,journalError?'تعذّر تحديث الإشعارات':'لا توجد إشعارات','لا تُرسل إشعارات دفع خارج التطبيق.');return;}
+      if(journalPending){outlet.innerHTML=journalSkeleton('جارٍ تحميل الإشعارات…');return;}
+      if(!items.length){outlet.innerHTML=journalError?info(bell,'تعذّر تحديث الإشعارات','لا تُرسل إشعارات دفع خارج التطبيق.'):journalEmpty('لا توجد إشعارات');return;}
       for(const row of items){
         const item=document.createElement('article'); item.className='sa-card sa-feed-row';
         const date=new Date(row.createdAt);
@@ -975,6 +1021,15 @@ if (state.token) {
       }
     }
     if(key==='monthly-stats'||key==='profile-stats') {
+      if(journalPending){
+        if(key==='monthly-stats') $('monthlyStatsBody').innerHTML=journalSkeleton('جارٍ تحميل الإحصاءات…');
+        else {
+          $('profileStatsEmail').textContent=emails;
+          $('profileStatsCounts').replaceChildren();
+          $('profileStatsChart').innerHTML=journalSkeleton('جارٍ تحميل الإحصاءات…');
+        }
+        return;
+      }
       const body=monthTotal ? '<p class="sa-detail">توزيع عدد العمليات بحسب النوع، وليس قيمة المصروفات.</p>'+monthOutput(monthCount,monthTotal):
         '<p class="sa-detail">'+(journalError?'تعذّر تحديث سجل العمليات.':'لا توجد عمليات مسجّلة هذا الشهر.')+'</p>';
       if(key==='monthly-stats') $('monthlyStatsBody').innerHTML=body;
@@ -990,6 +1045,10 @@ if (state.token) {
     }
     if(key==='statistics'){
       $('statisticsBalance').textContent=balanceText;
+      if(journalPending){
+        $('statisticsCounts').innerHTML='<div><dt>'+journalSkeleton('جارٍ تحميل الإحصاءات…')+'</dt></div>';
+        return;
+      }
       const details=[['إجمالي العمليات المسجّلة',journalError?'—':current.length],['التحويلات المسجّلة',journalError?'—':count.TRANSFER],
         ['المحافظ التجريبية',state.wallets.length],['حد التحويل اليومي','غير محدد في المعاينة'],
         ['بطاقات صادرة','لا توجد'],['خدمات حكومية مفعّلة','لا توجد']];
@@ -1006,6 +1065,36 @@ if (state.token) {
     for(const id of ['profileStatsCounts','profileStatsChart','monthlyStatsBody','statisticsCounts','demoNotifications']) $(id).replaceChildren();
   });
   definitions.forEach(([key])=>root.append(pages[key]));
+  const renderRecipients=()=>{
+    const frequent=[...sessionRecipients.entries()].reverse().filter(([,count])=>count>1)
+      .sort((a,b)=>b[1]-a[1]).slice(0,3);
+    recipients.replaceChildren();
+    recipients.hidden=!frequent.length || !state.token || !state.wallets.length;
+    if(recipients.hidden)return;
+    const title=document.createElement('p');
+    title.className='sa-test-caption';
+    title.textContent='المستفيدون المتكررون في هذه الجلسة';
+    const row=document.createElement('div');
+    for(const [id] of frequent){
+      const button=document.createElement('button');
+      button.type='button';button.className='outline-btn';
+      const label=document.createElement('span'); label.textContent='محفظة';
+      const suffix=document.createElement('bdi'); suffix.dir='ltr'; suffix.textContent='•••• '+id.slice(-4);
+      button.append(label,suffix);
+      button.addEventListener('click',()=>{
+        if(!state.token || !sessionRecipients.has(id) || !state.wallets.length)return;
+        go('transfers');
+        $('inlineDestination').value=id;
+        $('inlineAmount').value='';
+        $('inlineTransferMessage').hidden=true;
+        $('inlineAmount').focus();
+      });
+      row.append(button);
+    }
+    recipients.append(title,row);
+  };
+  root.addEventListener('sapay:data',renderRecipients);
+  root.addEventListener('sapay:logout',()=>{ recipients.replaceChildren(); recipients.hidden=true; });
   const go=(key)=>{
     if (!pages[key]) return;
     definitions.forEach(([name])=>pages[name].classList.toggle('active',name===key));
