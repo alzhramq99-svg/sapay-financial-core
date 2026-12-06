@@ -14,11 +14,11 @@
   <meta name="description" content="SApay — نموذج محفظة رقمية تجريبي للسودان">
   <title>SApay | محفظتك الرقمية التجريبية</title>
   <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/handoff-theme.css?v=14">
+  <link rel="stylesheet" href="/handoff-theme.css?v=15">
   <script src="/runtime-config.js"></script>
   <script src="/biometric-bridge.js"></script>
   <script src="/handoff-locale.js?v=14" defer></script>
-  <script src="/app.js?v=14" defer></script>
+  <script src="/app.js?v=15" defer></script>
   <script src="/sw-register.js" defer></script>
 </head>
 <body>
@@ -94,7 +94,12 @@
     <output id="receiptAmount" class="sa-balance sa-receipt-amount" dir="ltr">—</output>
     <p class="muted small">إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.</p>
     <dl class="sa-card sa-receipt-details">
-      <div><dt>محفظة المستلم</dt><dd id="receiptDestination" dir="ltr">—</dd></div>
+      <div><dt>من حساب</dt><dd id="receiptSource" dir="ltr">—</dd></div>
+      <div><dt>إلى حساب</dt><dd id="receiptDestination" dir="ltr">—</dd></div>
+      <div><dt>اسم صاحب الحساب المُرسِل</dt><dd>غير متوفر</dd></div>
+      <div><dt>اسم المستلم</dt><dd>غير متوفر</dd></div>
+      <div><dt>رقم الموبايل</dt><dd>غير متوفر</dd></div>
+      <div><dt>التعليق</dt><dd>غير متوفر</dd></div>
       <div><dt>مرجع العملية</dt><dd id="receiptReference" dir="ltr">—</dd></div>
       <div><dt>وقت عرض الإيصال</dt><dd id="receiptDate">—</dd></div>
     </dl>

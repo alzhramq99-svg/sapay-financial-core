@@ -843,3 +843,11 @@ html[data-sapay-handoff] .sa-home-recipients { margin-block-start: 12px; }
 html[data-sapay-handoff] .sa-home-recipients p { margin: 0 0 8px; }
 html[data-sapay-handoff] .sa-home-recipients > div { display: flex; flex-wrap: wrap; gap: 8px; }
 html[data-sapay-handoff] .sa-home-recipients .outline-btn { width: auto; min-height: 48px; font-size: var(--sa-type-caption); }
+
+/* App-only follow-up: keep the authenticated UI palette legible in both appearances. */
+html[data-sapay-handoff] [data-view="support"] .faq-item summary{color:var(--sa-text);font-weight:700;font-size:var(--sa-type-body);line-height:var(--sa-leading-body);min-height:48px;align-content:center}
+html[data-sapay-handoff] [data-view="support"] .faq-item p{color:var(--sa-secondary);line-height:1.5}
+html[data-sapay-handoff] .sa-journal-retry{display:inline-flex;align-items:center;justify-content:center;margin-block-start:8px;min-height:48px}
+html[data-sapay-handoff] #receiptAmount{background:#0A1633;color:#F1D676;border:1px solid #B8A05A;border-radius:12px;padding:12px}
+html[data-sapay-handoff] .sa-receipt-details dd{min-width:0;overflow-wrap:anywhere}
+html[data-sapay-handoff] :is(#statisticsBalance,#customerCardBalance) .total-currency{display:inline-flex;gap:.25em;align-items:baseline}

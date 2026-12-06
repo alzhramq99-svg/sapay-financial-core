@@ -168,7 +168,7 @@ function logout(show = true) {
       }
     });
   }
-  state.token = ''; state.user = null; state.wallets = []; sessionStorage.removeItem('sapay_access_token');
+  state.token = ''; state.user = null; state.wallets = []; walletSummaryState='loading'; sessionStorage.removeItem('sapay_access_token');
   $('password').value = ''; $('password').type = 'password';
   $('togglePassword').textContent = 'إظهار كلمة المرور'; $('togglePassword').setAttribute('aria-pressed','false');
   $('wallets').replaceChildren(); $('history').replaceChildren(); $('totalBalance').textContent = '—';
@@ -177,7 +177,7 @@ function logout(show = true) {
   sessionRecipients.clear(); sessionTransferReferences.clear();
   journalRows = []; journalFilter = 'all'; journalError = ''; journalPending = true; receipt = null;
   $('shareReceiptBtn').disabled = false;
-  for (const id of ['receiptAmount','receiptDestination','receiptReference','receiptDate','receiptMessage']) $(id).textContent = '';
+  for (const id of ['receiptAmount','receiptSource','receiptDestination','receiptReference','receiptDate','receiptMessage']) $(id).textContent = '';
   if ($('accountEmail')) $('accountEmail').textContent = '—';
   for (const id of ['actionDialog','walletDialog','receiptDialog']) { if ($(id)?.open) $(id).close(); }
   for (const id of ['actionForm','walletForm','inlineTransfer','serviceSimulation']) $(id)?.reset();
@@ -193,11 +193,37 @@ async function showDashboard() {
   $('userEmail').textContent = state.user?.email || 'حسابك التجريبي';
   await refreshData();
 }
+let walletSummaryState='loading';
+function summarizeWallets(wallets) {
+  const totals=new Map();
+  for (const wallet of wallets) {
+    if (typeof wallet?.currency!=='string'||!/^[A-Z]{3}$/.test(wallet.currency)) continue;
+    totals.set(wallet.currency,(totals.get(wallet.currency)||0n)+BigInt(wallet.balanceMinor||'0'));
+  }
+  return totals;
+}
+function paintWalletBalance(target,{respectVisibility=false}={}) {
+  target.replaceChildren();
+  if(respectVisibility&&$('totalBalance').hidden){target.textContent='الرصيد مخفي';return;}
+  if(walletSummaryState!=='ready'){
+    target.textContent=walletSummaryState==='error'?'الرصيد غير متاح حاليًا':'—';
+    return;
+  }
+  const totals=summarizeWallets(state.wallets);
+  if(!totals.size){target.textContent='لا توجد محافظ بعد';return;}
+  target.innerHTML=[...totals].map(([currency,value]) =>
+    '<span class="total-currency" dir="ltr"><b>'+money(value)+'</b> <small>'+escapeHtml(currency)+'</small></span>'
+  ).join('<span class="total-separator"> · </span>');
+}
 async function refreshData() {
   // Capture which session started this refresh; if logout (or a new login)
   // happens while these requests are in flight, the generation will have
   // moved on by the time they resolve and the stale results must be dropped.
   const session = state.session;
+  walletSummaryState='loading';
+  journalPending=true;journalError='';
+  paintWalletBalance($('totalBalance'));
+  $('appView').dispatchEvent(new Event('sapay:data'));
   $('wallets').innerHTML = '<div class="panel loading">جارٍ تحديث المحافظ…</div>';
   if ($('homeHistory')) $('homeHistory').innerHTML = '<p class="muted">جارٍ تحديث السجل…</p>';
   try {
@@ -210,17 +236,18 @@ async function refreshData() {
     if (state.session !== session) return;
     state.wallets = detailed;
     renderWallets();
-    const totals = {};
-    detailed.forEach(w => totals[w.currency] = (BigInt(totals[w.currency] || '0') + BigInt(w.balanceMinor || '0')).toString());
-    $('totalBalance').innerHTML = Object.keys(totals).length ? Object.entries(totals).map(([currency, value]) => `<span class="total-currency" dir="ltr"><b>${money(value)}</b> <small>${escapeHtml(currency)}</small></span>`).join('<span class="total-separator">·</span>') : 'لا توجد محافظ بعد';
+    walletSummaryState='ready';
+    paintWalletBalance($('totalBalance'));
+    $('appView').dispatchEvent(new Event('sapay:data'));
     await loadHistory(session);
   } catch (error) {
     if (state.session !== session) return;
     state.wallets = [];
-    $('totalBalance').textContent = 'الرصيد غير متاح حاليًا';
+    walletSummaryState='error';
+    paintWalletBalance($('totalBalance'));
     $('wallets').innerHTML = '<div class="panel empty">' + escapeHtml(error.message) + '</div>';
     if ($('homeHistory')) $('homeHistory').textContent = 'تعذّر تحديث أحدث المعاملات.';
-    if(journalPending){journalPending=false;journalError='تعذّر تحديث سجل العمليات.';renderHistory();}
+    journalRows=[];journalPending=false;journalError='تعذّر تحديث سجل العمليات.';renderHistory();
     $('appView').dispatchEvent(new Event('sapay:data'));
     if (!state.token) logout(false);
   }
@@ -326,7 +353,7 @@ async function loadHistory(session = state.session) {
     }
   }
 }
-function showReceipt(result,destination) {
+function showReceipt(result,destination,sourceWalletId) {
   if (result?.status !== 'COMPLETED' || !result.journalEntryId) return;
   receipt = {
     amount: money(result.amountMinor) + ' ' + result.currency,
@@ -335,6 +362,7 @@ function showReceipt(result,destination) {
   };
   $('receiptAmount').textContent=receipt.amount;
   $('receiptDestination').textContent=receipt.destination;
+  $('receiptSource').textContent=sourceWalletId?'•••• '+sourceWalletId.slice(-4):'غير متوفر';
   $('receiptReference').textContent=receipt.reference;
   $('receiptDate').innerHTML=dateMarkup(new Date(),'receipt');
   $('receiptMessage').textContent='';
@@ -412,7 +440,7 @@ $('actionForm').addEventListener('submit', async (event) => {
     }
     if (state.session!==session) return;
     $('actionDialog').close();
-    if (confirmation) showReceipt(confirmation, confirmedDestination);
+    if (confirmation) showReceipt(confirmation, confirmedDestination,walletId);
     if (!$('receiptDialog').open) toast('تم تسجيل العملية في قاعدة البيانات التجريبية.');
     await refreshData();
   } catch (error) { message('actionMessage', error.message); }
@@ -993,6 +1021,12 @@ if (state.token) {
         '<small>أسبوع '+(index+1)+'</small><b>'+value+'</b></div>';
     }).join('')+'</div>';
   }
+  function journalRetry(host){
+    if(!journalError)return;
+    const button=document.createElement('button');button.type='button';button.className='outline-btn sa-journal-retry';button.textContent='إعادة المحاولة';
+    button.addEventListener('click',()=>{if(state.token)void refreshData();});
+    host.append(button);
+  }
   function paintExpanded(key) {
     const target=pages[key];
     const current=journalRows.filter(row=>row&&typeof row.type==='string');
@@ -1002,13 +1036,12 @@ if (state.token) {
     const month=current.filter(row=>Object.hasOwn(count,row.type)&&matchMonth(row,now));
     const monthCount=countActivity(month);
     const monthTotal=Object.values(monthCount).reduce((a,b)=>a+b,0);
-    const balanceText=$('totalBalance').hidden?'الرصيد مخفي':(sourceText($('totalBalance')).trim()||'—');
     if(key==='notifications') {
       const outlet=target.querySelector('#demoNotifications');
       const items=current.filter(row=>Object.hasOwn(journalLabels,row.type)).slice(0,6);
       outlet.replaceChildren();
       if(journalPending){outlet.innerHTML=journalSkeleton('جارٍ تحميل الإشعارات…');return;}
-      if(!items.length){outlet.innerHTML=journalError?info(bell,'تعذّر تحديث الإشعارات','لا تُرسل إشعارات دفع خارج التطبيق.'):journalEmpty('لا توجد إشعارات');return;}
+      if(!items.length){outlet.innerHTML=journalError?info(bell,'تعذّر تحديث الإشعارات','لا تُرسل إشعارات دفع خارج التطبيق.'):journalEmpty('لا توجد إشعارات');journalRetry(outlet);return;}
       for(const row of items){
         const item=document.createElement('article'); item.className='sa-card sa-feed-row';
         const date=new Date(row.createdAt);
@@ -1032,19 +1065,20 @@ if (state.token) {
       }
       const body=monthTotal ? '<p class="sa-detail">توزيع عدد العمليات بحسب النوع، وليس قيمة المصروفات.</p>'+monthOutput(monthCount,monthTotal):
         '<p class="sa-detail">'+(journalError?'تعذّر تحديث سجل العمليات.':'لا توجد عمليات مسجّلة هذا الشهر.')+'</p>';
-      if(key==='monthly-stats') $('monthlyStatsBody').innerHTML=body;
+      if(key==='monthly-stats') { $('monthlyStatsBody').innerHTML=body;journalRetry($('monthlyStatsBody')); }
       else {
         $('profileStatsEmail').textContent=emails;
         $('profileStatsCounts').innerHTML=tile('التحويلات المسجّلة',journalError?'—':count.TRANSFER)+tile('العمليات المسجّلة',journalError?'—':current.length);
         $('profileStatsChart').innerHTML=monthTotal?'<p class="sa-detail">عدد العمليات خلال أسابيع الشهر الحالي.</p>'+profileActivityBars(month,monthTotal):body;
+        journalRetry($('profileStatsChart'));
       }
     }
     if(key==='customer-card'){
       $('customerCardEmail').textContent=emails;$('customerWalletCount').textContent=state.wallets.length;
-      $('customerCardBalance').textContent=balanceText;
+      paintWalletBalance($('customerCardBalance'),{respectVisibility:true});
     }
     if(key==='statistics'){
-      $('statisticsBalance').textContent=balanceText;
+      paintWalletBalance($('statisticsBalance'),{respectVisibility:true});
       if(journalPending){
         $('statisticsCounts').innerHTML='<div><dt>'+journalSkeleton('جارٍ تحميل الإحصاءات…')+'</dt></div>';
         return;
@@ -1053,6 +1087,7 @@ if (state.token) {
         ['المحافظ التجريبية',state.wallets.length],['حد التحويل اليومي','غير محدد في المعاينة'],
         ['بطاقات صادرة','لا توجد'],['خدمات حكومية مفعّلة','لا توجد']];
       $('statisticsCounts').innerHTML=details.map(([name,value])=>'<div><dt>'+name+'</dt><dd>'+value+'</dd></div>').join('');
+      if(journalError){const line=document.createElement('div');const label=document.createElement('dt'),controls=document.createElement('dd');label.textContent='تعذّر تحديث سجل العمليات.';journalRetry(controls);line.append(label,controls);$('statisticsCounts').append(line);}
     }
   }
   const dynamicPages=['notifications','profile-stats','monthly-stats','customer-card','statistics'];
