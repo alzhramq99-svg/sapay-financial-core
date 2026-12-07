@@ -246,7 +246,7 @@ test('merchant sale form follows QR review and approval, then exposes the same r
   const pendingMarkup=app.byId('posResult').innerHTML;
   const pendingRef=pendingMarkup.match(/POS-DEMO-[0-9a-f-]+/)?.[0];
   assert.ok(pendingRef);
-  assert.ok(pendingMarkup.includes('<details class="sa-pos-reference"><summary><bdi dir="ltr">…'+pendingRef.slice(-8)+'</bdi></summary><bdi dir="ltr">'+pendingRef+'</bdi></details>'));
+  assert.ok(pendingMarkup.includes('<details class="sa-pos-reference"><summary><bdi dir="ltr">…'+pendingRef.slice(-6)+'</bdi></summary><bdi dir="ltr">'+pendingRef+'</bdi></details>'));
   assert.ok(app.created.some(el=>el.className==='sa-pos-paper-panel'&&el.innerHTML.includes('A4')&&el.innerHTML.includes(pendingRef)));
   await app.byId('merchantStatementForm').dispatch('submit');
   assert.match(app.byId('posStatement').innerHTML,/لا توجد عمليات مكتملة/);
@@ -267,7 +267,7 @@ test('merchant sale form follows QR review and approval, then exposes the same r
   assert.match(app.byId('posBalances').innerHTML,/مبيعات اليوم<\/dt><dd><bdi dir="ltr">125 SDG/);
   assert.match(app.byId('posBalances').innerHTML,/عمليات البيع المكتملة اليوم<\/dt><dd><bdi dir="ltr">1<\/bdi>/);
   assert.ok(app.byId('posStatement').innerHTML.includes(ref));
-  assert.ok(app.byId('posStatement').innerHTML.includes('…'+ref.slice(-8)));
+  assert.ok(app.byId('posStatement').innerHTML.includes('…'+ref.slice(-6)));
   assert.equal((app.byId('posStatement').innerHTML.match(/data-pos-receipt="/g)||[]).length,1);
   assert.equal(app.byId('totalBalance').innerHTML,walletBalance);
   assert.equal(app.pending.length,0);
@@ -561,4 +561,58 @@ test('web A4 print sends only the chosen merchant sheet and clears it after prin
   assert.doesNotMatch(sale.markup,/<summary|<button|<svg/);
   assert.equal(app.byId('mockPrintBody').classList.contains('sa-pos-printing'),false);
   assert.equal(app.pending.length,0);
+});
+
+test('merchant reference copies the full verified ID while showing only the last six by default', async () => {
+  const app=loadApp();
+  await app.login('demo@example.test','test-token','user-demo');
+  await app.serveDashboard('test-token',[]);
+  runInContext(`let copied=[]; navigator.clipboard.writeText=async text=>{copied.push(text)};`,app.context);
+  app.byId('appView').dataset.currentPage='merchant-sale';
+  app.byId('posAmount').value='5000';
+  app.byId('posMethod').value='nfc';
+  await app.byId('posForm').dispatch('submit');
+  const root=app.byId('posResult');
+  const ref=root.innerHTML.match(/POS-DEMO-[0-9a-f-]+/)?.[0];
+  assert.ok(ref);
+  assert.ok(root.innerHTML.includes('<bdi dir="ltr">…'+ref.slice(-6)+'</bdi>'));
+  assert.ok(root.innerHTML.includes('data-copy-pos-ref="'+ref+'"'));
+  const event=(r:string)=>({target:{closest:()=>({dataset:{copyPosRef:r}})}});
+  await root.dispatch('click',event('POS-DEMO-missing'));
+  await root.dispatch('click',event(ref));
+  assert.equal(runInContext('copied.join(",")',app.context),ref);
+  await app.created.findLast(el=>el.textContent==='إلغاء')!.dispatch('click');
+  await root.dispatch('click',event(ref));
+  assert.equal(runInContext('copied.length',app.context),1);
+});
+
+test('history coalesces route reads, removes identical IDs and marks actual incoming and outgoing movements', async () => {
+  const app=loadApp();
+  await app.login('demo@example.test','test-token','user-demo');
+  await app.serveDashboard('test-token',[{id:'my-wallet',currency:'SDG',balanceMinor:'1000'}]);
+  runInContext(`void loadHistory(state.session,{reuse:true});void loadHistory(state.session,{reuse:true});`,app.context);
+  assert.equal(app.pending.filter(call=>call.url.endsWith('/ledger/journals')).length,1);
+  const record=(id:string,from:string,to:string,side:string)=>({
+    id,type:'TRANSFER',status:'POSTED',createdAt:'2026-12-01T08:00:00Z',
+    metadata:{fromWalletId:from,toWalletId:to},postings:[{side,currency:'SDG',amountMinor:'125'}]
+  });
+  const incoming=record('incoming','them','my-wallet','DEBIT');
+  app.take('/ledger/journals','test-token').resolve({status:200,body:[incoming,incoming,record('outgoing','my-wallet','them','CREDIT')]});
+  await app.flush();
+  for(const page of ['homeHistory','history']){
+    const html=app.byId(page).innerHTML;
+    assert.equal((html.match(/class="history-item"/g)||[]).length,2);
+    assert.match(html,/history-amount credit.*إيداع/);
+    assert.match(html,/history-amount debit.*خصم/);
+    assert.match(html,/01\/12\/2026/);
+  }
+});
+
+test('profile uses titled groups and preserves the navigation and sign-out controls', () => {
+  const app=loadApp();
+  const page=app.created.find(el=>el.dataset.view==='account');
+  assert.ok(page);
+  for(const title of ['الحساب','الخدمات','التقارير','الدعم'])assert.ok(page.innerHTML.includes('>'+title+'</h3>'));
+  for(const key of ['wallets','cards','merchant-sale','statistics','support'])assert.ok(page.innerHTML.includes('data-go="'+key+'"'));
+  assert.match(page.innerHTML,/id="accountLogout"[^>]*><svg[^>]*aria-hidden="true"/);
 });

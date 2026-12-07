@@ -7,14 +7,14 @@ function localDate(input,style='full') {
   const date = new Date(input);
   if (Number.isNaN(date.getTime())) return '';
   if (style==='merchant-receipt') return posReceiptTime(date);
-  if (style==='short') return date.toLocaleDateString(language(),{day:'numeric',month:'short'});
-  if (style==='long') return date.toLocaleDateString(language(),{day:'numeric',month:'long'});
-  if (style==='receipt') return date.toLocaleString(language(),{dateStyle:'medium',timeStyle:'short'});
-  return date.toLocaleString(language());
+  const day=statementDay(date).split('-').reverse().join('/');
+  if (style==='short'||style==='long') return day;
+  const pad=n=>String(n).padStart(2,'0');
+  return day+' '+pad(date.getHours())+':'+pad(date.getMinutes());
 }
 function dateMarkup(date,style) {
   if(!date || Number.isNaN(date.getTime()))return '';
-  return '<time data-i18n-raw data-sa-date-style="'+style+'" datetime="'+date.toISOString()+'">'+escapeHtml(localDate(date,style))+'</time>';
+  return '<time dir="ltr" data-i18n-raw data-sa-date-style="'+style+'" datetime="'+date.toISOString()+'">'+escapeHtml(localDate(date,style))+'</time>';
 }
 document.addEventListener('sapay:language',()=>{
   for(const time of document.querySelectorAll('[data-sa-date-style][datetime]'))
@@ -110,7 +110,12 @@ $('faceIdLogin').addEventListener('click',async()=>{
   finally{button.disabled=false;}
 });
 initializeFaceId();
-function toast(text) { const el = $('toast'); el.textContent = text; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2600); }
+let toastTimer;
+function toast(text) {
+  const el=$('toast');el.textContent=text;el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('show'),2600);
+}
 function setAuthMode(mode) {
   state.authMode = mode;
   $('loginTab').classList.toggle('active', mode === 'login');
@@ -276,6 +281,7 @@ let journalFilter = 'all';
 let journalError = '';
 let journalPending = true;
 let latestJournal = 0;
+let journalFlight=null;
 function journalSkeleton(label='جارٍ تحميل السجل…') {
   return '<div class="sa-journal-loading" role="status"><span>'+label+'</span>'+
     '<div aria-hidden="true">'+ '<i></i>'.repeat(3) +'</div></div>';
@@ -418,6 +424,17 @@ function buildWalletStatement(rows,wallet,from='',to='') {
   return result;
 }
 
+function historyDirection(row) {
+  if(row?.status!=='POSTED')return '';
+  const {walletId,fromWalletId,toWalletId}=row.metadata||{};
+  if(row.type==='DEMO_CREDIT'){
+    return typeof walletId==='string'&&state.wallets.some(wallet=>wallet.id===walletId)?'credit':'';
+  }
+  if(row.type!=='TRANSFER'&&row.type!=='EXTERNAL_TRANSFER')return '';
+  const fromOwn=state.wallets.some(wallet=>wallet.id===fromWalletId);
+  const toOwn=state.wallets.some(wallet=>wallet.id===toWalletId);
+  return fromOwn===toOwn?'':fromOwn?'debit':'credit';
+}
 function paintHistory(root, rows, emptyText) {
   if (!root) return;
   if (!rows.length) {
@@ -425,8 +442,10 @@ function paintHistory(root, rows, emptyText) {
     return;
   }
   root.innerHTML = rows.map(row => {
-    const credit = row.type === 'DEMO_CREDIT';
-    const posting = (row.postings || []).find(p => p.side === 'CREDIT') || (row.postings || [])[0];
+    const direction=historyDirection(row);
+    const credit=direction==='credit';
+    const side=credit?'DEBIT':direction==='debit'?'CREDIT':null;
+    const posting=(row.postings||[]).find(p=>side&&p.side===side)||(row.postings||[])[0];
     const amount = posting?.amountMinor || '—'; const currency = posting?.currency || '';
     const home = root.id === 'homeHistory';
     const stamp = row.createdAt ? new Date(row.createdAt) : null;
@@ -436,7 +455,7 @@ function paintHistory(root, rows, emptyText) {
       (credit ? '<path d="M12 4v14m-5-5 5 5 5-5"/>' : '<path d="m6 18 12-12M8 6h10v10"/>')+'</svg></span>';
     const detail = home ? date : [date,'<span>'+escapeHtml(row.status || 'مكتمل')+'</span>'].filter(Boolean).join(' · ');
     const receiptLink=!home&&receiptFromJournal(row)?'<button type="button" class="text-btn sa-open-receipt" data-journal-receipt="'+escapeHtml(row.id)+'">عرض الإيصال</button>':'';
-    return `<div class="history-item"><div class="sa-history-description">${icon}<div><div class="history-title">${label}</div>${detail ? `<div class="history-meta">${detail}</div>` : ''}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}">${money(amount)} ${escapeHtml(currency)}${receiptLink}</div></div>`;
+    return `<div class="history-item"><div class="sa-history-description">${icon}<div><div class="history-title">${label}</div>${detail ? `<div class="history-meta">${detail}</div>` : ''}</div></div><div class="history-amount ${direction}"><bdi dir="ltr">${posting?money(amount):'—'} ${escapeHtml(currency)}</bdi>${direction?'<small>'+(credit?'إيداع':'خصم')+'</small>':''}${receiptLink}</div></div>`;
   }).join('');
 }
 function renderHistory() {
@@ -450,7 +469,16 @@ function renderHistory() {
   );
   paintHistory($('history'),results.slice(0,20),journalError || (journalFilter==='all'?'لا توجد عمليات مسجلة حتى الآن.':'لا توجد عمليات من هذا النوع.'));
 }
-async function loadHistory(session = state.session) {
+function loadHistory(session=state.session,{reuse=false}={}) {
+  if(session!==state.session||!state.token)return Promise.resolve();
+  if(reuse&&journalFlight?.session===session)return journalFlight.promise;
+  const promise=fetchHistory(session);
+  journalFlight={session,promise};
+  const clear=()=>{if(journalFlight?.promise===promise)journalFlight=null;};
+  void promise.then(clear,clear);
+  return promise;
+}
+async function fetchHistory(session) {
   const request=++latestJournal;
   const current=()=>state.session===session&&request===latestJournal;
   if(!current())return;
@@ -461,7 +489,11 @@ async function loadHistory(session = state.session) {
     const rows = await api('/ledger/journals');
     if (!current()) return;
     if (!Array.isArray(rows)) throw new Error('بيانات سجل العمليات غير متاحة.');
-    journalRows=rows; journalError='';
+    const seen=new Set();
+    journalRows=rows.filter(row=>{
+      if(!row||typeof row.id!=='string'||!row.id||seen.has(row.id))return false;
+      seen.add(row.id);return true;
+    }); journalError='';
     if(receipt && $('receiptDialog').open) paintReceiptDate();
     paintHistory($('homeHistory'),journalRows.slice(0,3),'لا توجد عمليات مسجلة حتى الآن.');
   } catch (error) {
@@ -1262,7 +1294,7 @@ if (state.token) {
   const shop='<p>'+posFixture.merchant+'</p><p>رقم التاجر التجريبي: <bdi dir="ltr">'+posFixture.merchantNo+'</bdi></p>';
   merchantPage.innerHTML=screenTitle('نقطة البيع التجريبية','account')+posNotice+
     '<section class="panel sa-pos-section">'+shop+'<div id="posBalances"></div>'+
-    '<form id="posForm"><label for="posAmount">مبلغ البيع (جنيه سوداني)</label><input id="posAmount" type="text" inputmode="numeric" maxlength="12" required dir="ltr">'+
+    '<form id="posForm"><label for="posAmount">مبلغ البيع (جنيه سوداني)</label><input id="posAmount" type="text" inputmode="numeric" maxlength="12" required dir="ltr" placeholder="5000">'+
     '<label for="posMethod">وسيلة التحصيل</label><select id="posMethod"><option value="qr">عرض QR</option><option value="nfc">محاكاة NFC</option><option value="number">رقم العميل</option></select>'+
     '<div id="posCustomerWrap" hidden><label for="posCustomer">رقم العميل التجريبي</label><input id="posCustomer" type="text" inputmode="numeric" maxlength="10" dir="ltr" autocomplete="off" placeholder="'+posFixture.customerNo+'"></div>'+
     '<button class="primary" type="submit">إنشاء بيع تجريبي</button></form>'+
@@ -1288,9 +1320,10 @@ if (state.token) {
   for(const field of [posFrom,posTo])field.addEventListener('input',()=>setPosDateError(''));
   const posFields=()=>{const needsNumber=posMethod.value==='number';posCustomerWrap.hidden=!needsNumber;posCustomer.disabled=!needsNumber;posCustomer.required=needsNumber;if(!needsNumber)posCustomer.value='';};
   posMethod.addEventListener('change',posFields);
-  const posRefShort=ref=>'<bdi dir="ltr">…'+escapeHtml(ref.slice(-8))+'</bdi>';
-  const posRefDetails=ref=>'<details class="sa-pos-reference"><summary>'+posRefShort(ref)+
-    '</summary><bdi dir="ltr">'+escapeHtml(ref)+'</bdi></details>';
+  const posRefShort=ref=>'<bdi dir="ltr">…'+escapeHtml(ref.slice(-6))+'</bdi>';
+  const posRefDetails=ref=>'<div class="sa-pos-reference-line"><details class="sa-pos-reference"><summary>'+posRefShort(ref)+
+    '</summary><bdi dir="ltr">'+escapeHtml(ref)+'</bdi></details>'+
+    '<button type="button" class="text-btn" data-copy-pos-ref="'+escapeHtml(ref)+'" aria-label="نسخ مرجع العملية">نسخ</button></div>';
   function posReceipt(receipt) {
     return '<dl class="sa-facts sa-pos-receipt">'+
       '<div><dt>اسم المحل</dt><dd>'+escapeHtml(receipt.merchant)+'</dd></div>'+
@@ -1306,6 +1339,24 @@ if (state.token) {
       '<div><dt>رصيد العميل في المحاكاة</dt><dd>'+posMoney(pos.customer)+'</dd></div>'+
       '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+posMoney(pos.merchant)+'</dd></div></dl>';
   }
+  async function copyPosReference(event) {
+    const button=event.target.closest?.('[data-copy-pos-ref]');
+    const ref=button?.dataset.copyPosRef;
+    if(!state.token||!ref||
+      (pos.pending?.ref!==ref&&!pos.statement().rows.some(row=>row.ref===ref)))return;
+    const session=state.session;
+    try {
+      await navigator.clipboard.writeText(ref);
+      if(state.session===session&&state.token)toast(localized('تم نسخ مرجع العملية.'));
+    } catch {
+      const details=button.closest('.sa-pos-reference-line')?.querySelector('details');
+      if(state.session!==session||!state.token)return;
+      if(details)details.open=true;
+      toast(localized('تعذّر النسخ. يمكنك تحديد المرجع الكامل ونسخه.'));
+    }
+  }
+  posResult.addEventListener('click',copyPosReference);
+  statementOutput.addEventListener('click',copyPosReference);
   let statementPaper=null,statementPaperHost=null;
   function clearStatementPaper() {
     statementPaperHost?.replaceChildren();
@@ -1472,17 +1523,20 @@ if (state.token) {
 
   const rowIcon='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';
   const profileIcon='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>';
+  const sectionLink=(key,label)=>'<button type="button" data-go="'+key+'">'+label+' '+rowIcon+'</button>';
+  const accountGroup=(title,links)=>'<section class="sa-account-group"><h3 class="sa-title">'+title+'</h3><div class="account-links">'+links+'</div></section>';
+  const signoutIcon='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 4H5v16h5m4-12 4 4-4 4m-5-4h9"/></svg>';
   pages.account.innerHTML=screenTitle('الملف الشخصي','home')+
     '<section class="sa-card sa-reference-person"><span class="account-icon">'+profileIcon+'</span>'+
     '<div><h3 class="sa-title">حسابك التجريبي</h3><p id="accountEmail" dir="ltr">—</p></div></section>'+
-    '<nav class="account-links" aria-label="خيارات الملف الشخصي">'+
-      '<button data-go="wallets" type="button">المحافظ '+rowIcon+'</button>'+
-      '<button data-go="services" type="button">دفع الفواتير '+rowIcon+'</button>'+
-      '<button data-go="cards" type="button">البطاقات '+rowIcon+'</button>'+
-      '<button data-go="settings" type="button">الإعدادات '+rowIcon+'</button>'+
-      '<a href="/privacy.html">سياسة الخصوصية '+rowIcon+'</a>'+
-      '<button data-go="support" type="button">الدعم والمساعدة '+rowIcon+'</button>'+
-    '</nav><button id="accountLogout" type="button" class="outline-btn sa-signout">تسجيل الخروج</button>'+
+    '<nav class="sa-account-groups" aria-label="خيارات الملف الشخصي">'+
+      accountGroup('الحساب',sectionLink('wallets','المحافظ')+sectionLink('cards','البطاقات')+sectionLink('customer-card','بطاقة العميل')+
+        sectionLink('digital-id','الهوية الرقمية')+sectionLink('settings','الإعدادات')+sectionLink('notifications','الإشعارات'))+
+      accountGroup('الخدمات',sectionLink('services','دفع الفواتير')+sectionLink('merchant-sale','نقطة البيع التجريبية')+
+        sectionLink('market','ملخص السوق')+sectionLink('offers','العروض المميزة'))+
+      accountGroup('التقارير',sectionLink('profile-stats','ملخص الحساب')+sectionLink('statistics','الإحصاءات'))+
+      accountGroup('الدعم',sectionLink('support','الدعم والمساعدة')+'<a href="/privacy.html">سياسة الخصوصية '+rowIcon+'</a>')+
+    '</nav><button id="accountLogout" type="button" class="outline-btn sa-signout">'+signoutIcon+'<span>تسجيل الخروج</span></button>'+
     '<div class="notice">لا تشارك كلمة المرور أو رموز الدخول. لا تستخدم بيانات مصرفية حقيقية داخل النسخة التجريبية.</div>';
   pages.support.innerHTML=screenTitle('دعم العملاء والمساعدة','account')+
     '<div class="faq-list">'+
@@ -1515,7 +1569,6 @@ if (state.token) {
   const cls='sa-card sa-reference-section';
   const info=(icon,title,copy)=>'<section class="'+cls+' sa-reference-empty">'+emptyIcon(icon)+'<h3 class="sa-title">'+title+'</h3><p>'+copy+'</p></section>';
   const goBtn=(key,label)=>'<button type="button" class="outline-btn sa-reference-button" data-go="'+key+'">'+label+'</button>';
-  const sectionLink=(key,label)=>'<button type="button" data-go="'+key+'">'+label+' '+rowIcon+'</button>';
   const tile=(title,val)=>'<div class="sa-card sa-summary-tile"><span>'+title+'</span><strong>'+val+'</strong></div>';
   const pg=(key,title,back,content)=>{ pages[key].innerHTML=screenTitle(title,back)+content; };
 
@@ -1554,10 +1607,6 @@ if (state.token) {
     '<dl class="sa-card sa-reference-details" id="statisticsCounts"></dl>'+
     '<div class="sa-reference-actions">'+goBtn('monthly-stats','التقرير الشهري')+'</div>');
 
-  pages.account.querySelector('.account-links').insertAdjacentHTML('beforeend',
-    sectionLink('notifications','الإشعارات')+sectionLink('profile-stats','الملف والإحصاءات')+
-    sectionLink('customer-card','بطاقة العميل')+sectionLink('digital-id','الهوية الرقمية')+
-    sectionLink('merchant-sale','نقطة البيع التجريبية')+sectionLink('market','ملخص السوق')+sectionLink('offers','العروض المميزة')+sectionLink('statistics','الإحصاءات'));
   Array.from(pages.settings.querySelectorAll('.settings-list')).at(-1)?.insertAdjacentHTML('beforeend',
     '<button class="setting-row" type="button" data-go="notifications"><div><b>الإشعارات</b></div>'+rowIcon+'</button>');
 
@@ -1728,7 +1777,7 @@ if (state.token) {
       else button.removeAttribute('aria-current');
     });
     if(key==='transfers') { populateTransfer(); setTransferMode('internal'); }
-    if(key==='history') loadHistory();
+    if(key==='history') void loadHistory(state.session,{reuse:true});
     if(dynamicPages.includes(key)) paintExpanded(key);
     if(key==='account') $('accountEmail').textContent=state.user?.email||'حسابك التجريبي';
     if(key==='settings') $('settingsAppearance').textContent=document.documentElement.dataset.theme==='dark'?'داكن':'فاتح';

@@ -255,8 +255,14 @@ html[data-sapay-handoff] :is(.history-amount,.history-amount.credit,.history-amo
   unicode-bidi: isolate;
   direction: ltr;
 }
-html[data-sapay-handoff] .history-amount.credit { border-inline-start: 3px solid var(--sa-success); padding-inline-start: 6px; }
-html[data-sapay-handoff] .history-amount.debit { border-inline-start: 3px solid var(--sa-error); padding-inline-start: 6px; }
+html[data-sapay-handoff] .history-amount.credit { color: var(--sa-success); }
+html[data-sapay-handoff] .history-amount.debit { color: var(--sa-error); }
+html[data-sapay-handoff] .history-amount small { display: block; color: var(--sa-secondary); font-weight: 600; }
+html[data-sapay-handoff] .history-amount .sa-open-receipt { color: var(--sa-text); }
+html[data-sapay-handoff] #toast { z-index: 20; pointer-events: none; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  html[data-sapay-handoff] #toast { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
+}
 html[data-sapay-handoff] :is(#inlineTransfer,#actionForm) :is(input,select) { min-height: 48px; font-size: 1rem; }
 html[data-sapay-handoff] #inlineTransfer .primary { margin-block-start: var(--sa-card-button-gap); width: 100%; }
 html[data-sapay-handoff] .dialog { max-height: calc(100dvh - 24px); overflow-y: auto; }
@@ -925,3 +931,15 @@ html[data-sapay-handoff] :is(#statisticsBalance,#customerCardBalance) .total-cur
   #sapayPosPrintPage .sa-facts { margin: 16px auto; text-align: start; max-width: 155mm; }
   #sapayPosPrintPage svg { display: block; width: 62mm; height: auto; margin: 10mm auto; }
 }
+
+html[data-sapay-handoff] .sa-account-groups { display: grid; gap: 16px; margin-block: 16px; }
+html[data-sapay-handoff] .sa-account-group > .sa-title { margin: 0 0 4px; }
+html[data-sapay-handoff] .sa-signout { display: inline-flex; gap: 8px; align-items: center; justify-content: center; }
+.sa-pos-reference-line { display: flex; align-items: flex-start; gap: 8px; }
+.sa-pos-reference { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.sa-pos-reference > summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+.sa-pos-reference-line > button { flex: 0 0 auto; }
+
+.sa-pos-section form > label, .sa-pos-section form > div > label { margin-block: 0 4px; }
+html[data-sapay-handoff][data-theme="light"] .history-amount.credit { color: #14783A; }
+html[data-sapay-handoff][data-theme="dark"] .history-amount.debit { color: #FF8585; }
