@@ -1,6 +1,12 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "العودة للإيصال": "Back to receipt",
+  "طباعة A4": "Print A4",
+  "معاينة A4": "A4 preview",
+  "عرض الإيصال": "View receipt",
+  "وقت تسجيل العملية": "Recorded transaction time",
+  "إيصال تحويل تجريبي": "Demo transfer receipt",
   "كشف حساب المحفظة": "Wallet statement",
   "يشمل عمليات الشحن والتحويل الداخلي المكتملة فقط. لا يشمل مبيعات التاجر أو محاكاة الفواتير.": "Includes completed top-ups and internal transfers only. Merchant sales and bill simulations are excluded.",
   "من تاريخ": "From date",

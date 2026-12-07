@@ -88,3 +88,41 @@ test('statement counts only the selected wallet and preserves transfer direction
   `,app.context);
   assert.equal(result,'9007199254741003,200,3,200,0,1,0');
 });
+
+test('A4 and reopening use the same posted receipt without another transfer', async () => {
+  const app=loadApp();
+  await app.login('demo@example.test','test-token','user-demo');
+  const posted={id:'journal-test',type:'TRANSFER',status:'POSTED',createdAt:'2026-12-06T12:34:56Z',
+    metadata:{fromWalletId:'source-1234',toWalletId:'destination-5678'},
+    postings:[{side:'CREDIT',amountMinor:'125',currency:'SDG'}]};
+  runInContext("showReceipt({status:'COMPLETED',journalEntryId:'journal-test',amountMinor:'125',currency:'SDG'}, 'destination-5678', 'source-1234')",app.context);
+  assert.equal(app.byId('receiptDate').innerHTML,'غير متوفر');
+  app.take('/demo/wallets','test-token').resolve({status:200,body:[{id:'source-1234',currency:'SDG'}]});
+  await app.flush();
+  app.take('/demo/wallets/source-1234','test-token').resolve({status:200,body:{id:'source-1234',currency:'SDG',balanceMinor:'875'}});
+  await app.flush();
+  app.take('/ledger/journals','test-token').resolve({status:200,body:[posted]});
+  await app.flush();
+  const date=app.byId('receiptDate').innerHTML;
+  assert.match(date,/2026-12-06T12:34:56.000Z/);
+  const amount=app.byId('receiptAmount').textContent;
+  const balance=app.byId('totalBalance').innerHTML;
+  assert.equal(app.pending.length,0);
+  await app.byId('receiptA4').dispatch('click');
+  assert.equal(app.byId('receiptPaperTools').hidden,false);
+  await app.byId('receiptDialog').dispatch('cancel');
+  assert.equal(app.byId('receiptPaperTools').hidden,true);
+  assert.equal(app.byId('receiptDialog').open,true);
+  app.byId('receiptDialog').close();
+  await app.byId('receiptDialog').dispatch('close');
+  runInContext("openReceipt(receiptFromJournal(journalRows[0]))",app.context);
+  assert.equal(app.byId('receiptDate').innerHTML,date);
+  assert.equal(app.byId('receiptReference').textContent,'journal-test');
+  assert.equal(app.byId('receiptAmount').textContent,amount);
+  assert.equal(app.byId('receiptSource').textContent,'•••• 1234');
+  assert.equal(app.byId('receiptDestination').textContent,'•••• 5678');
+  assert.equal(app.byId('totalBalance').innerHTML,balance);
+  assert.equal(app.pending.length,0);
+  assert.equal(runInContext('journalRows[0].postings.length',app.context),1);
+  assert.equal(runInContext("receiptFromJournal({...journalRows[0],status:'PENDING'})",app.context),null);
+});

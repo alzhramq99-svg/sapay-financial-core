@@ -867,3 +867,23 @@ html[data-sapay-handoff] :is(#statisticsBalance,#customerCardBalance) .total-cur
 .sa-statement .history-item > div { min-width: 0; overflow-wrap: anywhere; }
 .sa-statement .history-amount small { display: block; font-size: 12px; }
 .sa-statement-empty { display: grid; justify-items: center; padding: 12px 0 4px; text-align: center; }
+
+/* A4 uses the same receipt fields as confirmation and history. */
+.sa-receipt-paper-brand { display: none; }
+.sa-receipt-paper-view .sa-receipt-paper-brand { display: grid; justify-items: center; gap: 8px; text-align: center; margin-block-end: 16px; }
+.sa-receipt-paper-brand h2 { margin: 0; font-size: 20px; line-height: 24px; }
+.sa-receipt-paper-tools:not([hidden]) { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; padding-block-end: 12px; }
+.sa-receipt-paper-view > :is(.sa-dialog-header,.sa-receipt-actions,.sa-dialog-nav,#receiptMessage),
+#receiptDialog.sa-receipt-paper-view .sa-receipt-check { display: none; }
+.sa-receipt-paper-view .sa-receipt-paper { box-sizing: border-box; aspect-ratio: 210 / 297; min-width: 0; padding: 16px; --sa-secondary: #333333; background: #fff; color: #0a1633; border: 1px solid #d4d8e0; }
+.sa-receipt-paper-view .sa-receipt-paper :is(.sa-card,.muted,.sa-balance,dt,dd) { background: #fff; color: #0a1633; }
+.sa-open-receipt { display: block; margin-inline-start: auto; min-height: 44px; }
+@page sapay-receipt { size: A4 portrait; margin: 14mm; }
+@media print {
+  body:has(#receiptDialog.sa-receipt-paper-view[open]) { background: white !important; }
+  body:has(#receiptDialog.sa-receipt-paper-view[open]) > :not(#receiptDialog) { display: none !important; }
+  #receiptDialog.sa-receipt-paper-view[open] { page: sapay-receipt; position: static; display: block; width: 100%; max-width: none; max-height: none; margin: 0; padding: 0; overflow: visible; box-shadow: none; border: 0; }
+  #receiptDialog.sa-receipt-paper-view::backdrop { display: none; }
+  #receiptDialog.sa-receipt-paper-view .sa-receipt-paper-tools { display: none !important; }
+  #receiptDialog.sa-receipt-paper-view .sa-receipt-paper { aspect-ratio: auto; border: 0; padding: 0; break-inside: avoid; }
+}

@@ -14,11 +14,11 @@
   <meta name="description" content="SApay — نموذج محفظة رقمية تجريبي للسودان">
   <title>SApay | محفظتك الرقمية التجريبية</title>
   <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/handoff-theme.css?v=16">
+  <link rel="stylesheet" href="/handoff-theme.css?v=17">
   <script src="/runtime-config.js"></script>
   <script src="/biometric-bridge.js"></script>
-  <script src="/handoff-locale.js?v=16" defer></script>
-  <script src="/app.js?v=16" defer></script>
+  <script src="/handoff-locale.js?v=17" defer></script>
+  <script src="/app.js?v=17" defer></script>
   <script src="/sw-register.js" defer></script>
 </head>
 <body>
@@ -90,6 +90,9 @@
   </dialog>
   <dialog id="receiptDialog" class="dialog sa-receipt" aria-labelledby="receiptTitle">
     <form method="dialog" class="dialog-head sa-dialog-header"><span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" width="32" height="32" alt=""></span><h2 id="receiptTitle">تم التحويل التجريبي</h2><button class="close-btn" aria-label="إغلاق">×</button></form>
+    <div id="receiptPaperTools" class="sa-receipt-paper-tools" hidden><button id="receiptBack" class="outline-btn" type="button">العودة للإيصال</button><button id="receiptPrint" class="outline-btn" type="button">طباعة A4</button></div>
+    <section class="sa-receipt-paper" aria-label="إيصال SApay التجريبي">
+    <div class="sa-receipt-paper-brand"><img src="/icons/sapay-handoff-circular.jpg" width="48" height="48" alt="SApay"><h2>إيصال تحويل تجريبي</h2></div>
     <span class="sa-receipt-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg></span>
     <output id="receiptAmount" class="sa-balance sa-receipt-amount" dir="ltr">—</output>
     <p class="muted small">إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.</p>
@@ -101,9 +104,11 @@
       <div><dt>رقم الموبايل</dt><dd>غير متوفر</dd></div>
       <div><dt>التعليق</dt><dd>غير متوفر</dd></div>
       <div><dt>مرجع العملية</dt><dd id="receiptReference" dir="ltr">—</dd></div>
-      <div><dt>وقت عرض الإيصال</dt><dd id="receiptDate">—</dd></div>
+      <div><dt>وقت تسجيل العملية</dt><dd id="receiptDate">—</dd></div>
     </dl>
+    </section>
     <div class="sa-receipt-actions">
+      <button id="receiptA4" class="outline-btn full" type="button">معاينة A4</button>
       <button id="shareReceiptBtn" class="primary full" type="button">مشاركة الإيصال</button>
       <button id="receiptNewTransfer" class="outline-btn" type="button">تحويل جديد</button>
       <button id="receiptHome" class="outline-btn" type="button">العودة للرئيسية</button>

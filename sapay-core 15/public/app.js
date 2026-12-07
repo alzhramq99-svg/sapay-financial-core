@@ -349,7 +349,8 @@ function paintHistory(root, rows, emptyText) {
     const icon='<span class="sa-home-history-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">'+
       (credit ? '<path d="M12 4v14m-5-5 5 5 5-5"/>' : '<path d="m6 18 12-12M8 6h10v10"/>')+'</svg></span>';
     const detail = home ? date : [date,'<span>'+escapeHtml(row.status || 'مكتمل')+'</span>'].filter(Boolean).join(' · ');
-    return `<div class="history-item"><div class="sa-history-description">${icon}<div><div class="history-title">${label}</div>${detail ? `<div class="history-meta">${detail}</div>` : ''}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}">${money(amount)} ${escapeHtml(currency)}</div></div>`;
+    const receiptLink=!home&&receiptFromJournal(row)?'<button type="button" class="text-btn sa-open-receipt" data-journal-receipt="'+escapeHtml(row.id)+'">عرض الإيصال</button>':'';
+    return `<div class="history-item"><div class="sa-history-description">${icon}<div><div class="history-title">${label}</div>${detail ? `<div class="history-meta">${detail}</div>` : ''}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}">${money(amount)} ${escapeHtml(currency)}${receiptLink}</div></div>`;
   }).join('');
 }
 function renderHistory() {
@@ -375,6 +376,7 @@ async function loadHistory(session = state.session) {
     if (!current()) return;
     if (!Array.isArray(rows)) throw new Error('بيانات سجل العمليات غير متاحة.');
     journalRows=rows; journalError='';
+    if(receipt && $('receiptDialog').open) paintReceiptDate();
     paintHistory($('homeHistory'),journalRows.slice(0,3),'لا توجد عمليات مسجلة حتى الآن.');
   } catch (error) {
     if (!current()) return;
@@ -388,21 +390,68 @@ async function loadHistory(session = state.session) {
     }
   }
 }
-function showReceipt(result,destination,sourceWalletId) {
-  if (result?.status !== 'COMPLETED' || !result.journalEntryId) return;
-  receipt = {
-    amount: money(result.amountMinor) + ' ' + result.currency,
-    destination: '•••• ' + destination.slice(-4),
-    reference: String(result.journalEntryId),
+function receiptFromJournal(row) {
+  if(row?.status!=='POSTED' || row.type!=='TRANSFER' || typeof row.id!=='string' || !row.id) return null;
+  const {fromWalletId,toWalletId}=row.metadata||{};
+  if(typeof fromWalletId!=='string'||typeof toWalletId!=='string'||fromWalletId===toWalletId) return null;
+  const wallet=state.wallets.find(w=>w.id===fromWalletId||w.id===toWalletId);
+  if(!wallet) return null;
+  const entry=buildWalletStatement([row],wallet).entries[0];
+  if(!entry) return null;
+  return {amountMinor:entry.amount, currency:wallet.currency, reference:row.id, date:entry.date, fromWalletId, toWalletId};
+}
+function paintReceiptDate() {
+  if(!receipt) return;
+  const posted=journalRows.find(row=>row?.id===receipt.reference && row.status==='POSTED' && row.type==='TRANSFER');
+  const date=posted?.createdAt ? new Date(posted.createdAt) : null;
+  $('receiptDate').innerHTML=dateMarkup(date,'receipt')||'غير متوفر';
+}
+function showReceiptPaper(show) {
+  const dialog=$('receiptDialog');
+  dialog.classList.toggle('sa-receipt-paper-view',show);
+  $('receiptPaperTools').hidden=!show;
+  $('receiptPrint').hidden=nativeRuntime||typeof window.print!=='function';
+  dialog.scrollTop=0;
+}
+function openReceipt(model) {
+  receipt={
+    amount:money(model.amountMinor)+' '+model.currency,
+    destination:'•••• '+model.toWalletId.slice(-4),
+    reference:model.reference
   };
   $('receiptAmount').textContent=receipt.amount;
   $('receiptDestination').textContent=receipt.destination;
-  $('receiptSource').textContent=sourceWalletId?'•••• '+sourceWalletId.slice(-4):'غير متوفر';
+  $('receiptSource').textContent=model.fromWalletId?'•••• '+model.fromWalletId.slice(-4):'غير متوفر';
   $('receiptReference').textContent=receipt.reference;
-  $('receiptDate').innerHTML=dateMarkup(new Date(),'receipt');
+  paintReceiptDate();
   $('receiptMessage').textContent='';
-  $('receiptDialog').showModal();
+  showReceiptPaper(false);
+  if(!$('receiptDialog').open)$('receiptDialog').showModal();
 }
+function showReceipt(result,destination,sourceWalletId) {
+  if (result?.status !== 'COMPLETED' || !result.journalEntryId) return;
+  openReceipt({amountMinor:result.amountMinor,currency:result.currency,reference:String(result.journalEntryId),
+    toWalletId:destination,fromWalletId:sourceWalletId});
+}
+$('receiptA4').addEventListener('click',()=>{
+  if(!receipt||!$('receiptDialog').open)return;
+  showReceiptPaper(true);
+  $('receiptBack').focus();
+});
+$('receiptBack').addEventListener('click',()=>{
+  showReceiptPaper(false);
+  $('receiptA4').focus();
+});
+$('receiptPrint').addEventListener('click',()=>{
+  if(!nativeRuntime&&receipt&&$('receiptDialog').open&&!$('receiptPaperTools').hidden&&typeof window.print==='function')window.print();
+});
+$('receiptDialog').addEventListener('cancel',event=>{
+  if(!$('receiptPaperTools').hidden){
+    event.preventDefault();
+    showReceiptPaper(false);
+    $('receiptA4').focus();
+  }
+});
 $('shareReceiptBtn').addEventListener('click', async () => {
   if (!receipt) return;
   const current=receipt;
@@ -622,6 +671,12 @@ if (state.token) {
     '<div><label for="statementTo">'+calendar+'إلى تاريخ</label><input type="date" id="statementTo"></div></div>'+
     '<button type="submit" class="primary">عرض الكشف</button></form><div id="statementResults" aria-live="polite"></div>';
   pages.history.append(statement);
+  pages.history.addEventListener('click',event=>{
+    const target=event.target.closest('[data-journal-receipt]');
+    if(!target||!state.token)return;
+    const model=receiptFromJournal(journalRows.find(row=>row?.id===target.dataset.journalReceipt));
+    if(model)openReceipt(model);
+  });
   const statementWallet=statement.querySelector('#statementWallet');
   const statementForm=statement.querySelector('form');
   const statementResult=statement.querySelector('#statementResults');
@@ -654,7 +709,8 @@ if (state.token) {
       totals.entries.map(entry=>'<div class="history-item"><div><div class="history-title">'+journalLabels[entry.type]+'</div>'+
       '<div class="history-meta"><bdi dir="ltr">'+statementDate(entry.day)+'</bdi> · <bdi dir="ltr">'+escapeHtml(entry.reference.slice(-8))+'</bdi></div></div>'+
       '<div class="history-amount '+(entry.incoming?'credit':'debit')+'">'+amountMarkup(entry.amount)+
-      '<small>'+(entry.incoming?'إيداع':'خصم')+'</small></div></div>').join('');
+      '<small>'+(entry.incoming?'إيداع':'خصم')+'</small>'+
+      (entry.type==='TRANSFER'?'<button type="button" class="text-btn sa-open-receipt" data-journal-receipt="'+escapeHtml(entry.reference)+'">عرض الإيصال</button>':'')+'</div></div>').join('');
   }
   statementForm.addEventListener('submit',event=>{
     event.preventDefault();
@@ -1264,7 +1320,7 @@ if (state.token) {
     $('receiptDialog').close(); $('inlineTransfer').reset(); go('transfers');
   });
   $('receiptHome').addEventListener('click',()=>{ $('receiptDialog').close(); go('home'); });
-  $('receiptDialog').addEventListener('close',()=>{ if (!$('receiptDialog').open) receipt=null; });
+  $('receiptDialog').addEventListener('close',()=>{ if (!$('receiptDialog').open) { receipt=null; showReceiptPaper(false); } });
   $('accountLogout').addEventListener('click',()=>logout());
   $('settingsLogout').addEventListener('click',()=>logout());
 })();
