@@ -324,6 +324,51 @@ function makeBillSimulation(nextReference=()=>crypto.randomUUID(),now=()=>new Da
   }
   return {get balance(){return balance;},get receipts(){return [...receipts];},review,confirm,reset,cancel:()=>{draft=null;}};
 }
+
+const posMethods=Object.freeze({qr:'عرض QR',nfc:'محاكاة NFC',number:'رقم العميل'});
+const posFixture=Object.freeze({merchant:'متجر SApay التجريبي',merchantNo:'700001',customerNo:'0900000000',customerOpening:10000n});
+function posDay(value) {
+  const time=Date.parse(value);
+  return Number.isFinite(time)?new Date(time+7200000).toISOString().slice(0,10):'';
+}
+function makePosSimulation(nextReference=()=>crypto.randomUUID(),now=()=>new Date()) {
+  let customer=posFixture.customerOpening, merchant=0n, pending=null, records=[], seen=new Set();
+  const reset=()=>{customer=posFixture.customerOpening;merchant=0n;pending=null;records=[];seen=new Set();};
+  function create(method,amount,customerNo='') {
+    if(pending)return {error:'أكمل العملية الحالية أو ألغها أولًا.'};
+    if(!Object.hasOwn(posMethods,method)||typeof amount!=='string'||!/^[1-9][0-9]{0,11}$/.test(amount))return {error:'أدخل مبلغ البيع الصحيح.'};
+    if(method==='number'&&customerNo!==posFixture.customerNo)return {error:'استخدم رقم العميل التجريبي الظاهر في الشاشة.'};
+    const total=BigInt(amount);
+    if(total>250000n)return {error:'المبلغ يتجاوز سقف العملية التجريبية.'};
+    if(total>customer)return {error:'رصيد العميل في المحاكاة غير كافٍ.'};
+    const ref='POS-DEMO-'+nextReference();
+    if(seen.has(ref))return {error:'تعذّر إنشاء مرجع جديد. حاول مرة أخرى.'};
+    seen.add(ref);
+    pending=Object.freeze({ref,method,total,merchant:posFixture.merchant,merchantNo:posFixture.merchantNo});
+    return {sale:pending};
+  }
+  function confirm(sale) {
+    if(!pending||sale!==pending||sale.total>customer)return null;
+    const recordedAt=now().toISOString();
+    const nextCustomer=customer-sale.total,nextMerchant=merchant+sale.total;
+    const receipt=Object.freeze({...sale,recordedAt,customerAfter:nextCustomer,merchantAfter:nextMerchant});
+    customer=nextCustomer;
+    merchant=nextMerchant;
+    pending=null;
+    records.unshift(receipt);
+    return receipt;
+  }
+  function statement(from='',to='') {
+    const rows=from&&to&&from>to ? [] : records.filter(row=>{
+      const date=posDay(row.recordedAt);
+      return date&&(!from||date>=from)&&(!to||date<=to);
+    });
+    return {rows,sales:rows.reduce((a,b)=>a+b.total,0n),balance:merchant};
+  }
+  return {create,confirm,statement,reset,cancel:()=>{pending=null;},
+    get customer(){return customer;},get merchant(){return merchant;},get pending(){return pending;}};
+}
+
 function statementDay(date) {
   if (!Number.isFinite(date.getTime())) return '';
   return [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
@@ -607,7 +652,7 @@ if (state.token) {
   const modalScreens={receipt:'receiptDialog','transfer-review':'actionDialog',auth:'authView'};
   const numbers=Object.fromEntries(orderedScreens.map(([key],index)=>[key,String(index+1).padStart(2,'0')]));
   Object.entries(modalScreens).forEach(([key,id])=>{$(id).dataset.handoffScreen=numbers[key];});
-  const definitions=[...orderedScreens.filter(([key])=>!Object.hasOwn(modalScreens,key)),['wallets','محافظي'],['bill-detail','محاكاة الفاتورة'],['government-detail','محاكاة الخدمة']];
+  const definitions=[...orderedScreens.filter(([key])=>!Object.hasOwn(modalScreens,key)),['wallets','محافظي'],['bill-detail','محاكاة الفاتورة'],['government-detail','محاكاة الخدمة'],['merchant-sale','نقطة البيع التجريبية'],['merchant-statement','كشف حساب التاجر']];
   const navPaths = {
     home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
     history: '<path d="M6 6h12M6 12h12M6 18h8"/>',
@@ -1138,6 +1183,117 @@ if (state.token) {
     clearBillDraft();
     simAmount.focus();
   });
+
+  const pos=makePosSimulation();
+  const merchantPage=pages['merchant-sale'], merchantStatement=pages['merchant-statement'];
+  const posMoney=amount=>'<bdi dir="ltr">'+money(amount)+' SDG</bdi>';
+  const posNotice='<p class="sa-detail">هذه محاكاة محلية في هذه الجلسة. لا تتغير أرصدة المحفظة ولا تتم مدفوعات حقيقية.</p>';
+  const shop='<p>'+posFixture.merchant+'</p><p>رقم التاجر التجريبي: <bdi dir="ltr">'+posFixture.merchantNo+'</bdi></p>';
+  merchantPage.innerHTML=screenTitle('نقطة البيع التجريبية','account')+posNotice+
+    '<section class="panel sa-pos-section">'+shop+'<div id="posBalances"></div>'+
+    '<form id="posForm"><label for="posAmount">مبلغ البيع (جنيه سوداني)</label><input id="posAmount" type="text" inputmode="numeric" maxlength="12" pattern="[1-9][0-9]{0,11}" required dir="ltr">'+
+    '<label for="posMethod">وسيلة التحصيل</label><select id="posMethod"><option value="qr">عرض QR</option><option value="nfc">محاكاة NFC</option><option value="number">رقم العميل</option></select>'+
+    '<div id="posCustomerWrap" hidden><label for="posCustomer">رقم العميل التجريبي</label><input id="posCustomer" type="text" inputmode="numeric" maxlength="10" dir="ltr" autocomplete="off" placeholder="'+posFixture.customerNo+'"></div>'+
+    '<button class="primary" type="submit">إنشاء بيع تجريبي</button></form>'+
+    '<div id="posResult" aria-live="polite"></div></section>'+
+    '<button class="outline-btn full" type="button" data-go="merchant-statement">كشف حساب التاجر</button>';
+  merchantStatement.innerHTML=screenTitle('كشف حساب التاجر','merchant-sale')+posNotice+
+    '<section class="panel sa-pos-section"><form id="merchantStatementForm"><div class="sa-statement-dates">'+
+    '<div><label for="posFrom">من تاريخ</label><input id="posFrom" type="date"></div>'+
+    '<div><label for="posTo">إلى تاريخ</label><input id="posTo" type="date"></div></div>'+
+    '<button class="primary" type="submit">عرض الكشف</button></form><div id="posStatement" aria-live="polite"></div></section>';
+  const posGet=id=>merchantPage.querySelector('#'+id);
+  const stmtGet=id=>merchantStatement.querySelector('#'+id);
+  const posForm=posGet('posForm'), posAmount=posGet('posAmount'), posMethod=posGet('posMethod'),
+    posCustomer=posGet('posCustomer'), posCustomerWrap=posGet('posCustomerWrap'), posResult=posGet('posResult');
+  const posFrom=stmtGet('posFrom'),posTo=stmtGet('posTo'),statementOutput=stmtGet('posStatement');
+  const posFields=()=>{const needsNumber=posMethod.value==='number';posCustomerWrap.hidden=!needsNumber;posCustomer.disabled=!needsNumber;posCustomer.required=needsNumber;if(!needsNumber)posCustomer.value='';};
+  posMethod.addEventListener('change',posFields);
+  function posReceipt(receipt) {
+    return '<dl class="sa-facts sa-pos-receipt">'+
+      '<div><dt>اسم المحل</dt><dd>'+escapeHtml(receipt.merchant)+'</dd></div>'+
+      '<div><dt>المبلغ</dt><dd>'+posMoney(receipt.total)+'</dd></div>'+
+      '<div><dt>وسيلة التحصيل</dt><dd>'+posMethods[receipt.method]+'</dd></div>'+
+      '<div><dt>وقت تسجيل العملية</dt><dd>'+dateMarkup(new Date(receipt.recordedAt),'receipt')+'</dd></div>'+
+      '<div><dt>مرجع العملية</dt><dd><bdi dir="ltr">'+escapeHtml(receipt.ref)+'</bdi></dd></div></dl>';
+  }
+  function renderPosBalances() {
+    posGet('posBalances').innerHTML='<dl class="sa-statement-totals"><div><dt>رصيد العميل في المحاكاة</dt><dd>'+posMoney(pos.customer)+'</dd></div>'+
+      '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+posMoney(pos.merchant)+'</dd></div></dl>';
+  }
+  function renderMerchantStatement() {
+    if(!state.token){statementOutput.replaceChildren();return;}
+    if(posFrom.value&&posTo.value&&posFrom.value>posTo.value){statementOutput.textContent='تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.';return;}
+    const result=pos.statement(posFrom.value,posTo.value);
+    statementOutput.innerHTML='<dl class="sa-statement-totals"><div><dt>إجمالي المبيعات للفترة</dt><dd>'+posMoney(result.sales)+'</dd></div>'+
+      '<div><dt>عدد عمليات البيع المكتملة</dt><dd>'+result.rows.length+'</dd></div>'+
+      '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+posMoney(result.balance)+'</dd></div></dl>'+
+      (result.rows.map(row=>'<details class="sa-pos-record"><summary><bdi dir="ltr">'+posDay(row.recordedAt).split('-').reverse().join('/')+
+       '</bdi> · '+posMoney(row.total)+' · <bdi dir="ltr">'+escapeHtml(row.ref.slice(-8))+'</bdi></summary>'+posReceipt(row)+'</details>').join('')||'<p>لا توجد عمليات مكتملة في هذه الفترة.</p>');
+  }
+  stmtGet('merchantStatementForm').addEventListener('submit',event=>{event.preventDefault();renderMerchantStatement();});
+  function posButton(label,style,action) {
+    const button=document.createElement('button');
+    button.type='button';button.className=style;button.textContent=label;
+    button.addEventListener('click',action);
+    return button;
+  }
+  function displayPendingSale(sale) {
+    posForm.hidden=true;
+    posResult.innerHTML='<h3 class="sa-title">بانتظار تأكيد العميل التجريبي</h3>'+shop+'<p>'+posMoney(sale.total)+'</p>'+
+      '<p><bdi dir="ltr">'+escapeHtml(sale.ref)+'</bdi></p>';
+    const session=state.session;
+    const isCurrent=()=>Boolean(state.token)&&state.session===session&&pos.pending===sale&&root.dataset.currentPage==='merchant-sale';
+    if(sale.method==='qr'&&typeof window.qrcode==='function') {
+      const code=window.qrcode(0,'M');
+      code.addData('SAPAY-DEMO:'+sale.merchantNo+':'+sale.ref);
+      code.make();
+      const svg=code.createSvgTag({cellSize:1,margin:4,scalable:true,title:'رمز QR تجريبي'});
+      const qr=document.createElement('div'); qr.className='sa-pos-qr';qr.innerHTML=svg;
+      const paper=document.createElement('details');
+      paper.className='sa-pos-paper-panel';
+      paper.innerHTML='<summary>معاينة ورقة QR بحجم A4</summary><div class="sa-pos-paper">'+
+        '<img src="/icons/sapay-handoff-circular.jpg" alt="SApay" width="48" height="48">'+shop+
+        '<p>'+posMoney(sale.total)+'</p>'+svg+'<p>رمز لمحاكاة البيع فقط. لا يُستخدم للدفع الحقيقي.</p></div>';
+      posResult.append(qr,paper);
+    }
+    const reviewLabel={qr:'محاكاة مسح QR',nfc:'محاكاة لمس NFC',number:'عرض العملية للعميل التجريبي'}[sale.method];
+    posResult.append(posButton(reviewLabel,'primary',()=>{
+      if(!isCurrent())return;
+      posResult.innerHTML='<h3 class="sa-title">راجع البيع قبل التأكيد</h3>'+shop+'<p>'+posMoney(sale.total)+'</p>'+
+        '<p class="sa-detail">تأكيد محاكاة فقط، لا تُطلب بيانات حقيقية أو بصمة.</p>';
+      posResult.append(posButton('تأكيد البيع التجريبي','primary',()=>{
+        if(!isCurrent())return;
+        const receipt=pos.confirm(sale);
+        if(!receipt)return;
+        renderPosBalances();renderMerchantStatement();
+        posResult.innerHTML='<h3 class="sa-title">تم البيع التجريبي</h3>'+posReceipt(receipt);
+        posResult.append(posButton('عملية جديدة','outline-btn',()=>{
+          posResult.replaceChildren();posForm.hidden=false;posAmount.focus();
+        }));
+      }),posButton('إلغاء','outline-btn',()=>{
+        if(!isCurrent())return;
+        pos.cancel();posResult.replaceChildren();posForm.hidden=false;
+      }));
+    }),posButton('إلغاء','outline-btn',()=>{
+      if(!isCurrent())return;
+      pos.cancel();posResult.replaceChildren();posForm.hidden=false;
+    }));
+  }
+  posForm.addEventListener('submit',event=>{
+    event.preventDefault();
+    if(!state.token||root.dataset.currentPage!=='merchant-sale'||pos.pending)return;
+    const {sale,error}=pos.create(posMethod.value,posAmount.value.trim(),posCustomer.value.trim());
+    if(!sale){posResult.textContent=error;return;}
+    posAmount.value='';posCustomer.value='';
+    displayPendingSale(sale);
+  });
+  root.addEventListener('sapay:logout',()=>{
+    pos.reset();posForm.reset();posForm.hidden=false;posMethod.value='qr';posAmount.value='';posCustomer.value='';posFields();
+    posFrom.value='';posTo.value='';statementOutput.replaceChildren();posResult.replaceChildren();renderPosBalances();
+  });
+  posMethod.value='qr';posFields();renderPosBalances();
+
   const rowIcon='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';
   const profileIcon='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>';
   pages.account.innerHTML=screenTitle('الملف الشخصي','home')+
@@ -1225,7 +1381,7 @@ if (state.token) {
   pages.account.querySelector('.account-links').insertAdjacentHTML('beforeend',
     sectionLink('notifications','الإشعارات')+sectionLink('profile-stats','الملف والإحصاءات')+
     sectionLink('customer-card','بطاقة العميل')+sectionLink('digital-id','الهوية الرقمية')+
-    sectionLink('market','ملخص السوق')+sectionLink('offers','العروض المميزة')+sectionLink('statistics','الإحصاءات'));
+    sectionLink('merchant-sale','نقطة البيع التجريبية')+sectionLink('market','ملخص السوق')+sectionLink('offers','العروض المميزة')+sectionLink('statistics','الإحصاءات'));
   Array.from(pages.settings.querySelectorAll('.settings-list')).at(-1)?.insertAdjacentHTML('beforeend',
     '<button class="setting-row" type="button" data-go="notifications"><div><b>الإشعارات</b></div>'+rowIcon+'</button>');
 
@@ -1385,9 +1541,10 @@ if (state.token) {
     definitions.forEach(([name])=>pages[name].classList.toggle('active',name===key));
     if(key!==root.dataset.currentPage && ['bill-detail','government-detail'].includes(root.dataset.currentPage))clearBillDraft();
     root.dataset.currentPage=key;
-    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail'].includes(key)));
+    if(key==='merchant-statement')renderMerchantStatement();
+    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement'].includes(key)));
     nav.querySelectorAll('[data-page]:not(.sa-nav-brand)').forEach(button=>{
-      const active=button.dataset.page===key;
+      const active=button.dataset.page===(['merchant-sale','merchant-statement'].includes(key)?'account':key);
       button.classList.toggle('active',active);
       if(active) button.setAttribute('aria-current','page');
       else button.removeAttribute('aria-current');

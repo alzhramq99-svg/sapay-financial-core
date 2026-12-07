@@ -896,3 +896,14 @@ html[data-sapay-handoff] :is(#statisticsBalance,#customerCardBalance) .total-cur
 #simReview button { margin-block: 4px; min-height: 48px; }
 #simReview button + button { margin-inline-start: 8px; }
 .sa-bill-receipt dd { overflow-wrap: anywhere; min-width: 0; }
+
+.sa-pos-section { padding: 16px; margin-block-end: 16px; overflow-wrap: anywhere; }
+.sa-pos-section form { display: grid; gap: 10px; }
+.sa-pos-section form[hidden], .sa-pos-section div[hidden] { display: none; }
+.sa-pos-section button { min-height: 48px; }
+#posResult button { margin-block: 4px; }
+#posResult button + button { margin-inline-start: 8px; }
+.sa-pos-receipt dd, .sa-pos-record summary { overflow-wrap: anywhere; min-width: 0; }
+.sa-pos-record summary, .sa-pos-paper-panel summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+.sa-pos-qr svg, .sa-pos-paper svg { display: block; width: min(100%, 180px); height: auto; margin: 0 auto; background: white; }
+.sa-pos-paper { box-sizing: border-box; aspect-ratio: 210 / 297; padding: 16px; border: 1px solid #d4d8e0; background: #fff; color: #0a1633; text-align: center; }
