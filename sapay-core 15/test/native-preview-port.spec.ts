@@ -362,15 +362,17 @@ test('POS accepts Arabic digits and stale controls do not affect the current rev
   app.byId('posMethod').value='number';
   await app.byId('posForm').dispatch('submit');
   const start=app.created.find(el=>el.textContent==='عرض العملية للعميل التجريبي');
-  const oldCancel=app.created.findLast(el=>el.textContent==='إلغاء');
+  const oldCancel=[...app.created].reverse().find(el=>el.textContent==='إلغاء');
   assert.ok(start&&oldCancel);
   await start.dispatch('click');
   await start.dispatch('click');
   await oldCancel.dispatch('click');
   const confirmations=app.created.filter(el=>el.textContent==='تأكيد البيع التجريبي');
   assert.equal(confirmations.length,1);
-  await confirmations[0].dispatch('click');
-  await confirmations[0].dispatch('click');
+  const confirmation=confirmations[0];
+  assert.ok(confirmation);
+  await confirmation.dispatch('click');
+  await confirmation.dispatch('click');
   assert.match(app.byId('posResult').innerHTML,/تم البيع التجريبي/);
   assert.match(app.byId('posResult').innerHTML,/data-sa-date-style="merchant-receipt"/);
   assert.match(app.byId('posBalances').innerHTML,/9,875 SDG/);
@@ -485,8 +487,8 @@ test('merchant statement reopens the selected completed sale without creating a 
   app.byId('posAmount').value='250';
   app.byId('posMethod').value='nfc';
   await app.byId('posForm').dispatch('submit');
-  await app.created.findLast(el=>el.textContent==='محاكاة لمس NFC')!.dispatch('click');
-  await app.created.findLast(el=>el.textContent==='تأكيد البيع التجريبي')!.dispatch('click');
+  await [...app.created].reverse().find(el=>el.textContent==='محاكاة لمس NFC')!.dispatch('click');
+  await [...app.created].reverse().find(el=>el.textContent==='تأكيد البيع التجريبي')!.dispatch('click');
   const ref=app.byId('posResult').innerHTML.match(/POS-DEMO-[0-9a-f-]+/)?.[0];
   assert.ok(ref);
   app.byId('appView').dataset.currentPage='merchant-statement';
@@ -501,10 +503,10 @@ test('merchant statement reopens the selected completed sale without creating a 
   assert.equal(count(),1);
   await statement.dispatch('click',event(ref));
   assert.equal(count(),2);
-  const reopened=app.created.findLast(el=>el.className.includes('sa-pos-sale-paper'))!;
+  const reopened=[...app.created].reverse().find(el=>el.className.includes('sa-pos-sale-paper'))!;
   assert.equal(reopened.open,true);
   assert.ok(reopened.innerHTML.includes(ref));
-  const print=app.created.findLast(el=>el.textContent==='طباعة A4')!;
+  const print=[...app.created].reverse().find(el=>el.textContent==='طباعة A4')!;
   await print.dispatch('click');
   await app.flush();
   const [job]=JSON.parse(runInContext('JSON.stringify(reopenedJobs)',app.context));
@@ -536,7 +538,11 @@ test('web A4 print sends only the chosen merchant sheet and clears it after prin
   const pendingPaper=app.created.find(el=>el.className==='sa-pos-paper-panel')!;
   const printQR=app.created.find(el=>el.textContent==='طباعة A4')!;
   assert.ok(pendingPaper&&printQR);
-  const content=(paper:typeof pendingPaper)=>paper.innerHTML.split('<div class="sa-pos-paper">')[1].slice(0,-'</div>'.length);
+  const content=(paper:typeof pendingPaper)=>{
+    const inner=paper.innerHTML.split('<div class="sa-pos-paper">')[1];
+    assert.ok(inner);
+    return inner.slice(0,-'</div>'.length);
+  };
   pendingPaper.querySelector('.sa-pos-paper').innerHTML=content(pendingPaper);
   await printQR.dispatch('click');
   assert.equal(runInContext('webPrints.length',app.context),0);
@@ -549,7 +555,7 @@ test('web A4 print sends only the chosen merchant sheet and clears it after prin
   assert.equal(runInContext('webPrints.length',app.context),1);
   await app.created.find(el=>el.textContent==='تأكيد البيع التجريبي')!.dispatch('click');
   const salePaper=app.created.find(el=>el.className.includes('sa-pos-sale-paper'))!;
-  const printSale=app.created.findLast(el=>el.textContent==='طباعة A4')!;
+  const printSale=[...app.created].reverse().find(el=>el.textContent==='طباعة A4')!;
   salePaper.open=true;
   salePaper.querySelector('.sa-pos-paper').innerHTML=content(salePaper);
   await printSale.dispatch('click');
@@ -581,7 +587,7 @@ test('merchant reference copies the full verified ID while showing only the last
   await root.dispatch('click',event('POS-DEMO-missing'));
   await root.dispatch('click',event(ref));
   assert.equal(runInContext('copied.join(",")',app.context),ref);
-  await app.created.findLast(el=>el.textContent==='إلغاء')!.dispatch('click');
+  await [...app.created].reverse().find(el=>el.textContent==='إلغاء')!.dispatch('click');
   await root.dispatch('click',event(ref));
   assert.equal(runInContext('copied.length',app.context),1);
 });
