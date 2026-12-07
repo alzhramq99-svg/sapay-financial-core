@@ -851,3 +851,19 @@ html[data-sapay-handoff] .sa-journal-retry{display:inline-flex;align-items:cente
 html[data-sapay-handoff] #receiptAmount{background:#0A1633;color:#F1D676;border:1px solid #B8A05A;border-radius:12px;padding:12px}
 html[data-sapay-handoff] .sa-receipt-details dd{min-width:0;overflow-wrap:anywhere}
 html[data-sapay-handoff] :is(#statisticsBalance,#customerCardBalance) .total-currency{display:inline-flex;gap:.25em;align-items:baseline}
+
+/* Wallet statement inside the existing operations screen. */
+.sa-statement { margin: 16px 0; padding: 16px; min-width: 0; }
+.sa-statement > summary { font-weight: 700; line-height: 24px; cursor: pointer; padding-block: 12px; }
+.sa-statement-form, .sa-statement-dates { display: grid; gap: 12px; min-width: 0; }
+.sa-statement-dates { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.sa-statement-form label { display: flex; align-items: center; gap: 5px; font-size: 14px; }
+.sa-statement-form input, .sa-statement-form select { box-sizing: border-box; min-width: 0; width: 100%; min-height: 48px; }
+.sa-statement-form input[type=date] { font-size: 14px; padding-inline: 6px; }
+.sa-statement-form .primary { min-height: 48px; }
+.sa-statement-totals { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 16px 0 4px; }
+.sa-statement-totals dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.sa-statement .history-item { min-width: 0; gap: 8px; }
+.sa-statement .history-item > div { min-width: 0; overflow-wrap: anywhere; }
+.sa-statement .history-amount small { display: block; font-size: 12px; }
+.sa-statement-empty { display: grid; justify-items: center; padding: 12px 0 4px; text-align: center; }

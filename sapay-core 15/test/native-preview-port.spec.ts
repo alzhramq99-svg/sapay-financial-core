@@ -59,3 +59,32 @@ test('completed transfer receipt masks both wallet identifiers and requires a co
   assert.equal(app.byId('receiptDestination').textContent, '•••• 5678');
   assert.equal(app.byId('receiptReference').textContent, 'test-reference');
 });
+
+test('statement counts only the selected wallet and preserves transfer direction and integer precision', () => {
+  const app=loadApp();
+  const result=runInContext(`
+    (() => {
+      const entry=(id,type,metadata,postings,createdAt='2026-12-06T12:00:00',status='POSTED')=>
+        ({id,type,metadata,postings,createdAt,status});
+      const post=(side,amountMinor,currency='SDG')=>({side,amountMinor,currency});
+      const data=[
+        entry('topup','DEMO_CREDIT',{walletId:'own-a'},[post('DEBIT','9007199254740993')]),
+        entry('moved','TRANSFER',{fromWalletId:'own-a',toWalletId:'own-b'},[post('CREDIT','200'),post('DEBIT','200')]),
+        entry('arrived','TRANSFER',{fromWalletId:'another',toWalletId:'own-a'},[post('DEBIT','10')]),
+        entry('wrong-side','TRANSFER',{fromWalletId:'own-a',toWalletId:'another'},[post('DEBIT','720')]),
+        entry('wrong-currency','DEMO_CREDIT',{walletId:'own-a'},[post('DEBIT','999','USD')]),
+        entry('old','DEMO_CREDIT',{walletId:'own-a'},[post('DEBIT','300')],'2026-12-05T23:59:59'),
+        entry('pending','DEMO_CREDIT',{walletId:'own-a'},[post('DEBIT','300')],'2026-12-06T12:00:00','PENDING'),
+        entry('other','DEMO_CREDIT',{walletId:'another'},[post('DEBIT','300')]),
+        entry('other-type','EXTERNAL_TRANSFER',{walletId:'own-a'},[post('DEBIT','300')]),
+        entry('no-date','DEMO_CREDIT',{walletId:'own-a'},[post('DEBIT','300')],'invalid'),
+      ];
+      data.push(data[0]);
+      const a=buildWalletStatement(data,{id:'own-a',currency:'SDG'},'2026-12-06','2026-12-06');
+      const b=buildWalletStatement(data,{id:'own-b',currency:'SDG'},'2026-12-06','2026-12-06');
+      const bad=buildWalletStatement(data,{id:'own-a',currency:'SDG'},'2026-12-07','2026-12-06');
+      return [a.deposits,a.charges,a.entries.length,b.deposits,b.charges,b.entries.length,bad.entries.length].join(',');
+    })()
+  `,app.context);
+  assert.equal(result,'9007199254741003,200,3,200,0,1,0');
+});

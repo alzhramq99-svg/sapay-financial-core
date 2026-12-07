@@ -297,6 +297,41 @@ function rememberRecipient(result, destination) {
   sessionRecipients.delete(id);
   sessionRecipients.set(id,count+1);
 }
+
+function statementDay(date) {
+  if (!Number.isFinite(date.getTime())) return '';
+  return [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+}
+function buildWalletStatement(rows,wallet,from='',to='') {
+  const result={deposits:0n,charges:0n,entries:[]};
+  if(!wallet || (from && to && from>to)) return result;
+  const seen=new Set();
+  for(const row of rows) {
+    if(row?.status!=='POSTED' || !row.id || seen.has(row.id) || !row.createdAt) continue;
+    const date=new Date(row.createdAt), day=statementDay(date);
+    if(!day || (from && day<from) || (to && day>to)) continue;
+    const m=row.metadata;
+    let side;
+    if(row.type==='DEMO_CREDIT' && m?.walletId===wallet.id) side='DEBIT';
+    if(row.type==='TRANSFER') {
+      if(m?.fromWalletId===wallet.id && m?.toWalletId!==wallet.id) side='CREDIT';
+      if(m?.toWalletId===wallet.id && m?.fromWalletId!==wallet.id) side='DEBIT';
+    }
+    if(!side || !Array.isArray(row.postings)) continue;
+    // The existing journals response is scoped to the signed-in user's postings.
+    // The wallet ledger uses debit for additions and credit for deductions.
+    const matches=row.postings.filter(p=>p?.side===side && p.currency===wallet.currency);
+    if(matches.length!==1 || typeof matches[0].amountMinor!=='string' || !/^[1-9][0-9]*$/.test(matches[0].amountMinor)) continue;
+    const amount=BigInt(matches[0].amountMinor), incoming=side==='DEBIT';
+    seen.add(row.id);
+    if(incoming) result.deposits+=amount;
+    else result.charges+=amount;
+    result.entries.push({reference:String(row.id), type:row.type, amount, incoming, day, date});
+  }
+  result.entries.sort((a,b)=>b.date-a.date);
+  return result;
+}
+
 function paintHistory(root, rows, emptyText) {
   if (!root) return;
   if (!rows.length) {
@@ -576,6 +611,63 @@ if (state.token) {
   }
   pages.history.append(filters);
   if(history) pages.history.append(history);
+
+  const statement=document.createElement('details');
+  statement.className='panel sa-statement';
+  const calendar='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></svg>';
+  statement.innerHTML='<summary>كشف حساب المحفظة</summary>'+
+    '<p class="sa-detail">يشمل عمليات الشحن والتحويل الداخلي المكتملة فقط. لا يشمل مبيعات التاجر أو محاكاة الفواتير.</p>'+
+    '<form class="sa-statement-form"><label for="statementWallet">المحفظة</label><select id="statementWallet" required></select>'+
+    '<div class="sa-statement-dates"><div><label for="statementFrom">'+calendar+'من تاريخ</label><input type="date" id="statementFrom"></div>'+
+    '<div><label for="statementTo">'+calendar+'إلى تاريخ</label><input type="date" id="statementTo"></div></div>'+
+    '<button type="submit" class="primary">عرض الكشف</button></form><div id="statementResults" aria-live="polite"></div>';
+  pages.history.append(statement);
+  const statementWallet=statement.querySelector('#statementWallet');
+  const statementForm=statement.querySelector('form');
+  const statementResult=statement.querySelector('#statementResults');
+  const statementFrom=statement.querySelector('#statementFrom'), statementTo=statement.querySelector('#statementTo');
+  const statementDate=day=>day.split('-').reverse().join('/');
+  const statementEmpty=(label)=>{statementResult.innerHTML='<div class="sa-statement-empty"><span class="sa-empty-icon">'+calendar+'</span><p>'+label+'</p></div>';};
+  let statementApplied=null;
+  function paintStatement(){
+    if(!state.token){statementResult.replaceChildren();return;}
+    const options=state.wallets.map(w=>'<option value="'+escapeHtml(w.id)+'">'+escapeHtml(w.currency)+' · •••• '+escapeHtml(w.id.slice(-4))+'</option>').join('');
+    const selected=statementWallet.value;
+    if(statementWallet.innerHTML!==options) statementWallet.innerHTML=options;
+    if(state.wallets.some(w=>w.id===selected)) statementWallet.value=selected;
+    statementWallet.disabled=!state.wallets.length;
+    statementForm.querySelector('button').disabled=!state.wallets.length||journalPending||Boolean(journalError);
+    if(journalPending){statementResult.innerHTML=journalSkeleton('جارٍ تحميل السجل…');return;}
+    if(journalError){statementEmpty('تعذّر تحديث سجل العمليات.');journalRetry(statementResult);return;}
+    if(!state.wallets.length){statementEmpty('أنشئ محفظة أولًا.');return;}
+    if(!statementApplied){statementResult.replaceChildren();return;}
+    const {id,from,to}=statementApplied;
+    const wallet=state.wallets.find(w=>w.id===id);
+    if(!wallet){statementResult.replaceChildren();return;}
+    if(from && to && from>to){statementEmpty('تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.');return;}
+    const totals=buildWalletStatement(journalRows,wallet,from,to);
+    if(!totals.entries.length){statementEmpty('لا توجد عمليات مكتملة في هذه الفترة.');return;}
+    const currency=escapeHtml(wallet.currency);
+    const amountMarkup=(amount)=>'<bdi dir="ltr">'+money(amount)+' '+currency+'</bdi>';
+    statementResult.innerHTML='<dl class="sa-statement-totals"><div><dt>المبالغ المضافة</dt><dd>'+amountMarkup(totals.deposits)+'</dd></div>'+
+      '<div><dt>المبالغ المخصومة</dt><dd>'+amountMarkup(totals.charges)+'</dd></div></dl>'+
+      totals.entries.map(entry=>'<div class="history-item"><div><div class="history-title">'+journalLabels[entry.type]+'</div>'+
+      '<div class="history-meta"><bdi dir="ltr">'+statementDate(entry.day)+'</bdi> · <bdi dir="ltr">'+escapeHtml(entry.reference.slice(-8))+'</bdi></div></div>'+
+      '<div class="history-amount '+(entry.incoming?'credit':'debit')+'">'+amountMarkup(entry.amount)+
+      '<small>'+(entry.incoming?'إيداع':'خصم')+'</small></div></div>').join('');
+  }
+  statementForm.addEventListener('submit',event=>{
+    event.preventDefault();
+    statementApplied={id:statementWallet.value,from:statementFrom.value,to:statementTo.value};
+    paintStatement();
+  });
+  statementForm.addEventListener('change',()=>{statementApplied=null;paintStatement();});
+  root.addEventListener('sapay:data',()=>{if(root.dataset.currentPage==='history')paintStatement();});
+  root.addEventListener('sapay:logout',()=>{
+    statementApplied=null; statement.open=false; statementWallet.replaceChildren();
+    statementFrom.value=''; statementTo.value=''; statementResult.replaceChildren();
+  });
+
   const intro=(eyebrow,title,description)=>'<div class="page-intro"><div class="eyebrow">'+eyebrow+'</div><h2>'+title+'</h2><p>'+description+'</p></div>';
   // Card controls are a browser-session-only UI simulation; no card API or financial operations.
   const demoCardKey='sapay_demo_card_ui_v1';

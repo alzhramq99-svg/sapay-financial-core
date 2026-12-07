@@ -1,6 +1,18 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "كشف حساب المحفظة": "Wallet statement",
+  "يشمل عمليات الشحن والتحويل الداخلي المكتملة فقط. لا يشمل مبيعات التاجر أو محاكاة الفواتير.": "Includes completed top-ups and internal transfers only. Merchant sales and bill simulations are excluded.",
+  "من تاريخ": "From date",
+  "إلى تاريخ": "To date",
+  "عرض الكشف": "View statement",
+  "تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.": "The start date must not be after the end date.",
+  "لا توجد عمليات مكتملة في هذه الفترة.": "No completed transactions in this period.",
+  "المبالغ المضافة": "Money in",
+  "المبالغ المخصومة": "Money out",
+  "إيداع": "Deposit",
+  "خصم": "Deduction",
+  "المحفظة": "Wallet",
   "SApay — نموذج محفظة رقمية تجريبي للسودان": "SApay — Sudanese demo digital wallet",
   "SApay | محفظتك الرقمية التجريبية": "SApay | Your demo digital wallet",
   "SApay الصفحة الرئيسية": "SApay home",
