@@ -25,6 +25,9 @@ test('Capacitor storyboard and AppDelegate receive the print bridge once', () =>
     assert.match(configuredView, /customClass="SapayPrintViewController" customModule="App" customModuleProvider="target"/);
     assert.ok(configuredDelegate.startsWith(original));
     assert.match(configuredDelegate, /registerPluginInstance\(SapayPrintPlugin\(\)\)/);
+    assert.match(configuredDelegate, /pluginMethods: \[CAPPluginMethod\]/);
+    assert.match(configuredDelegate, /guard let method = CAPPluginMethod\(name: "printA4"/);
+    assert.match(configuredDelegate, /return \[method\]/);
     assert.match(configuredDelegate, /595\.28, height: 841\.89/);
     run();
     assert.equal(readFileSync(view, 'utf8'), configuredView);

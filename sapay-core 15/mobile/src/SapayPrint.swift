@@ -13,9 +13,11 @@ final class SapayPrintViewController: CAPBridgeViewController {
 public final class SapayPrintPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "SapayPrintPlugin"
     public let jsName = "SapayPrint"
-    public let pluginMethods = [
-        CAPPluginMethod(name: "printA4", returnType: CAPPluginReturnPromise)
-    ]
+    // Capacitor imports the Objective-C method initializer as failable.
+    public let pluginMethods: [CAPPluginMethod] = {
+        guard let method = CAPPluginMethod(name: "printA4", returnType: CAPPluginReturnPromise) else { return [] }
+        return [method]
+    }()
     private var presenting = false
 
     @objc func printA4(_ call: CAPPluginCall) {
