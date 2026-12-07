@@ -376,3 +376,31 @@ test('POS accepts Arabic digits and stale controls do not affect the current rev
   assert.match(app.byId('posStatement').innerHTML,/125 SDG/);
   assert.equal(app.pending.length,0);
 });
+
+test('merchant statement shows a calendar and keeps the last applied period if new dates are invalid', async () => {
+  const app=loadApp();
+  await app.login('demo@example.test','test-token','user-demo');
+  await app.serveDashboard('test-token',[]);
+  const markup=app.created.find(el=>el.dataset.view==='merchant-statement')?.innerHTML ?? '';
+  assert.match(markup,/<label for="posFrom"><svg/);
+  assert.match(markup,/<label for="posTo"><svg/);
+  app.byId('posFrom').value='2026-12-01';
+  app.byId('posTo').value='2026-12-07';
+  await app.byId('merchantStatementForm').dispatch('submit');
+  const previous=app.byId('posStatement').innerHTML;
+  assert.match(previous,/01\/12\/2026/);
+  assert.match(previous,/07\/12\/2026/);
+  assert.match(previous,/sa-statement-empty/);
+  app.byId('posTo').value='2026-11-30';
+  await app.byId('merchantStatementForm').dispatch('submit');
+  assert.equal(app.byId('posDateError').hidden,false);
+  assert.equal(app.byId('posTo').getAttribute('aria-invalid'),'true');
+  assert.equal(app.byId('posStatement').innerHTML,previous);
+  app.byId('posTo').value='';
+  await app.byId('posTo').dispatch('input');
+  assert.equal(app.byId('posDateError').hidden,true);
+  assert.equal(app.byId('posTo').getAttribute('aria-invalid'),'false');
+  await app.byId('merchantStatementForm').dispatch('submit');
+  assert.doesNotMatch(app.byId('posStatement').innerHTML,/07\/12\/2026/);
+  assert.equal(app.pending.length,0);
+});

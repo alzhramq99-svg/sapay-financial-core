@@ -1245,15 +1245,23 @@ if (state.token) {
     '<div id="posResult" aria-live="polite"></div></section>'+
     '<button class="outline-btn full" type="button" data-go="merchant-statement">كشف حساب التاجر</button>';
   merchantStatement.innerHTML=screenTitle('كشف حساب التاجر','merchant-sale')+posNotice+
-    '<section class="panel sa-pos-section"><form id="merchantStatementForm"><div class="sa-statement-dates">'+
-    '<div><label for="posFrom">من تاريخ</label><input id="posFrom" type="date"></div>'+
-    '<div><label for="posTo">إلى تاريخ</label><input id="posTo" type="date"></div></div>'+
-    '<button class="primary" type="submit">عرض الكشف</button></form><div id="posStatement" aria-live="polite"></div></section>';
+    '<section class="panel sa-pos-section"><form id="merchantStatementForm" class="sa-statement-form"><div class="sa-statement-dates">'+
+    '<div><label for="posFrom">'+calendar+'من تاريخ</label><input id="posFrom" type="date" aria-describedby="posDateError"></div>'+
+    '<div><label for="posTo">'+calendar+'إلى تاريخ</label><input id="posTo" type="date" aria-describedby="posDateError"></div></div>'+
+    '<button class="primary" type="submit">عرض الكشف</button><p class="sa-detail" id="posDateError" role="alert" hidden></p>'+
+    '</form><div id="posStatement" aria-live="polite"></div></section>';
   const posGet=id=>merchantPage.querySelector('#'+id);
   const stmtGet=id=>merchantStatement.querySelector('#'+id);
   const posForm=posGet('posForm'), posAmount=posGet('posAmount'), posMethod=posGet('posMethod'),
     posCustomer=posGet('posCustomer'), posCustomerWrap=posGet('posCustomerWrap'), posResult=posGet('posResult');
-  const posFrom=stmtGet('posFrom'),posTo=stmtGet('posTo'),statementOutput=stmtGet('posStatement');
+  const posFrom=stmtGet('posFrom'),posTo=stmtGet('posTo'),statementOutput=stmtGet('posStatement'),posDateError=stmtGet('posDateError');
+  let posApplied={from:'',to:''};
+  function setPosDateError(text) {
+    posDateError.textContent=text;
+    posDateError.hidden=!text;
+    for(const field of [posFrom,posTo])field.setAttribute('aria-invalid',text?'true':'false');
+  }
+  for(const field of [posFrom,posTo])field.addEventListener('input',()=>setPosDateError(''));
   const posFields=()=>{const needsNumber=posMethod.value==='number';posCustomerWrap.hidden=!needsNumber;posCustomer.disabled=!needsNumber;posCustomer.required=needsNumber;if(!needsNumber)posCustomer.value='';};
   posMethod.addEventListener('change',posFields);
   const posRefShort=ref=>'<bdi dir="ltr">…'+escapeHtml(ref.slice(-8))+'</bdi>';
@@ -1273,15 +1281,30 @@ if (state.token) {
   }
   function renderMerchantStatement() {
     if(!state.token){statementOutput.replaceChildren();return;}
-    if(posFrom.value&&posTo.value&&posFrom.value>posTo.value){statementOutput.textContent='تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.';return;}
-    const result=pos.statement(posFrom.value,posTo.value);
-    statementOutput.innerHTML='<dl class="sa-statement-totals"><div><dt>إجمالي المبيعات للفترة</dt><dd>'+posMoney(result.sales)+'</dd></div>'+
+    const {from,to}=posApplied;
+    const range=(label,day)=>day?'<span>'+label+' <bdi dir="ltr">'+escapeHtml(statementDate(day))+'</bdi></span>':'';
+    const period=from||to?'<p class="sa-detail">'+[range('من تاريخ',from),range('إلى تاريخ',to)].filter(Boolean).join(' · ')+'</p>':'';
+    const result=pos.statement(from,to);
+    statementOutput.innerHTML=period+'<dl class="sa-statement-totals"><div><dt>إجمالي المبيعات للفترة</dt><dd>'+posMoney(result.sales)+'</dd></div>'+
       '<div><dt>عدد عمليات البيع المكتملة</dt><dd>'+result.rows.length+'</dd></div>'+
       '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+posMoney(result.balance)+'</dd></div></dl>'+
       (result.rows.map(row=>'<details class="sa-pos-record"><summary><bdi dir="ltr">'+posDay(row.recordedAt).split('-').reverse().join('/')+
-       '</bdi> · '+posMoney(row.total)+' · '+posRefShort(row.ref)+'</summary>'+posReceipt(row)+'</details>').join('')||'<p>لا توجد عمليات مكتملة في هذه الفترة.</p>');
+       '</bdi> · '+posMoney(row.total)+' · '+posRefShort(row.ref)+'</summary>'+posReceipt(row)+'</details>').join('')||'<div class="sa-statement-empty"><span class="sa-empty-icon" aria-hidden="true">'+calendar+
+        '</span><p>لا توجد عمليات مكتملة في هذه الفترة.</p></div>');
   }
-  stmtGet('merchantStatementForm').addEventListener('submit',event=>{event.preventDefault();renderMerchantStatement();});
+  stmtGet('merchantStatementForm').addEventListener('submit',event=>{
+    event.preventDefault();
+    if(!state.token)return;
+    const from=posFrom.value,to=posTo.value;
+    if(from&&to&&from>to){
+      setPosDateError(localized('تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.'));
+      posTo.focus();
+      return;
+    }
+    setPosDateError('');
+    posApplied={from,to};
+    renderMerchantStatement();
+  });
   function posButton(label,style,action) {
     const button=document.createElement('button');
     button.type='button';button.className=style;button.textContent=label;
@@ -1356,7 +1379,8 @@ if (state.token) {
   });
   root.addEventListener('sapay:logout',()=>{
     pos.reset();posForm.reset();posForm.hidden=false;posMethod.value='qr';posAmount.value='';posCustomer.value='';posFields();
-    posFrom.value='';posTo.value='';statementOutput.replaceChildren();posResult.replaceChildren();renderPosBalances();
+    posFrom.value='';posTo.value='';posApplied={from:'',to:''};setPosDateError('');
+    statementOutput.replaceChildren();posResult.replaceChildren();renderPosBalances();
   });
   posMethod.value='qr';posFields();renderPosBalances();
 
