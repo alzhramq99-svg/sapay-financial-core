@@ -57,6 +57,7 @@ const english = Object.freeze({
   "عرض الإيصال": "View receipt",
   "وقت تسجيل العملية": "Recorded transaction time",
   "إيصال تحويل تجريبي": "Demo transfer receipt",
+  "إيصال بيع تجريبي": "Demo sale receipt",
   "كشف حساب المحفظة": "Wallet statement",
   "يشمل عمليات الشحن والتحويل الداخلي المكتملة فقط. لا يشمل مبيعات التاجر أو محاكاة الفواتير.": "Includes completed top-ups and internal transfers only. Merchant sales and bill simulations are excluded.",
   "من تاريخ": "From date",

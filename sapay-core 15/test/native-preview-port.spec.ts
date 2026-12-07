@@ -428,3 +428,45 @@ test('POS daily totals use only completed sales in the same date as the merchant
   `,app.context);
   assert.equal(observed,'5000,1,0,0,700,1,700,1,5700');
 });
+
+test('a confirmed POS sale prints its A4 receipt with the same statement reference without another sale', async () => {
+  const app=loadApp({capacitor:{isNativePlatform:()=>true,getPlatform:()=> 'ios',Plugins:{}}});
+  runInContext(`
+    let salePrintJobs=[];
+    window.Capacitor.Plugins.SapayPrint={printA4:async ({document})=>{
+      salePrintJobs.push(JSON.parse(document));return {completed:false};
+    }};
+  `,app.context);
+  await app.login('demo@example.test','test-token','user-demo');
+  await app.serveDashboard('test-token',[]);
+  app.byId('appView').dataset.currentPage='merchant-sale';
+  app.byId('posAmount').value='125';
+  app.byId('posMethod').value='nfc';
+  await app.byId('posForm').dispatch('submit');
+  assert.ok(!app.created.some(el=>el.className.includes('sa-pos-sale-paper')));
+  await app.created.find(el=>el.textContent==='محاكاة لمس NFC')!.dispatch('click');
+  await app.created.find(el=>el.textContent==='تأكيد البيع التجريبي')!.dispatch('click');
+  const ref=app.byId('posResult').innerHTML.match(/POS-DEMO-[0-9a-f-]+/)?.[0];
+  assert.ok(ref);
+  const paper=app.created.find(el=>el.className.includes('sa-pos-sale-paper'));
+  const print=app.created.find(el=>el.textContent==='طباعة A4');
+  assert.ok(paper&&print);
+  assert.ok(paper.innerHTML.includes(ref));
+  await print.dispatch('click');
+  assert.equal(runInContext('salePrintJobs.length',app.context),0);
+  paper.open=true;
+  await print.dispatch('click');
+  await app.flush();
+  const [job]=JSON.parse(runInContext('JSON.stringify(salePrintJobs)',app.context));
+  assert.equal(job.title,'إيصال بيع تجريبي');
+  assert.ok(job.rows.some((row:{value:string})=>row.value===ref));
+  assert.ok(job.rows.some((row:{value:string})=>row.value==='125 SDG'));
+  assert.equal(job.qr,undefined);
+  await app.byId('merchantStatementForm').dispatch('submit');
+  assert.ok(app.byId('posStatement').innerHTML.includes(ref));
+  assert.equal(app.byId('posStatement').innerHTML.split('POS-DEMO-').length-1,1);
+  await app.created.find(el=>el.textContent==='عملية جديدة')!.dispatch('click');
+  await print.dispatch('click');
+  assert.equal(runInContext('salePrintJobs.length',app.context),1);
+  assert.equal(app.pending.length,0);
+});

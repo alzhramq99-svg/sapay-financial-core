@@ -1318,7 +1318,38 @@ if (state.token) {
     button.addEventListener('click',action);
     return button;
   }
+  let completedPaper=null;
+  function attachSaleReceiptA4(receipt,session) {
+    const title='إيصال بيع تجريبي';
+    const notice='إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.';
+    const fields=[
+      ['اسم المحل',receipt.merchant,false],['رقم التاجر التجريبي:',receipt.merchantNo,true],
+      ['المبلغ',money(receipt.total)+' SDG',true],['وسيلة التحصيل',posMethods[receipt.method],false],
+      ['مرجع العملية',receipt.ref,true],['وقت تسجيل العملية',posReceiptTime(receipt.recordedAt),true]
+    ];
+    const paper=document.createElement('details');
+    paper.className='sa-pos-paper-panel sa-pos-sale-paper';
+    paper.innerHTML='<summary>معاينة A4</summary><div class="sa-pos-paper">'+
+      '<img src="/icons/sapay-handoff-circular.jpg" alt="SApay" width="48" height="48">'+
+      '<h4>'+title+'</h4><dl class="sa-facts sa-pos-receipt">'+
+      fields.map(([label,value,ltr])=>'<div><dt>'+label+'</dt><dd>'+
+        (ltr?'<bdi dir="ltr">'+escapeHtml(value)+'</bdi>':escapeHtml(value))+'</dd></div>').join('')+
+      '</dl><p>'+notice+'</p></div>';
+    completedPaper=paper;
+    if(getNativeA4Printer()){
+      const status=document.createElement('p');status.setAttribute('role','status');
+      const current=()=>completedPaper===paper&&paper.open&&Boolean(state.token)&&
+        state.session===session&&root.dataset.currentPage==='merchant-sale';
+      const button=posButton('طباعة A4','outline-btn',()=>{
+        void requestNativeA4({title:localized(title),notice:localized(notice),rtl:language()==='ar',
+          rows:fields.map(([label,value,ltr])=>printField(label,ltr?value:localized(value),ltr))},button,status,current);
+      });
+      paper.append(button,status);
+    }
+    posResult.append(paper);
+  }
   function displayPendingSale(sale) {
+    completedPaper=null;
     posForm.hidden=true;
     posResult.innerHTML='<h3 class="sa-title">بانتظار تأكيد العميل التجريبي</h3>'+shop+'<p>'+posMoney(sale.total)+'</p>'+
       '<p class="sa-detail">مرجع العملية</p>'+posRefDetails(sale.ref);
@@ -1364,7 +1395,9 @@ if (state.token) {
         if(!receipt)return;
         renderPosBalances();renderMerchantStatement();
         posResult.innerHTML='<h3 class="sa-title">تم البيع التجريبي</h3>'+posReceipt(receipt);
+        attachSaleReceiptA4(receipt,session);
         posResult.append(posButton('عملية جديدة','outline-btn',()=>{
+          completedPaper=null;
           posResult.replaceChildren();posForm.hidden=false;posAmount.focus();
         }));
       }),posButton('إلغاء','outline-btn',()=>{
@@ -1385,6 +1418,7 @@ if (state.token) {
     displayPendingSale(sale);
   });
   root.addEventListener('sapay:logout',()=>{
+    completedPaper=null;
     pos.reset();posForm.reset();posForm.hidden=false;posMethod.value='qr';posAmount.value='';posCustomer.value='';posFields();
     posFrom.value='';posTo.value='';posApplied={from:'',to:''};setPosDateError('');
     statementOutput.replaceChildren();posResult.replaceChildren();renderPosBalances();
