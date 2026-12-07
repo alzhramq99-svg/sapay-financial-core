@@ -263,3 +263,58 @@ test('merchant sale form follows QR review and approval, then exposes the same r
   assert.equal(app.byId('totalBalance').innerHTML,walletBalance);
   assert.equal(app.pending.length,0);
 });
+
+test('native A4 cancellation keeps the same masked transfer receipt and makes no API request', async () => {
+  const app=loadApp({capacitor:{isNativePlatform:()=>true,getPlatform:()=> 'ios',Plugins:{}}});
+  runInContext(`
+    let printJobs=[];
+    window.Capacitor.Plugins.SapayPrint={printA4:async ({document})=>{
+      printJobs.push(JSON.parse(document));return {completed:false};
+    }};
+    showReceipt({status:'COMPLETED',journalEntryId:'test-ref',amountMinor:'125',currency:'SDG'},'destination-5678','source-1234');
+  `,app.context);
+  await app.byId('receiptA4').dispatch('click');
+  assert.equal(app.byId('receiptPrint').hidden,false);
+  await app.byId('receiptPrint').dispatch('click');
+  await app.flush();
+  assert.equal(runInContext('printJobs.length',app.context),1);
+  const json:string=runInContext('JSON.stringify(printJobs[0])',app.context);
+  assert.match(json,/test-ref/);
+  assert.match(json,/•••• 1234/);
+  assert.doesNotMatch(json,/destination-5678|source-1234/);
+  assert.equal(app.byId('receiptPrintStatus').textContent,'');
+  assert.equal(app.byId('receiptDialog').open,true);
+  assert.equal(app.byId('receiptReference').textContent,'test-ref');
+  assert.equal(app.pending.length,0);
+  await app.byId('receiptBack').dispatch('click');
+  assert.equal(app.byId('receiptPaperTools').hidden,true);
+});
+
+test('merchant A4 print preview sends the exact pending QR and cancellation never completes the sale', async () => {
+  const app=loadApp({capacitor:{isNativePlatform:()=>true,getPlatform:()=> 'ios',Plugins:{}}});
+  runInContext(`
+    let printJobs=[];
+    window.Capacitor.Plugins.SapayPrint={printA4:async ({document})=>{
+      printJobs.push(JSON.parse(document));return {completed:false};
+    }};
+  `,app.context);
+  await app.login('demo@example.test','test-token','user-demo');
+  await app.serveDashboard('test-token',[]);
+  runInContext(readFileSync(join(__dirname,'../public/pos-qrcode.js'),'utf8'),app.context);
+  app.byId('appView').dataset.currentPage='merchant-sale';
+  app.byId('posAmount').value='125';
+  await app.byId('posForm').dispatch('submit');
+  const paper=app.created.find(el=>el.className==='sa-pos-paper-panel');
+  const button=app.created.find(el=>el.textContent==='طباعة A4');
+  assert.ok(paper&&button);
+  paper.open=true;
+  await button.dispatch('click');
+  await app.flush();
+  const payload=runInContext('printJobs[0].qr',app.context);
+  assert.match(payload,/^SAPAY-DEMO:700001:POS-DEMO-[0-9a-f-]{36}$/);
+  assert.ok(app.byId('posResult').innerHTML.includes(payload.split(':')[2]));
+  await app.byId('merchantStatementForm').dispatch('submit');
+  assert.match(app.byId('posStatement').innerHTML,/لا توجد عمليات مكتملة/);
+  assert.match(app.byId('posBalances').innerHTML,/10,000 SDG/);
+  assert.equal(app.pending.length,0);
+});

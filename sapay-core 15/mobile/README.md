@@ -56,3 +56,10 @@ The GitHub workflow first checks that the Capacitor Bundle ID matches the regist
 - App Store Connect primary language: Arabic
 - App Store Connect version record: 1.0
 - Demo API only; no real-money transfers or live bank integrations.
+
+
+### A4 print check (iPhone)
+
+The iOS sync step installs a local Capacitor print bridge. It renders a one-page A4 PDF in memory and presents the system print sheet. It does not initiate network requests or change ledger entries. Run the configuration check with `node --test test/configure-ios-print.test.mjs` from this folder.
+
+On an internal iPhone build, open a completed demo transfer from its receipt and from history, choose **معاينة A4** then **طباعة A4**, and cancel the system sheet. Confirm the same reference, recorded timestamp, and masked accounts are still shown. For a pending demo QR sale, open **معاينة ورقة QR بحجم A4** and **طباعة A4**. Check a physical A4 print from an AirPrint printer with A4 selected: logo, Arabic alignment, full reference, and QR legibility. Cancel printing and confirm the sale remains pending with unchanged balances. No production credentials or real funds are needed.

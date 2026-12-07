@@ -477,22 +477,45 @@ function paintReceiptDate() {
   const date=posted?.createdAt ? new Date(posted.createdAt) : null;
   $('receiptDate').innerHTML=dateMarkup(date,'receipt')||'غير متوفر';
 }
+function getNativeA4Printer() {
+  const bridge=window.Capacitor;
+  if(!nativeRuntime||bridge?.getPlatform?.()!=='ios')return null;
+  const plugin=bridge.Plugins?.SapayPrint;
+  return typeof plugin?.printA4==='function'?plugin:null;
+}
+async function requestNativeA4(paper, button, feedback, current) {
+  const printer=getNativeA4Printer();
+  if(!printer||button.disabled||!current())return;
+  button.disabled=true;
+  feedback.textContent='';
+  try {
+    // Cancellation is not an error or a mutation of the underlying receipt.
+    await printer.printA4({document:JSON.stringify(paper)});
+  } catch {
+    if(current())feedback.textContent='تعذّر فتح طباعة A4 على هذا الجهاز.';
+  } finally {
+    button.disabled=false;
+  }
+}
+const printField=(label,value,ltr=false)=>({label:localized(label),value:String(value||localized('غير متوفر')),ltr});
 function showReceiptPaper(show) {
   const dialog=$('receiptDialog');
   dialog.classList.toggle('sa-receipt-paper-view',show);
   $('receiptPaperTools').hidden=!show;
-  $('receiptPrint').hidden=nativeRuntime||typeof window.print!=='function';
+  $('receiptPrint').hidden=nativeRuntime?!getNativeA4Printer():typeof window.print!=='function';
+  $('receiptPrintStatus').textContent='';
   dialog.scrollTop=0;
 }
 function openReceipt(model) {
   receipt={
     amount:money(model.amountMinor)+' '+model.currency,
     destination:'•••• '+model.toWalletId.slice(-4),
+    source:model.fromWalletId?'•••• '+model.fromWalletId.slice(-4):localized('غير متوفر'),
     reference:model.reference
   };
   $('receiptAmount').textContent=receipt.amount;
   $('receiptDestination').textContent=receipt.destination;
-  $('receiptSource').textContent=model.fromWalletId?'•••• '+model.fromWalletId.slice(-4):'غير متوفر';
+  $('receiptSource').textContent=receipt.source;
   $('receiptReference').textContent=receipt.reference;
   paintReceiptDate();
   $('receiptMessage').textContent='';
@@ -514,7 +537,20 @@ $('receiptBack').addEventListener('click',()=>{
   $('receiptA4').focus();
 });
 $('receiptPrint').addEventListener('click',()=>{
-  if(!nativeRuntime&&receipt&&$('receiptDialog').open&&!$('receiptPaperTools').hidden&&typeof window.print==='function')window.print();
+  const displayed=receipt;
+  const current=()=>Boolean(displayed)&&receipt===displayed&&$('receiptDialog').open&&!$('receiptPaperTools').hidden;
+  if(!current())return;
+  if(!nativeRuntime){if(typeof window.print==='function')window.print();return;}
+  const posted=journalRows.find(row=>row?.id===displayed.reference&&row.status==='POSTED'&&row.type==='TRANSFER');
+  const postedTime=posted?.createdAt?localDate(posted.createdAt,'receipt'):'';
+  const paper={title:localized('إيصال تحويل تجريبي'),notice:localized('إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.'),rtl:language()==='ar',rows:[
+    printField('المبلغ',displayed.amount,true),
+    printField('من حساب',displayed.source,true),printField('إلى حساب',displayed.destination,true),
+    printField('اسم صاحب الحساب المُرسِل',null),printField('اسم المستلم',null),
+    printField('رقم الموبايل',null),printField('التعليق',null),
+    printField('مرجع العملية',displayed.reference,true),printField('وقت تسجيل العملية',postedTime)
+  ]};
+  void requestNativeA4(paper,$('receiptPrint'),$('receiptPrintStatus'),current);
 });
 $('receiptDialog').addEventListener('cancel',event=>{
   if(!$('receiptPaperTools').hidden){
@@ -1246,7 +1282,8 @@ if (state.token) {
     const isCurrent=()=>Boolean(state.token)&&state.session===session&&pos.pending===sale&&root.dataset.currentPage==='merchant-sale';
     if(sale.method==='qr'&&typeof window.qrcode==='function') {
       const code=window.qrcode(0,'M');
-      code.addData('SAPAY-DEMO:'+sale.merchantNo+':'+sale.ref);
+      const qrPayload='SAPAY-DEMO:'+sale.merchantNo+':'+sale.ref;
+      code.addData(qrPayload);
       code.make();
       const svg=code.createSvgTag({cellSize:1,margin:4,scalable:true,title:'رمز QR تجريبي'});
       const qr=document.createElement('div'); qr.className='sa-pos-qr';qr.innerHTML=svg;
@@ -1255,6 +1292,18 @@ if (state.token) {
       paper.innerHTML='<summary>معاينة ورقة QR بحجم A4</summary><div class="sa-pos-paper">'+
         '<img src="/icons/sapay-handoff-circular.jpg" alt="SApay" width="48" height="48">'+shop+
         '<p>'+posMoney(sale.total)+'</p>'+svg+'<p>رمز لمحاكاة البيع فقط. لا يُستخدم للدفع الحقيقي.</p></div>';
+      if(getNativeA4Printer()) {
+        const status=document.createElement('p');status.setAttribute('role','status');
+        const button=posButton('طباعة A4','outline-btn',()=>{
+          if(!paper.open)return;
+          void requestNativeA4({title:localized('ورقة QR للبيع التجريبي'),notice:localized('رمز لمحاكاة البيع فقط. لا يُستخدم للدفع الحقيقي.'),
+            rtl:language()==='ar',qr:qrPayload,rows:[
+              printField('اسم المحل',localized(sale.merchant)),printField('رقم التاجر التجريبي:',sale.merchantNo,true),
+              printField('المبلغ',money(sale.total)+' SDG',true),printField('مرجع العملية',sale.ref,true)
+            ]},button,status,()=>paper.open&&isCurrent());
+        });
+        paper.append(button,status);
+      }
       posResult.append(qr,paper);
     }
     const reviewLabel={qr:'محاكاة مسح QR',nfc:'محاكاة لمس NFC',number:'عرض العملية للعميل التجريبي'}[sale.method];

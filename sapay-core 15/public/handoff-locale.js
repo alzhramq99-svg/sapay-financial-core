@@ -1,6 +1,8 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "تعذّر فتح طباعة A4 على هذا الجهاز.": "Could not open A4 printing on this device.",
+  "ورقة QR للبيع التجريبي": "Demo sale QR sheet",
   "عرض QR": "Show QR",
   "محاكاة NFC": "Simulate NFC",
   "رقم العميل": "Customer number",

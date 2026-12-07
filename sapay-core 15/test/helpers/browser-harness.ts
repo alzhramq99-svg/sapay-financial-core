@@ -85,7 +85,7 @@ export class FakeElement {
 export type FakeResponse = { status: number; body: unknown };
 export type FetchCall = { url: string; init: any; resolve: (r: FakeResponse) => void; reject: (e: unknown) => void };
 
-export function loadApp(options: { biometric?: unknown } = {}) {
+export function loadApp(options: { biometric?: unknown; capacitor?: unknown } = {}) {
   const elements = new Map<string, FakeElement>();
   FakeElement.registry = elements;
   const created: FakeElement[] = [];
@@ -125,6 +125,8 @@ export function loadApp(options: { biometric?: unknown } = {}) {
     prompt: () => null,
     scrollTo: () => undefined,
     SApayBiometric: options.biometric,
+    Capacitor: options.capacitor,
+    SAPAY_CONFIG: options.capacitor ? { apiBaseUrl: 'https://sapay.test' } : undefined,
     document: {
       documentElement: new FakeElement('html'),
       addEventListener: () => undefined,
