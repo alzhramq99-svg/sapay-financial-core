@@ -268,7 +268,7 @@ test('merchant sale form follows QR review and approval, then exposes the same r
   assert.match(app.byId('posBalances').innerHTML,/عمليات البيع المكتملة اليوم<\/dt><dd><bdi dir="ltr">1<\/bdi>/);
   assert.ok(app.byId('posStatement').innerHTML.includes(ref));
   assert.ok(app.byId('posStatement').innerHTML.includes('…'+ref.slice(-8)));
-  assert.equal(app.byId('posStatement').innerHTML.split('POS-DEMO-').length-1,1);
+  assert.equal((app.byId('posStatement').innerHTML.match(/data-pos-receipt="/g)||[]).length,1);
   assert.equal(app.byId('totalBalance').innerHTML,walletBalance);
   assert.equal(app.pending.length,0);
 });
@@ -375,7 +375,7 @@ test('POS accepts Arabic digits and stale controls do not affect the current rev
   assert.match(app.byId('posResult').innerHTML,/data-sa-date-style="merchant-receipt"/);
   assert.match(app.byId('posBalances').innerHTML,/9,875 SDG/);
   await app.byId('merchantStatementForm').dispatch('submit');
-  assert.equal(app.byId('posStatement').innerHTML.split('POS-DEMO-').length-1,1);
+  assert.equal((app.byId('posStatement').innerHTML.match(/data-pos-receipt="/g)||[]).length,1);
   assert.match(app.byId('posStatement').innerHTML,/125 SDG/);
   assert.equal(app.pending.length,0);
 });
@@ -464,9 +464,57 @@ test('a confirmed POS sale prints its A4 receipt with the same statement referen
   assert.equal(job.qr,undefined);
   await app.byId('merchantStatementForm').dispatch('submit');
   assert.ok(app.byId('posStatement').innerHTML.includes(ref));
-  assert.equal(app.byId('posStatement').innerHTML.split('POS-DEMO-').length-1,1);
+  assert.equal((app.byId('posStatement').innerHTML.match(/data-pos-receipt="/g)||[]).length,1);
   await app.created.find(el=>el.textContent==='عملية جديدة')!.dispatch('click');
   await print.dispatch('click');
   assert.equal(runInContext('salePrintJobs.length',app.context),1);
+  assert.equal(app.pending.length,0);
+});
+
+test('merchant statement reopens the selected completed sale without creating a new operation', async () => {
+  const app=loadApp({capacitor:{isNativePlatform:()=>true,getPlatform:()=> 'ios',Plugins:{}}});
+  runInContext(`
+    let reopenedJobs=[];
+    window.Capacitor.Plugins.SapayPrint={printA4:async ({document})=>{
+      reopenedJobs.push(JSON.parse(document));return {completed:false};
+    }};
+  `,app.context);
+  await app.login('demo@example.test','test-token','user-demo');
+  await app.serveDashboard('test-token',[]);
+  app.byId('appView').dataset.currentPage='merchant-sale';
+  app.byId('posAmount').value='250';
+  app.byId('posMethod').value='nfc';
+  await app.byId('posForm').dispatch('submit');
+  await app.created.findLast(el=>el.textContent==='محاكاة لمس NFC')!.dispatch('click');
+  await app.created.findLast(el=>el.textContent==='تأكيد البيع التجريبي')!.dispatch('click');
+  const ref=app.byId('posResult').innerHTML.match(/POS-DEMO-[0-9a-f-]+/)?.[0];
+  assert.ok(ref);
+  app.byId('appView').dataset.currentPage='merchant-statement';
+  await app.byId('merchantStatementForm').dispatch('submit');
+  const statement=app.byId('posStatement');
+  assert.ok(statement.innerHTML.includes('data-pos-receipt="'+ref+'"'));
+  const host=app.byId('mockReceiptSlot');
+  const event=(reference:string)=>({target:{closest:()=>({dataset:{posReceipt:reference},
+    closest:()=>({querySelector:()=>host})})}});
+  const count=()=>app.created.filter(el=>el.className.includes('sa-pos-sale-paper')).length;
+  await statement.dispatch('click',event('POS-DEMO-unknown'));
+  assert.equal(count(),1);
+  await statement.dispatch('click',event(ref));
+  assert.equal(count(),2);
+  const reopened=app.created.findLast(el=>el.className.includes('sa-pos-sale-paper'))!;
+  assert.equal(reopened.open,true);
+  assert.ok(reopened.innerHTML.includes(ref));
+  const print=app.created.findLast(el=>el.textContent==='طباعة A4')!;
+  await print.dispatch('click');
+  await app.flush();
+  const [job]=JSON.parse(runInContext('JSON.stringify(reopenedJobs)',app.context));
+  assert.ok(job.rows.some((row:{value:string})=>row.value===ref));
+  assert.equal((statement.innerHTML.match(/data-pos-receipt="/g)||[]).length,1);
+  app.byId('posFrom').value='2099-01-01';
+  await app.byId('merchantStatementForm').dispatch('submit');
+  await statement.dispatch('click',event(ref));
+  assert.equal(count(),2);
+  await print.dispatch('click');
+  assert.equal(runInContext('reopenedJobs.length',app.context),1);
   assert.equal(app.pending.length,0);
 });

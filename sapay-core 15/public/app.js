@@ -1286,7 +1286,13 @@ if (state.token) {
       '<div><dt>رصيد العميل في المحاكاة</dt><dd>'+posMoney(pos.customer)+'</dd></div>'+
       '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+posMoney(pos.merchant)+'</dd></div></dl>';
   }
+  let statementPaper=null,statementPaperHost=null;
+  function clearStatementPaper() {
+    statementPaperHost?.replaceChildren();
+    statementPaper=statementPaperHost=null;
+  }
   function renderMerchantStatement() {
+    clearStatementPaper();
     if(!state.token){statementOutput.replaceChildren();return;}
     const {from,to}=posApplied;
     const range=(label,day)=>day?'<span>'+label+' <bdi dir="ltr">'+escapeHtml(statementDate(day))+'</bdi></span>':'';
@@ -1296,7 +1302,9 @@ if (state.token) {
       '<div><dt>عدد عمليات البيع المكتملة</dt><dd>'+result.rows.length+'</dd></div>'+
       '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+posMoney(result.balance)+'</dd></div></dl>'+
       (result.rows.map(row=>'<details class="sa-pos-record"><summary><bdi dir="ltr">'+posDay(row.recordedAt).split('-').reverse().join('/')+
-       '</bdi> · '+posMoney(row.total)+' · '+posRefShort(row.ref)+'</summary>'+posReceipt(row)+'</details>').join('')||'<div class="sa-statement-empty"><span class="sa-empty-icon" aria-hidden="true">'+calendar+
+       '</bdi> · '+posMoney(row.total)+' · '+posRefShort(row.ref)+'</summary>'+posReceipt(row)+
+       '<button class="outline-btn" type="button" data-pos-receipt="'+escapeHtml(row.ref)+'">معاينة A4</button>'+
+       '<div data-pos-receipt-slot></div></details>').join('')||'<div class="sa-statement-empty"><span class="sa-empty-icon" aria-hidden="true">'+calendar+
         '</span><p>لا توجد عمليات مكتملة في هذه الفترة.</p></div>');
   }
   stmtGet('merchantStatementForm').addEventListener('submit',event=>{
@@ -1312,6 +1320,23 @@ if (state.token) {
     posApplied={from,to};
     renderMerchantStatement();
   });
+  statementOutput.addEventListener('click',event=>{
+    if(!state.token||root.dataset.currentPage!=='merchant-statement')return;
+    const button=event.target.closest?.('[data-pos-receipt]');
+    const host=button?.closest('details')?.querySelector('[data-pos-receipt-slot]');
+    if(!host)return;
+    const {from,to}=posApplied;
+    const receipt=pos.statement(from,to).rows.find(row=>row.ref===button.dataset.posReceipt);
+    if(!receipt)return;
+    clearStatementPaper();
+    const session=state.session;
+    statementPaper=createSaleReceiptA4(receipt,paper=>statementPaper===paper&&Boolean(state.token)&&
+      state.session===session&&root.dataset.currentPage==='merchant-statement');
+    statementPaperHost=host;
+    statementPaper.open=true;
+    host.append(statementPaper);
+    statementPaper.querySelector('summary')?.focus();
+  });
   function posButton(label,style,action) {
     const button=document.createElement('button');
     button.type='button';button.className=style;button.textContent=label;
@@ -1319,7 +1344,7 @@ if (state.token) {
     return button;
   }
   let completedPaper=null;
-  function attachSaleReceiptA4(receipt,session) {
+  function createSaleReceiptA4(receipt,isCurrent) {
     const title='إيصال بيع تجريبي';
     const notice='إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.';
     const fields=[
@@ -1335,18 +1360,16 @@ if (state.token) {
       fields.map(([label,value,ltr])=>'<div><dt>'+label+'</dt><dd>'+
         (ltr?'<bdi dir="ltr">'+escapeHtml(value)+'</bdi>':escapeHtml(value))+'</dd></div>').join('')+
       '</dl><p>'+notice+'</p></div>';
-    completedPaper=paper;
     if(getNativeA4Printer()){
       const status=document.createElement('p');status.setAttribute('role','status');
-      const current=()=>completedPaper===paper&&paper.open&&Boolean(state.token)&&
-        state.session===session&&root.dataset.currentPage==='merchant-sale';
+      const current=()=>paper.open&&isCurrent(paper);
       const button=posButton('طباعة A4','outline-btn',()=>{
         void requestNativeA4({title:localized(title),notice:localized(notice),rtl:language()==='ar',
           rows:fields.map(([label,value,ltr])=>printField(label,ltr?value:localized(value),ltr))},button,status,current);
       });
       paper.append(button,status);
     }
-    posResult.append(paper);
+    return paper;
   }
   function displayPendingSale(sale) {
     completedPaper=null;
@@ -1395,7 +1418,9 @@ if (state.token) {
         if(!receipt)return;
         renderPosBalances();renderMerchantStatement();
         posResult.innerHTML='<h3 class="sa-title">تم البيع التجريبي</h3>'+posReceipt(receipt);
-        attachSaleReceiptA4(receipt,session);
+        completedPaper=createSaleReceiptA4(receipt,paper=>completedPaper===paper&&Boolean(state.token)&&
+          state.session===session&&root.dataset.currentPage==='merchant-sale');
+        posResult.append(completedPaper);
         posResult.append(posButton('عملية جديدة','outline-btn',()=>{
           completedPaper=null;
           posResult.replaceChildren();posForm.hidden=false;posAmount.focus();
@@ -1419,6 +1444,7 @@ if (state.token) {
   });
   root.addEventListener('sapay:logout',()=>{
     completedPaper=null;
+    clearStatementPaper();
     pos.reset();posForm.reset();posForm.hidden=false;posMethod.value='qr';posAmount.value='';posCustomer.value='';posFields();
     posFrom.value='';posTo.value='';posApplied={from:'',to:''};setPosDateError('');
     statementOutput.replaceChildren();posResult.replaceChildren();renderPosBalances();
