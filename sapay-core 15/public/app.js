@@ -512,6 +512,26 @@ async function requestNativeA4(paper, button, feedback, current) {
     button.disabled=false;
   }
 }
+let posWebSheet=null;
+function clearPosWebA4() {
+  if(!posWebSheet)return;
+  document.body.classList.remove('sa-pos-printing');
+  posWebSheet.replaceChildren();
+}
+function printPosWebA4(paper) {
+  const content=paper.querySelector('.sa-pos-paper');
+  if(!content||!content.innerHTML)return;
+  if(!posWebSheet){
+    posWebSheet=document.createElement('section');
+    posWebSheet.id='sapayPosPrintPage';
+    document.body.append(posWebSheet);
+    window.addEventListener('afterprint',clearPosWebA4);
+  }
+  posWebSheet.dir=language()==='ar'?'rtl':'ltr';
+  posWebSheet.innerHTML=content.innerHTML;
+  document.body.classList.add('sa-pos-printing');
+  try {window.print();} catch(error) {clearPosWebA4();throw error;}
+}
 const printField=(label,value,ltr=false)=>({label:localized(label),value:String(value||localized('غير متوفر')),ltr});
 function showReceiptPaper(show) {
   const dialog=$('receiptDialog');
@@ -555,7 +575,7 @@ $('receiptPrint').addEventListener('click',()=>{
   const displayed=receipt;
   const current=()=>Boolean(displayed)&&receipt===displayed&&$('receiptDialog').open&&!$('receiptPaperTools').hidden;
   if(!current())return;
-  if(!nativeRuntime){if(typeof window.print==='function')window.print();return;}
+  if(!nativeRuntime){clearPosWebA4();if(typeof window.print==='function')window.print();return;}
   const posted=journalRows.find(row=>row?.id===displayed.reference&&row.status==='POSTED'&&row.type==='TRANSFER');
   const postedTime=posted?.createdAt?localDate(posted.createdAt,'receipt'):'';
   const paper={title:localized('إيصال تحويل تجريبي'),notice:localized('إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.'),rtl:language()==='ar',rows:[
@@ -1343,6 +1363,18 @@ if (state.token) {
     button.addEventListener('click',action);
     return button;
   }
+  function attachPosA4Print(paper,makeJob,isCurrent) {
+    if(nativeRuntime?!getNativeA4Printer():typeof window.print!=='function')return;
+    const status=document.createElement('p');status.setAttribute('role','status');
+    const current=()=>paper.open&&isCurrent(paper);
+    const button=posButton('طباعة A4','outline-btn',()=>{
+      if(!current())return;
+      if(nativeRuntime){void requestNativeA4(makeJob(),button,status,current);return;}
+      status.textContent='';
+      try {printPosWebA4(paper);} catch {status.textContent=localized('تعذّر فتح طباعة A4 على هذا الجهاز.');}
+    });
+    paper.append(button,status);
+  }
   let completedPaper=null;
   function createSaleReceiptA4(receipt,isCurrent) {
     const title='إيصال بيع تجريبي';
@@ -1360,15 +1392,8 @@ if (state.token) {
       fields.map(([label,value,ltr])=>'<div><dt>'+label+'</dt><dd>'+
         (ltr?'<bdi dir="ltr">'+escapeHtml(value)+'</bdi>':escapeHtml(value))+'</dd></div>').join('')+
       '</dl><p>'+notice+'</p></div>';
-    if(getNativeA4Printer()){
-      const status=document.createElement('p');status.setAttribute('role','status');
-      const current=()=>paper.open&&isCurrent(paper);
-      const button=posButton('طباعة A4','outline-btn',()=>{
-        void requestNativeA4({title:localized(title),notice:localized(notice),rtl:language()==='ar',
-          rows:fields.map(([label,value,ltr])=>printField(label,ltr?value:localized(value),ltr))},button,status,current);
-      });
-      paper.append(button,status);
-    }
+    attachPosA4Print(paper,()=>({title:localized(title),notice:localized(notice),rtl:language()==='ar',
+      rows:fields.map(([label,value,ltr])=>printField(label,ltr?value:localized(value),ltr))}),isCurrent);
     return paper;
   }
   function displayPendingSale(sale) {
@@ -1392,18 +1417,11 @@ if (state.token) {
         '<img src="/icons/sapay-handoff-circular.jpg" alt="SApay" width="48" height="48">'+shop+
         '<p>'+posMoney(sale.total)+'</p><p>المرجع: <bdi dir="ltr">'+escapeHtml(sale.ref)+'</bdi></p>'+svg+
         '<p>رمز لمحاكاة البيع فقط. لا يُستخدم للدفع الحقيقي.</p></div>';
-      if(getNativeA4Printer()) {
-        const status=document.createElement('p');status.setAttribute('role','status');
-        const button=posButton('طباعة A4','outline-btn',()=>{
-          if(!paper.open||phase!=='pending')return;
-          void requestNativeA4({title:localized('ورقة QR للبيع التجريبي'),notice:localized('رمز لمحاكاة البيع فقط. لا يُستخدم للدفع الحقيقي.'),
-            rtl:language()==='ar',qr:qrPayload,rows:[
-              printField('اسم المحل',localized(sale.merchant)),printField('رقم التاجر التجريبي:',sale.merchantNo,true),
-              printField('المبلغ',money(sale.total)+' SDG',true),printField('مرجع العملية',sale.ref,true)
-            ]},button,status,()=>paper.open&&phase==='pending'&&isCurrent());
-        });
-        paper.append(button,status);
-      }
+      attachPosA4Print(paper,()=>({title:localized('ورقة QR للبيع التجريبي'),
+        notice:localized('رمز لمحاكاة البيع فقط. لا يُستخدم للدفع الحقيقي.'),rtl:language()==='ar',qr:qrPayload,rows:[
+          printField('اسم المحل',localized(sale.merchant)),printField('رقم التاجر التجريبي:',sale.merchantNo,true),
+          printField('المبلغ',money(sale.total)+' SDG',true),printField('مرجع العملية',sale.ref,true)
+        ]}),()=>phase==='pending'&&isCurrent());
       posResult.append(qr,paper);
     }
     const reviewLabel={qr:'محاكاة مسح QR',nfc:'محاكاة لمس NFC',number:'عرض العملية للعميل التجريبي'}[sale.method];
@@ -1445,6 +1463,7 @@ if (state.token) {
   root.addEventListener('sapay:logout',()=>{
     completedPaper=null;
     clearStatementPaper();
+    clearPosWebA4();
     pos.reset();posForm.reset();posForm.hidden=false;posMethod.value='qr';posAmount.value='';posCustomer.value='';posFields();
     posFrom.value='';posTo.value='';posApplied={from:'',to:''};setPosDateError('');
     statementOutput.replaceChildren();posResult.replaceChildren();renderPosBalances();
@@ -1697,6 +1716,7 @@ if (state.token) {
     if (!pages[key]) return;
     definitions.forEach(([name])=>pages[name].classList.toggle('active',name===key));
     if(key!==root.dataset.currentPage && ['bill-detail','government-detail'].includes(root.dataset.currentPage))clearBillDraft();
+    if(key!==root.dataset.currentPage)clearPosWebA4();
     root.dataset.currentPage=key;
     if(key==='merchant-sale')renderPosBalances();
     if(key==='merchant-statement')renderMerchantStatement();

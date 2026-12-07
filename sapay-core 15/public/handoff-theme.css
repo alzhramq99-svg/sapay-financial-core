@@ -910,3 +910,18 @@ html[data-sapay-handoff] :is(#statisticsBalance,#customerCardBalance) .total-cur
 
 #receiptPrintStatus:empty { display: none; }
 #receiptPrintStatus { flex-basis: 100%; margin: 0; }
+
+/* Only the selected merchant document is rendered in the browser print view. */
+#sapayPosPrintPage { display: none; }
+@media print {
+  body.sa-pos-printing { background: white !important; margin: 0 !important; padding: 0 !important; }
+  body.sa-pos-printing > :not(#sapayPosPrintPage) { display: none !important; }
+  body.sa-pos-printing > #sapayPosPrintPage {
+    display: block !important; page: sapay-receipt; box-sizing: border-box;
+    background: #fff; color: #0a1633; width: 100%; text-align: center;
+    overflow-wrap: anywhere; break-inside: avoid;
+  }
+  #sapayPosPrintPage :is(h4,p,dt,dd,bdi) { color: #0a1633 !important; background: transparent !important; }
+  #sapayPosPrintPage .sa-facts { margin: 16px auto; text-align: start; max-width: 155mm; }
+  #sapayPosPrintPage svg { display: block; width: 62mm; height: auto; margin: 10mm auto; }
+}

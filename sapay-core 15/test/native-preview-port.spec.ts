@@ -518,3 +518,47 @@ test('merchant statement reopens the selected completed sale without creating a 
   assert.equal(runInContext('reopenedJobs.length',app.context),1);
   assert.equal(app.pending.length,0);
 });
+
+test('web A4 print sends only the chosen merchant sheet and clears it after printing', async () => {
+  const app=loadApp();
+  runInContext(`
+    let webPrints=[],afterPrint;
+    document.body=document.getElementById('mockPrintBody');
+    window.addEventListener=(type,callback)=>{if(type==='afterprint')afterPrint=callback;};
+    window.print=()=>{webPrints.push({markup:posWebSheet.innerHTML,active:document.body.classList.contains('sa-pos-printing')});afterPrint();};
+  `,app.context);
+  await app.login('demo@example.test','test-token','user-demo');
+  await app.serveDashboard('test-token',[]);
+  runInContext(readFileSync(join(__dirname,'../public/pos-qrcode.js'),'utf8'),app.context);
+  app.byId('appView').dataset.currentPage='merchant-sale';
+  app.byId('posAmount').value='125';
+  await app.byId('posForm').dispatch('submit');
+  const pendingPaper=app.created.find(el=>el.className==='sa-pos-paper-panel')!;
+  const printQR=app.created.find(el=>el.textContent==='طباعة A4')!;
+  assert.ok(pendingPaper&&printQR);
+  const content=(paper:typeof pendingPaper)=>paper.innerHTML.split('<div class="sa-pos-paper">')[1].slice(0,-'</div>'.length);
+  pendingPaper.querySelector('.sa-pos-paper').innerHTML=content(pendingPaper);
+  await printQR.dispatch('click');
+  assert.equal(runInContext('webPrints.length',app.context),0);
+  pendingPaper.open=true;
+  await printQR.dispatch('click');
+  assert.equal(runInContext('posWebSheet.innerHTML',app.context),'');
+  assert.equal(app.byId('mockPrintBody').classList.contains('sa-pos-printing'),false);
+  await app.created.find(el=>el.textContent==='محاكاة مسح QR')!.dispatch('click');
+  await printQR.dispatch('click');
+  assert.equal(runInContext('webPrints.length',app.context),1);
+  await app.created.find(el=>el.textContent==='تأكيد البيع التجريبي')!.dispatch('click');
+  const salePaper=app.created.find(el=>el.className.includes('sa-pos-sale-paper'))!;
+  const printSale=app.created.findLast(el=>el.textContent==='طباعة A4')!;
+  salePaper.open=true;
+  salePaper.querySelector('.sa-pos-paper').innerHTML=content(salePaper);
+  await printSale.dispatch('click');
+  const [qr,sale]=JSON.parse(runInContext('JSON.stringify(webPrints)',app.context));
+  assert.equal(qr.active,true);
+  assert.equal(sale.active,true);
+  assert.match(qr.markup,/<svg /);
+  assert.match(sale.markup,/إيصال بيع تجريبي/);
+  assert.doesNotMatch(sale.markup,/<summary|<button|<svg/);
+  assert.equal(app.byId('mockPrintBody').classList.contains('sa-pos-printing'),false);
+  assert.equal(app.pending.length,0);
+});
