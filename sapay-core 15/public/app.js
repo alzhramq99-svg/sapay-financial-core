@@ -376,7 +376,11 @@ function makePosSimulation(nextReference=()=>crypto.randomUUID(),now=()=>new Dat
     });
     return {rows,sales:rows.reduce((a,b)=>a+b.total,0n),balance:merchant};
   }
-  return {create,confirm,statement,reset,cancel:()=>{pending=null;},
+  function today() {
+    const day=posDay(now());
+    return statement(day,day);
+  }
+  return {create,confirm,statement,today,reset,cancel:()=>{pending=null;},
     get customer(){return customer;},get merchant(){return merchant;},get pending(){return pending;}};
 }
 
@@ -1276,7 +1280,10 @@ if (state.token) {
       '<div><dt>مرجع العملية</dt><dd>'+posRefDetails(receipt.ref)+'</dd></div></dl>';
   }
   function renderPosBalances() {
-    posGet('posBalances').innerHTML='<dl class="sa-statement-totals"><div><dt>رصيد العميل في المحاكاة</dt><dd>'+posMoney(pos.customer)+'</dd></div>'+
+    const today=pos.today();
+    posGet('posBalances').innerHTML='<dl class="sa-statement-totals"><div><dt>مبيعات اليوم</dt><dd>'+posMoney(today.sales)+'</dd></div>'+
+      '<div><dt>عمليات البيع المكتملة اليوم</dt><dd><bdi dir="ltr">'+today.rows.length+'</bdi></dd></div>'+
+      '<div><dt>رصيد العميل في المحاكاة</dt><dd>'+posMoney(pos.customer)+'</dd></div>'+
       '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+posMoney(pos.merchant)+'</dd></div></dl>';
   }
   function renderMerchantStatement() {
@@ -1631,6 +1638,7 @@ if (state.token) {
     definitions.forEach(([name])=>pages[name].classList.toggle('active',name===key));
     if(key!==root.dataset.currentPage && ['bill-detail','government-detail'].includes(root.dataset.currentPage))clearBillDraft();
     root.dataset.currentPage=key;
+    if(key==='merchant-sale')renderPosBalances();
     if(key==='merchant-statement')renderMerchantStatement();
     document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement'].includes(key)));
     nav.querySelectorAll('[data-page]:not(.sa-nav-brand)').forEach(button=>{

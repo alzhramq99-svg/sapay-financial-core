@@ -24,6 +24,8 @@ const english = Object.freeze({
   "رصيد العميل في المحاكاة": "Simulated customer balance",
   "رصيد التاجر في المحاكاة": "Simulated merchant balance",
   "إجمالي المبيعات للفترة": "Period sales total",
+  "مبيعات اليوم": "Today’s sales",
+  "عمليات البيع المكتملة اليوم": "Completed sales today",
   "عدد عمليات البيع المكتملة": "Completed sales",
   "بانتظار تأكيد العميل التجريبي": "Waiting for demo customer confirmation",
   "معاينة ورقة QR بحجم A4": "Preview A4 QR sheet",

@@ -239,6 +239,7 @@ test('merchant sale form follows QR review and approval, then exposes the same r
   const walletBalance=app.byId('totalBalance').innerHTML;
   await app.byId('posForm').dispatch('submit');
   assert.match(app.byId('posResult').innerHTML,/بانتظار تأكيد/);
+  assert.match(app.byId('posBalances').innerHTML,/مبيعات اليوم<\/dt><dd><bdi dir="ltr">0 SDG/);
   const qr=app.created.find(el=>el.className==='sa-pos-qr');
   assert.ok(qr);
   assert.match(qr.innerHTML,/<svg /);
@@ -263,6 +264,8 @@ test('merchant sale form follows QR review and approval, then exposes the same r
   assert.match(app.byId('posBalances').innerHTML,/9,875 SDG/);
   await app.byId('merchantStatementForm').dispatch('submit');
   assert.equal(ref,pendingRef);
+  assert.match(app.byId('posBalances').innerHTML,/مبيعات اليوم<\/dt><dd><bdi dir="ltr">125 SDG/);
+  assert.match(app.byId('posBalances').innerHTML,/عمليات البيع المكتملة اليوم<\/dt><dd><bdi dir="ltr">1<\/bdi>/);
   assert.ok(app.byId('posStatement').innerHTML.includes(ref));
   assert.ok(app.byId('posStatement').innerHTML.includes('…'+ref.slice(-8)));
   assert.equal(app.byId('posStatement').innerHTML.split('POS-DEMO-').length-1,1);
@@ -403,4 +406,25 @@ test('merchant statement shows a calendar and keeps the last applied period if n
   await app.byId('merchantStatementForm').dispatch('submit');
   assert.doesNotMatch(app.byId('posStatement').innerHTML,/07\/12\/2026/);
   assert.equal(app.pending.length,0);
+});
+
+test('POS daily totals use only completed sales in the same date as the merchant statement', () => {
+  const app=loadApp();
+  const observed=runInContext(`
+    (()=>{let time='2026-12-07T21:59:59Z',i=0;
+      const pos=makePosSimulation(()=>String(++i),()=>new Date(time));
+      pos.confirm(pos.create('qr','5000').sale);
+      pos.create('nfc','125');
+      const previous=pos.today();
+      pos.cancel();
+      time='2026-12-07T22:00:00Z';
+      const empty=pos.today();
+      const sale=pos.create('qr','700').sale;
+      pos.confirm(sale);pos.confirm(sale);
+      const today=pos.today(), selected=pos.statement('2026-12-08','2026-12-08');
+      return [previous.sales,previous.rows.length,empty.sales,empty.rows.length,
+        today.sales,today.rows.length,selected.sales,selected.rows.length,today.balance].join(',');
+    })()
+  `,app.context);
+  assert.equal(observed,'5000,1,0,0,700,1,700,1,5700');
 });
