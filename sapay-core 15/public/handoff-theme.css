@@ -887,3 +887,12 @@ html[data-sapay-handoff] :is(#statisticsBalance,#customerCardBalance) .total-cur
   #receiptDialog.sa-receipt-paper-view .sa-receipt-paper-tools { display: none !important; }
   #receiptDialog.sa-receipt-paper-view .sa-receipt-paper { aspect-ratio: auto; border: 0; padding: 0; break-inside: avoid; }
 }
+
+.sa-bill-balance { display: grid; gap: 4px; margin-block: 12px; font-weight: 700; }
+.sa-bill-balance small { font-weight: 400; line-height: 20px; }
+.sa-bill-history { margin-block-start: 16px; padding: 16px; }
+.sa-bill-history summary { min-height: 44px; padding-block: 10px; overflow-wrap: anywhere; cursor: pointer; }
+.sa-bill-history > div > details + details { border-block-start: 1px solid var(--sa-border); }
+#simReview button { margin-block: 4px; min-height: 48px; }
+#simReview button + button { margin-inline-start: 8px; }
+.sa-bill-receipt dd { overflow-wrap: anywhere; min-width: 0; }

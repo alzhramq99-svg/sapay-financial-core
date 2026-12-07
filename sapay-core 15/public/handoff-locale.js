@@ -1,6 +1,19 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "أدخل بيانات المحاكاة بشكل صحيح.": "Check the simulation details.",
+  "أدخل رقمًا تجريبيًا من 10 أرقام يبدأ بصفر.": "Enter a 10-digit test number beginning with zero.",
+  "رصيد محاكاة الفواتير غير كافٍ.": "Not enough bill simulation balance.",
+  "رقم الهاتف التجريبي": "Test phone number",
+  "إيصالات الفواتير التجريبية": "Demo bill receipts",
+  "رصيد محاكاة الفواتير": "Bill simulation balance",
+  "رصيد تجريبي منفصل عن المحفظة، داخل هذه الجلسة فقط.": "Separate from your wallet. Available for this session only.",
+  "المبلغ المخصوم من رصيد المحاكاة": "Deducted from the simulation balance",
+  "رصيد المحاكاة بعد العملية": "Simulation balance after payment",
+  "لا توجد إيصالات فواتير في هذه الجلسة.": "No bill receipts in this session.",
+  "تأكيد خصم تجريبي": "Confirm demo deduction",
+  "إيصال فاتورة تجريبي": "Demo bill receipt",
+  "لم تُرسل أموال إلى أي جهة.": "No money was sent.",
   "العودة للإيصال": "Back to receipt",
   "طباعة A4": "Print A4",
   "معاينة A4": "A4 preview",

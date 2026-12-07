@@ -298,6 +298,32 @@ function rememberRecipient(result, destination) {
   sessionRecipients.set(id,count+1);
 }
 
+const demoBillKinds=Object.freeze({
+  electricity:'الكهرباء',water:'المياه',telecom:'الاتصالات',internet:'الإنترنت',government:'الخدمات الحكومية',education:'رسوم الجامعات'
+});
+function makeBillSimulation(nextReference=()=>crypto.randomUUID(),now=()=>new Date()) {
+  const opening=10000n;
+  let balance=opening, draft=null, receipts=[];
+  const reset=()=>{balance=opening;draft=null;receipts=[];};
+  function review(kind,provider,amount,phone='') {
+    draft=null;
+    if(!Object.hasOwn(demoBillKinds,kind)||!provider||typeof amount!=='string'||!/^[1-9][0-9]{0,11}$/.test(amount)) return {error:'أدخل بيانات المحاكاة بشكل صحيح.'};
+    if(kind==='telecom'&&!/^0[0-9]{9}$/.test(phone))return {error:'أدخل رقمًا تجريبيًا من 10 أرقام يبدأ بصفر.'};
+    const value=BigInt(amount);
+    if(value>balance)return {error:'رصيد محاكاة الفواتير غير كافٍ.'};
+    draft=Object.freeze({kind,provider,amount:value,phoneSuffix:kind==='telecom'?phone.slice(-4):'',remaining:balance-value});
+    return {draft};
+  }
+  function confirm(approved) {
+    if(!draft||draft!==approved)return null;
+    const receipt=Object.freeze({...draft,reference:'BILL-DEMO-'+nextReference(),recordedAt:now().toISOString()});
+    draft=null;
+    balance=receipt.remaining;
+    receipts.unshift(receipt);
+    return receipt;
+  }
+  return {get balance(){return balance;},get receipts(){return [...receipts];},review,confirm,reset,cancel:()=>{draft=null;}};
+}
 function statementDay(date) {
   if (!Number.isFinite(date.getTime())) return '';
   return [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
@@ -934,6 +960,8 @@ if (state.token) {
     '<option value="government">الخدمات الحكومية</option><option value="education">رسوم الجامعات</option>'+
     '<option value="bank">تحويل مصرفي تجريبي</option><option value="international">تحويل دولي تجريبي</option>'+
     '</select></div><label for="simProvider">الجهة أو الخدمة التجريبية</label><select id="simProvider" class="directory-search" required></select>'+
+    '<div id="billSimulationBalance" class="sa-bill-balance" hidden></div>'+
+    '<div id="simPhoneWrap" hidden><label for="simPhone">رقم الهاتف التجريبي</label><input id="simPhone" class="directory-search" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="0900000000" dir="ltr"></div>'+
     '<label for="simAmount">المبلغ الافتراضي</label><input id="simAmount" class="directory-search" inputmode="numeric" pattern="[1-9][0-9]{0,11}" maxlength="12" required>'+
     '<button class="primary" type="submit">مراجعة المحاكاة</button></form><div id="simReview" aria-live="polite"></div>';
   const simType=simulation.querySelector('#simType'), simProvider=simulation.querySelector('#simProvider'),
@@ -952,9 +980,45 @@ if (state.token) {
   const externalSlot=pages.transfers.querySelector('#externalTransferSlot');
   const transferModeButtons=pages.transfers.querySelectorAll('[data-transfer-mode]');
   const externalTypes=['bank','international'];
+  const billDemo=makeBillSimulation();
+  const billBalance=simulation.querySelector('#billSimulationBalance');
+  const simPhoneWrap=simulation.querySelector('#simPhoneWrap');
+  const simPhone=simulation.querySelector('#simPhone');
+  const billHistory=document.createElement('details');
+  billHistory.className='panel sa-bill-history';
+  billHistory.innerHTML='<summary>إيصالات الفواتير التجريبية</summary><div></div>';
+  pages.services.append(billHistory);
+  const billHistoryBody=billHistory.querySelector('div');
+  function demoMoney(amount) {
+    return '<bdi dir="ltr">'+money(amount)+' SDG</bdi>';
+  }
+  function renderBillBalance() {
+    billBalance.innerHTML='<span>رصيد محاكاة الفواتير</span>'+demoMoney(billDemo.balance)+
+      '<small>رصيد تجريبي منفصل عن المحفظة، داخل هذه الجلسة فقط.</small>';
+  }
+  function billReceiptMarkup(receipt) {
+    return '<dl class="sa-facts sa-bill-receipt"><div><dt>نوع الخدمة</dt><dd>'+demoBillKinds[receipt.kind]+'</dd></div>'+
+      '<div><dt>الجهة أو الخدمة التجريبية</dt><dd>'+escapeHtml(receipt.provider)+'</dd></div>'+
+      (receipt.phoneSuffix?'<div><dt>رقم الهاتف التجريبي</dt><dd><bdi dir="ltr">•••• '+receipt.phoneSuffix+'</bdi></dd></div>':'')+
+      '<div><dt>المبلغ المخصوم من رصيد المحاكاة</dt><dd>'+demoMoney(receipt.amount)+'</dd></div>'+
+      '<div><dt>رصيد المحاكاة بعد العملية</dt><dd>'+demoMoney(receipt.remaining)+'</dd></div>'+
+      '<div><dt>وقت تسجيل العملية</dt><dd>'+dateMarkup(new Date(receipt.recordedAt),'receipt')+'</dd></div>'+
+      '<div><dt>مرجع العملية</dt><dd><bdi dir="ltr">'+escapeHtml(receipt.reference)+'</bdi></dd></div></dl>';
+  }
+  function renderBillHistory() {
+    billHistoryBody.innerHTML=billDemo.receipts.map(receipt=>'<details><summary>'+escapeHtml(receipt.provider)+' · '+demoMoney(receipt.amount)+
+      '</summary>'+billReceiptMarkup(receipt)+'</details>').join('')||'<p>لا توجد إيصالات فواتير في هذه الجلسة.</p>';
+  }
+  renderBillHistory();
   function paintSimulation(key, destination) {
     if(!Object.hasOwn(simOptions,key)) return;
     const external=externalTypes.includes(key);
+    billDemo.cancel();
+    billBalance.hidden=external;
+    if(!external)renderBillBalance();
+    simPhoneWrap.hidden=key!=='telecom';
+    simPhone.disabled=key!=='telecom';
+    simPhone.value='';
     const target=key==='government' ? governmentSlot : external ? externalSlot : billSlot;
     if(simulation.parentElement!==target) target.append(simulation);
     simulation.querySelector('#simulationKind').hidden=!external;
@@ -1009,21 +1073,53 @@ if (state.token) {
   simProvider.addEventListener('change',()=>{
     if(simulation.parentElement===governmentSlot) simulation.querySelector('#simTitle').textContent=simProvider.value;
   });
-  simulation.querySelector('#serviceSimulation').addEventListener('input',()=>simReview.replaceChildren());
+  const clearBillDraft=()=>{billDemo.cancel();simReview.replaceChildren();};
+  for(const control of [simPhone,simProvider,simAmount]) {
+    control.addEventListener('input',clearBillDraft);
+    control.addEventListener('change',clearBillDraft);
+  }
   simulation.querySelector('#serviceSimulation').addEventListener('submit',event=>{
     event.preventDefault();
     const amount=simAmount.value;
     simReview.replaceChildren();
-    if(!/^[1-9][0-9]{0,11}$/.test(amount) || !Object.hasOwn(simOptions,simType.value) || !simOptions[simType.value].includes(simProvider.value))return;
+    const kind=simType.value;
+    billDemo.cancel();
+    if(!/^[1-9][0-9]{0,11}$/.test(amount) || !Object.hasOwn(simOptions,kind) || !simOptions[kind].includes(simProvider.value)){
+      simReview.textContent='أدخل بيانات المحاكاة بشكل صحيح.';return;
+    }
+    if(!externalTypes.includes(kind)){
+      const {draft,error}=billDemo.review(kind,simProvider.value,amount,simPhone.value.trim());
+      if(!draft){simReview.textContent=error;return;}
+      simReview.innerHTML='<p>'+escapeHtml(draft.provider)+' · '+demoMoney(draft.amount)+'</p>'+
+        '<p>رصيد المحاكاة بعد العملية: '+demoMoney(draft.remaining)+'</p>';
+      const confirm=document.createElement('button');confirm.type='button';confirm.className='primary';confirm.textContent='تأكيد خصم تجريبي';
+      const cancel=document.createElement('button');cancel.type='button';cancel.className='outline-btn';cancel.textContent='إلغاء';
+      const session=state.session;
+      confirm.addEventListener('click',()=>{
+        if(!state.token||session!==state.session||root.dataset.currentPage!==(kind==='government'?'government-detail':'bill-detail'))return;
+        const receipt=billDemo.confirm(draft);
+        if(!receipt)return;
+        renderBillBalance();renderBillHistory();
+        simAmount.value='';simPhone.value='';
+        simReview.innerHTML='<h4>إيصال فاتورة تجريبي</h4><p>لم تُرسل أموال إلى أي جهة.</p>'+billReceiptMarkup(receipt);
+      },{once:true});
+      cancel.addEventListener('click',clearBillDraft,{once:true});
+      simReview.append(confirm,cancel);
+      return;
+    }
     const details=document.createElement('p'); details.textContent=simProvider.value+' · '+money(amount)+' وحدة افتراضية · لا خصم أو إرسال.';
     const confirm=document.createElement('button'); confirm.type='button'; confirm.className='primary'; confirm.textContent='تأكيد المعاينة';
     confirm.addEventListener('click',()=>{simReview.textContent='اكتملت المعاينة المحلية. لم تُنفذ معاملة مالية.';},{once:true});
     simReview.append(details,confirm);
   });
-  paintSimulation('electricity');
-  root.addEventListener('sapay:logout',()=>{setTransferMode('internal');paintSimulation('electricity');go('home');});
+  root.addEventListener('sapay:logout',()=>{
+    billDemo.reset();billHistory.open=false;renderBillHistory();
+    setTransferMode('internal');paintSimulation('electricity');go('home');
+  });
   const publicInstitutions=['جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا','جامعة النيلين','جامعة بحري','جامعة أم درمان الإسلامية','جامعة الجزيرة','جامعة وادي النيل','جامعة شندي','جامعة كسلا','جامعة القضارف','جامعة البحر الأحمر','جامعة دنقلا','جامعة سنار','جامعة النيل الأزرق','جامعة كردفان','جامعة الفاشر','جامعة زالنجي','جامعة نيالا','جامعة بخت الرضا','جامعة القرآن الكريم والعلوم الإسلامية','جامعة الإمام المهدي','جامعة غرب كردفان','جامعة الدلنج','جامعة شرق كردفان','جامعة الجنينة','جامعة الضعين','جامعة المناقل','جامعة مروي التكنولوجية','جامعة السودان المفتوحة'];
   const privateInstitutions=['جامعة الأحفاد للبنات','جامعة السودان العالمية','جامعة أم درمان الأهلية','جامعة العلوم والتقانة','جامعة العلوم الطبية والتكنولوجيا','جامعة المستقبل','جامعة المغتربين','جامعة ود مدني الأهلية','الجامعة الوطنية','جامعة المشرق','جامعة الرازي','الجامعة العربية المفتوحة','جامعة قاردن سيتي','جامعة ابن سينا','جامعة الشيخ عبدالله البدري','جامعة النيل','جامعة البيان','جامعة النصر','جامعة الشرق للعلوم والتكنولوجيا','جامعة بورتسودان الأهلية','كلية شرق النيل','كلية المدار','كلية السودان الجامعية للبنات','أكاديمية السودان للعلوم المصرفية والمالية','كلية كمبوني للعلوم والتكنولوجيا','كلية الإمام الهادي','كلية غرب النيل','كلية بحري الأهلية','كلية أم درمان للعلوم والتكنولوجيا','كلية اليرموك','كلية الكاملين للعلوم والتقانة','كلية النور للعلوم والتكنولوجيا','كلية ستارز للعلوم الطبية والتقنية','كلية الحكمة للعلوم والتكنولوجيا','كلية النهضة','كلية الصفوة','كلية السلامة للعلوم والتكنولوجيا','كلية الريادة','كلية الأفق للعلوم والتكنولوجيا','كلية مكة التقنية لطب العيون','كلية نبتة','كلية الجزيرة للعلوم الطبية والتكنولوجيا','كلية الفجر للعلوم والتكنولوجيا','كلية فكتوريا للعلوم والتكنولوجيا','كلية القضارف للعلوم والتكنولوجيا','كلية المعرفة للعلوم والتكنولوجيا','كلية رويال للعلوم والتكنولوجيا','كلية شمال كردفان','كلية دار العلوم والتكنولوجيا','كلية المدائن للعلوم الطبية والتكنولوجيا'];
+  simOptions.education=[...publicInstitutions,...privateInstitutions];
+  paintSimulation('electricity');
   const renderInstitutions=(items,root)=>{root.innerHTML=items.map(name=>'<button type="button" class="institution-chip" data-institution="'+escapeHtml(name)+'">'+escapeHtml(name)+'</button>').join('');};
   const publicRoot=billDetail.querySelector('#publicInstitutions');
   const privateRoot=billDetail.querySelector('#privateInstitutions');
@@ -1035,7 +1131,13 @@ if (state.token) {
   };
   institutionSearch.addEventListener('input',filterInstitutions);
   document.addEventListener('sapay:language',filterInstitutions);
-  billDetail.addEventListener('click',e=>{const item=e.target.closest('[data-institution]');if(item)toast('تم اختيار '+item.dataset.institution+' — عرض الرسوم والدفع غير متاحين في النسخة التجريبية.');});
+  billDetail.addEventListener('click',e=>{
+    const item=e.target.closest('[data-institution]');
+    if(!item||simType.value!=='education'||!simOptions.education.includes(item.dataset.institution))return;
+    simProvider.value=item.dataset.institution;
+    clearBillDraft();
+    simAmount.focus();
+  });
   const rowIcon='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';
   const profileIcon='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>';
   pages.account.innerHTML=screenTitle('الملف الشخصي','home')+
@@ -1281,6 +1383,7 @@ if (state.token) {
   const go=(key)=>{
     if (!pages[key]) return;
     definitions.forEach(([name])=>pages[name].classList.toggle('active',name===key));
+    if(key!==root.dataset.currentPage && ['bill-detail','government-detail'].includes(root.dataset.currentPage))clearBillDraft();
     root.dataset.currentPage=key;
     document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail'].includes(key)));
     nav.querySelectorAll('[data-page]:not(.sa-nav-brand)').forEach(button=>{

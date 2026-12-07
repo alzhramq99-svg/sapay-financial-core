@@ -126,3 +126,74 @@ test('A4 and reopening use the same posted receipt without another transfer', as
   assert.equal(runInContext('journalRows[0].postings.length',app.context),1);
   assert.equal(runInContext("receiptFromJournal({...journalRows[0],status:'PENDING'})",app.context),null);
 });
+
+test('bill simulations only deduct after approval and record one masked receipt per confirmation', () => {
+  const app=loadApp();
+  const result=runInContext(`
+    (() => {
+      let i=0;
+      const bill=makeBillSimulation(()=>String(++i),()=>new Date('2026-12-07T06:00:00Z'));
+      const invalid=bill.review('telecom','زين','125','123');
+      const {draft}=bill.review('telecom','زين','125','0900001234');
+      const before=bill.balance;
+      const receipt=bill.confirm(draft);
+      const duplicate=bill.confirm(draft);
+      const insufficient=bill.review('water','المياه','10000');
+      return [Boolean(invalid.error),before,bill.balance,receipt.phoneSuffix,receipt.reference,
+        receipt.recordedAt,bill.receipts.length,duplicate===null,Boolean(insufficient.error),
+        !Object.values(receipt).includes('0900001234')].join(',');
+    })()
+  `,app.context);
+  assert.equal(result,'true,10000,9875,1234,BILL-DEMO-1,2026-12-07T06:00:00.000Z,1,true,true,true');
+  assert.equal(app.pending.length,0);
+});
+test('bill categories are isolated from external transfers; stale and cancelled approvals do not deduct', () => {
+  const app=loadApp();
+  const result=runInContext(`
+    (() => {
+      let i=0;
+      const bill=makeBillSimulation(()=>String(++i));
+      const allowed=['electricity','water','telecom','internet','government','education'];
+      const approved=allowed.map(kind=>bill.confirm(bill.review(kind,kind,'1','0900000000').draft));
+      const denied=['bank','international'].every(kind=>!!bill.review(kind,kind,'1').error);
+      const cancelled=bill.review('education','جامعة الخرطوم','125').draft;
+      bill.cancel();
+      const effect=bill.confirm(cancelled);
+      const stale=bill.review('education','جامعة الخرطوم','100').draft;
+      const current=bill.review('internet','زين','80').draft;
+      const staleEffect=bill.confirm(stale);
+      bill.confirm(current);
+      const beforeReset=bill.balance;
+      bill.reset();
+      return [approved.every(Boolean),denied,effect===null,staleEffect===null,beforeReset,bill.balance,bill.receipts.length].join(',');
+    })()
+  `,app.context);
+  assert.equal(result,'true,true,true,true,9914,10000,0');
+  assert.equal(app.pending.length,0);
+});
+
+test('bill payment form confirms once and writes a local receipt without touching the wallet API', async () => {
+  const app=loadApp();
+  await app.login('demo@example.test','test-token','user-demo');
+  await app.serveDashboard('test-token',[{id:'source-1234',currency:'SDG',balanceMinor:'875'}]);
+  const simulation=app.created.find(el=>el.className==='directory-panel sa-simulation');
+  assert.ok(simulation);
+  app.byId('appView').dataset.currentPage='bill-detail';
+  app.byId('simType').value='telecom';
+  app.byId('simProvider').value='زين';
+  app.byId('simPhone').value='0900001234';
+  app.byId('simAmount').value='125';
+  const walletBalance=app.byId('totalBalance').innerHTML;
+  await app.byId('serviceSimulation').dispatch('submit');
+  const confirm=app.created.find(el=>el.textContent==='تأكيد خصم تجريبي');
+  assert.ok(confirm);
+  assert.match(app.byId('billSimulationBalance').innerHTML,/10,000/);
+  await confirm.dispatch('click');
+  await confirm.dispatch('click');
+  assert.match(app.byId('billSimulationBalance').innerHTML,/9,875/);
+  assert.match(app.byId('simReview').innerHTML,/BILL-DEMO-/);
+  assert.match(app.byId('simReview').innerHTML,/•••• 1234/);
+  assert.doesNotMatch(app.byId('simReview').innerHTML,/0900001234/);
+  assert.equal(app.byId('totalBalance').innerHTML,walletBalance);
+  assert.equal(app.pending.length,0);
+});
