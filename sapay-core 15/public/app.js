@@ -6,6 +6,7 @@ const language = ()=>window.SApayLocale?.language==='en'?'en':'ar';
 function localDate(input,style='full') {
   const date = new Date(input);
   if (Number.isNaN(date.getTime())) return '';
+  if (style==='merchant-receipt') return posReceiptTime(date);
   if (style==='short') return date.toLocaleDateString(language(),{day:'numeric',month:'short'});
   if (style==='long') return date.toLocaleDateString(language(),{day:'numeric',month:'long'});
   if (style==='receipt') return date.toLocaleString(language(),{dateStyle:'medium',timeStyle:'short'});
@@ -327,18 +328,28 @@ function makeBillSimulation(nextReference=()=>crypto.randomUUID(),now=()=>new Da
 
 const posMethods=Object.freeze({qr:'عرض QR',nfc:'محاكاة NFC',number:'رقم العميل'});
 const posFixture=Object.freeze({merchant:'متجر SApay التجريبي',merchantNo:'700001',customerNo:'0900000000',customerOpening:10000n});
-function posDay(value) {
-  const time=Date.parse(value);
-  return Number.isFinite(time)?new Date(time+7200000).toISOString().slice(0,10):'';
+// Receipts and statement filters use the same fixed UTC+02 demo clock.
+function posTimestamp(value) {
+  const time=new Date(value).getTime();
+  return Number.isFinite(time)?new Date(time+7200000).toISOString():'';
+}
+function posDay(value) { return posTimestamp(value).slice(0,10); }
+function posReceiptTime(value) {
+  const stamp=posTimestamp(value);
+  return stamp?stamp.slice(0,10).split('-').reverse().join('/')+' '+stamp.slice(11,16)+' (UTC+02)':'';
+}
+function normalizePosDigits(value) {
+  return value.replace(/[٠-٩۰-۹]/g,digit=>String(digit.charCodeAt(0)-(digit<='٩'?0x660:0x6f0))).trim();
 }
 function makePosSimulation(nextReference=()=>crypto.randomUUID(),now=()=>new Date()) {
   let customer=posFixture.customerOpening, merchant=0n, pending=null, records=[], seen=new Set();
   const reset=()=>{customer=posFixture.customerOpening;merchant=0n;pending=null;records=[];seen=new Set();};
   function create(method,amount,customerNo='') {
     if(pending)return {error:'أكمل العملية الحالية أو ألغها أولًا.'};
-    if(!Object.hasOwn(posMethods,method)||typeof amount!=='string'||!/^[1-9][0-9]{0,11}$/.test(amount))return {error:'أدخل مبلغ البيع الصحيح.'};
-    if(method==='number'&&customerNo!==posFixture.customerNo)return {error:'استخدم رقم العميل التجريبي الظاهر في الشاشة.'};
-    const total=BigInt(amount);
+    const normalized=typeof amount==='string'?normalizePosDigits(amount):'';
+    if(!Object.hasOwn(posMethods,method)||!/^[1-9][0-9]{0,11}$/.test(normalized))return {error:'أدخل مبلغ البيع الصحيح.'};
+    if(method==='number'&&(typeof customerNo!=='string'||normalizePosDigits(customerNo)!==posFixture.customerNo))return {error:'استخدم رقم العميل التجريبي الظاهر في الشاشة.'};
+    const total=BigInt(normalized);
     if(total>250000n)return {error:'المبلغ يتجاوز سقف العملية التجريبية.'};
     if(total>customer)return {error:'رصيد العميل في المحاكاة غير كافٍ.'};
     const ref='POS-DEMO-'+nextReference();
@@ -1227,7 +1238,7 @@ if (state.token) {
   const shop='<p>'+posFixture.merchant+'</p><p>رقم التاجر التجريبي: <bdi dir="ltr">'+posFixture.merchantNo+'</bdi></p>';
   merchantPage.innerHTML=screenTitle('نقطة البيع التجريبية','account')+posNotice+
     '<section class="panel sa-pos-section">'+shop+'<div id="posBalances"></div>'+
-    '<form id="posForm"><label for="posAmount">مبلغ البيع (جنيه سوداني)</label><input id="posAmount" type="text" inputmode="numeric" maxlength="12" pattern="[1-9][0-9]{0,11}" required dir="ltr">'+
+    '<form id="posForm"><label for="posAmount">مبلغ البيع (جنيه سوداني)</label><input id="posAmount" type="text" inputmode="numeric" maxlength="12" required dir="ltr">'+
     '<label for="posMethod">وسيلة التحصيل</label><select id="posMethod"><option value="qr">عرض QR</option><option value="nfc">محاكاة NFC</option><option value="number">رقم العميل</option></select>'+
     '<div id="posCustomerWrap" hidden><label for="posCustomer">رقم العميل التجريبي</label><input id="posCustomer" type="text" inputmode="numeric" maxlength="10" dir="ltr" autocomplete="off" placeholder="'+posFixture.customerNo+'"></div>'+
     '<button class="primary" type="submit">إنشاء بيع تجريبي</button></form>'+
@@ -1250,7 +1261,7 @@ if (state.token) {
       '<div><dt>اسم المحل</dt><dd>'+escapeHtml(receipt.merchant)+'</dd></div>'+
       '<div><dt>المبلغ</dt><dd>'+posMoney(receipt.total)+'</dd></div>'+
       '<div><dt>وسيلة التحصيل</dt><dd>'+posMethods[receipt.method]+'</dd></div>'+
-      '<div><dt>وقت تسجيل العملية</dt><dd>'+dateMarkup(new Date(receipt.recordedAt),'receipt')+'</dd></div>'+
+      '<div><dt>وقت تسجيل العملية</dt><dd><bdi dir="ltr">'+dateMarkup(new Date(receipt.recordedAt),'merchant-receipt')+'</bdi></dd></div>'+
       '<div><dt>مرجع العملية</dt><dd><bdi dir="ltr">'+escapeHtml(receipt.ref)+'</bdi></dd></div></dl>';
   }
   function renderPosBalances() {
@@ -1279,6 +1290,7 @@ if (state.token) {
     posResult.innerHTML='<h3 class="sa-title">بانتظار تأكيد العميل التجريبي</h3>'+shop+'<p>'+posMoney(sale.total)+'</p>'+
       '<p><bdi dir="ltr">'+escapeHtml(sale.ref)+'</bdi></p>';
     const session=state.session;
+    let phase='pending';
     const isCurrent=()=>Boolean(state.token)&&state.session===session&&pos.pending===sale&&root.dataset.currentPage==='merchant-sale';
     if(sale.method==='qr'&&typeof window.qrcode==='function') {
       const code=window.qrcode(0,'M');
@@ -1295,12 +1307,12 @@ if (state.token) {
       if(getNativeA4Printer()) {
         const status=document.createElement('p');status.setAttribute('role','status');
         const button=posButton('طباعة A4','outline-btn',()=>{
-          if(!paper.open)return;
+          if(!paper.open||phase!=='pending')return;
           void requestNativeA4({title:localized('ورقة QR للبيع التجريبي'),notice:localized('رمز لمحاكاة البيع فقط. لا يُستخدم للدفع الحقيقي.'),
             rtl:language()==='ar',qr:qrPayload,rows:[
               printField('اسم المحل',localized(sale.merchant)),printField('رقم التاجر التجريبي:',sale.merchantNo,true),
               printField('المبلغ',money(sale.total)+' SDG',true),printField('مرجع العملية',sale.ref,true)
-            ]},button,status,()=>paper.open&&isCurrent());
+            ]},button,status,()=>paper.open&&phase==='pending'&&isCurrent());
         });
         paper.append(button,status);
       }
@@ -1308,11 +1320,12 @@ if (state.token) {
     }
     const reviewLabel={qr:'محاكاة مسح QR',nfc:'محاكاة لمس NFC',number:'عرض العملية للعميل التجريبي'}[sale.method];
     posResult.append(posButton(reviewLabel,'primary',()=>{
-      if(!isCurrent())return;
+      if(!isCurrent()||phase!=='pending')return;
+      phase='review';
       posResult.innerHTML='<h3 class="sa-title">راجع البيع قبل التأكيد</h3>'+shop+'<p>'+posMoney(sale.total)+'</p>'+
         '<p class="sa-detail">تأكيد محاكاة فقط، لا تُطلب بيانات حقيقية أو بصمة.</p>';
       posResult.append(posButton('تأكيد البيع التجريبي','primary',()=>{
-        if(!isCurrent())return;
+        if(!isCurrent()||phase!=='review')return;
         const receipt=pos.confirm(sale);
         if(!receipt)return;
         renderPosBalances();renderMerchantStatement();
@@ -1321,11 +1334,11 @@ if (state.token) {
           posResult.replaceChildren();posForm.hidden=false;posAmount.focus();
         }));
       }),posButton('إلغاء','outline-btn',()=>{
-        if(!isCurrent())return;
+        if(!isCurrent()||phase!=='review')return;
         pos.cancel();posResult.replaceChildren();posForm.hidden=false;
       }));
     }),posButton('إلغاء','outline-btn',()=>{
-      if(!isCurrent())return;
+      if(!isCurrent()||phase!=='pending')return;
       pos.cancel();posResult.replaceChildren();posForm.hidden=false;
     }));
   }

@@ -318,3 +318,55 @@ test('merchant A4 print preview sends the exact pending QR and cancellation neve
   assert.match(app.byId('posBalances').innerHTML,/10,000 SDG/);
   assert.equal(app.pending.length,0);
 });
+
+test('POS receipt time and merchant statement select the same day across midnight', () => {
+  const app=loadApp();
+  const result=runInContext(`
+    (()=>{let time='2026-12-07T21:59:00.999Z',i=0;
+      const pos=makePosSimulation(()=>String(++i),()=>new Date(time));
+      const first=pos.confirm(pos.create('qr','100').sale);
+      time='2026-12-07T22:00:00.000Z';
+      const second=pos.confirm(pos.create('nfc','125').sale);
+      return [localDate(first.recordedAt,'merchant-receipt'),localDate(second.recordedAt,'merchant-receipt'),
+        pos.statement('2026-12-07','2026-12-07').rows[0].ref,
+        pos.statement('2026-12-08','2026-12-08').rows[0].ref].join('|');
+    })()
+  `,app.context);
+  assert.equal(result,'07/12/2026 23:59 (UTC+02)|08/12/2026 00:00 (UTC+02)|POS-DEMO-1|POS-DEMO-2');
+});
+
+test('POS rejects pasted separators and signs rather than changing the intended amount', () => {
+  const app=loadApp();
+  const result=runInContext(`
+    ['١,٢٣','-١٢٣','١٢٫٥','٠','١٢أ'].map(amount=>Boolean(makePosSimulation().create('qr',amount).error)).join(',')
+  `,app.context);
+  assert.equal(result,'true,true,true,true,true');
+});
+
+test('POS accepts Arabic digits and stale controls do not affect the current review', async () => {
+  const app=loadApp();
+  await app.login('demo@example.test','test-token','user-demo');
+  await app.serveDashboard('test-token',[]);
+  app.byId('appView').dataset.currentPage='merchant-sale';
+  app.byId('posAmount').value='١٢٥';
+  app.byId('posCustomer').value='۰۹۰۰۰۰۰۰۰۰';
+  app.byId('posMethod').value='number';
+  await app.byId('posForm').dispatch('submit');
+  const start=app.created.find(el=>el.textContent==='عرض العملية للعميل التجريبي');
+  const oldCancel=app.created.findLast(el=>el.textContent==='إلغاء');
+  assert.ok(start&&oldCancel);
+  await start.dispatch('click');
+  await start.dispatch('click');
+  await oldCancel.dispatch('click');
+  const confirmations=app.created.filter(el=>el.textContent==='تأكيد البيع التجريبي');
+  assert.equal(confirmations.length,1);
+  await confirmations[0].dispatch('click');
+  await confirmations[0].dispatch('click');
+  assert.match(app.byId('posResult').innerHTML,/تم البيع التجريبي/);
+  assert.match(app.byId('posResult').innerHTML,/data-sa-date-style="merchant-receipt"/);
+  assert.match(app.byId('posBalances').innerHTML,/9,875 SDG/);
+  await app.byId('merchantStatementForm').dispatch('submit');
+  assert.equal(app.byId('posStatement').innerHTML.split('POS-DEMO-').length-1,1);
+  assert.match(app.byId('posStatement').innerHTML,/125 SDG/);
+  assert.equal(app.pending.length,0);
+});
