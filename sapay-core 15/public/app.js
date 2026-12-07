@@ -1256,13 +1256,16 @@ if (state.token) {
   const posFrom=stmtGet('posFrom'),posTo=stmtGet('posTo'),statementOutput=stmtGet('posStatement');
   const posFields=()=>{const needsNumber=posMethod.value==='number';posCustomerWrap.hidden=!needsNumber;posCustomer.disabled=!needsNumber;posCustomer.required=needsNumber;if(!needsNumber)posCustomer.value='';};
   posMethod.addEventListener('change',posFields);
+  const posRefShort=ref=>'<bdi dir="ltr">…'+escapeHtml(ref.slice(-8))+'</bdi>';
+  const posRefDetails=ref=>'<details class="sa-pos-reference"><summary>'+posRefShort(ref)+
+    '</summary><bdi dir="ltr">'+escapeHtml(ref)+'</bdi></details>';
   function posReceipt(receipt) {
     return '<dl class="sa-facts sa-pos-receipt">'+
       '<div><dt>اسم المحل</dt><dd>'+escapeHtml(receipt.merchant)+'</dd></div>'+
       '<div><dt>المبلغ</dt><dd>'+posMoney(receipt.total)+'</dd></div>'+
       '<div><dt>وسيلة التحصيل</dt><dd>'+posMethods[receipt.method]+'</dd></div>'+
       '<div><dt>وقت تسجيل العملية</dt><dd><bdi dir="ltr">'+dateMarkup(new Date(receipt.recordedAt),'merchant-receipt')+'</bdi></dd></div>'+
-      '<div><dt>مرجع العملية</dt><dd><bdi dir="ltr">'+escapeHtml(receipt.ref)+'</bdi></dd></div></dl>';
+      '<div><dt>مرجع العملية</dt><dd>'+posRefDetails(receipt.ref)+'</dd></div></dl>';
   }
   function renderPosBalances() {
     posGet('posBalances').innerHTML='<dl class="sa-statement-totals"><div><dt>رصيد العميل في المحاكاة</dt><dd>'+posMoney(pos.customer)+'</dd></div>'+
@@ -1276,7 +1279,7 @@ if (state.token) {
       '<div><dt>عدد عمليات البيع المكتملة</dt><dd>'+result.rows.length+'</dd></div>'+
       '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+posMoney(result.balance)+'</dd></div></dl>'+
       (result.rows.map(row=>'<details class="sa-pos-record"><summary><bdi dir="ltr">'+posDay(row.recordedAt).split('-').reverse().join('/')+
-       '</bdi> · '+posMoney(row.total)+' · <bdi dir="ltr">'+escapeHtml(row.ref.slice(-8))+'</bdi></summary>'+posReceipt(row)+'</details>').join('')||'<p>لا توجد عمليات مكتملة في هذه الفترة.</p>');
+       '</bdi> · '+posMoney(row.total)+' · '+posRefShort(row.ref)+'</summary>'+posReceipt(row)+'</details>').join('')||'<p>لا توجد عمليات مكتملة في هذه الفترة.</p>');
   }
   stmtGet('merchantStatementForm').addEventListener('submit',event=>{event.preventDefault();renderMerchantStatement();});
   function posButton(label,style,action) {
@@ -1288,7 +1291,7 @@ if (state.token) {
   function displayPendingSale(sale) {
     posForm.hidden=true;
     posResult.innerHTML='<h3 class="sa-title">بانتظار تأكيد العميل التجريبي</h3>'+shop+'<p>'+posMoney(sale.total)+'</p>'+
-      '<p><bdi dir="ltr">'+escapeHtml(sale.ref)+'</bdi></p>';
+      '<p class="sa-detail">مرجع العملية</p>'+posRefDetails(sale.ref);
     const session=state.session;
     let phase='pending';
     const isCurrent=()=>Boolean(state.token)&&state.session===session&&pos.pending===sale&&root.dataset.currentPage==='merchant-sale';
@@ -1303,7 +1306,8 @@ if (state.token) {
       paper.className='sa-pos-paper-panel';
       paper.innerHTML='<summary>معاينة ورقة QR بحجم A4</summary><div class="sa-pos-paper">'+
         '<img src="/icons/sapay-handoff-circular.jpg" alt="SApay" width="48" height="48">'+shop+
-        '<p>'+posMoney(sale.total)+'</p>'+svg+'<p>رمز لمحاكاة البيع فقط. لا يُستخدم للدفع الحقيقي.</p></div>';
+        '<p>'+posMoney(sale.total)+'</p><p>المرجع: <bdi dir="ltr">'+escapeHtml(sale.ref)+'</bdi></p>'+svg+
+        '<p>رمز لمحاكاة البيع فقط. لا يُستخدم للدفع الحقيقي.</p></div>';
       if(getNativeA4Printer()) {
         const status=document.createElement('p');status.setAttribute('role','status');
         const button=posButton('طباعة A4','outline-btn',()=>{

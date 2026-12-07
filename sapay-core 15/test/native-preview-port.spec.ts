@@ -242,7 +242,11 @@ test('merchant sale form follows QR review and approval, then exposes the same r
   const qr=app.created.find(el=>el.className==='sa-pos-qr');
   assert.ok(qr);
   assert.match(qr.innerHTML,/<svg /);
-  assert.ok(app.created.some(el=>el.className==='sa-pos-paper-panel'&&el.innerHTML.includes('A4')));
+  const pendingMarkup=app.byId('posResult').innerHTML;
+  const pendingRef=pendingMarkup.match(/POS-DEMO-[0-9a-f-]+/)?.[0];
+  assert.ok(pendingRef);
+  assert.ok(pendingMarkup.includes('<details class="sa-pos-reference"><summary><bdi dir="ltr">…'+pendingRef.slice(-8)+'</bdi></summary><bdi dir="ltr">'+pendingRef+'</bdi></details>'));
+  assert.ok(app.created.some(el=>el.className==='sa-pos-paper-panel'&&el.innerHTML.includes('A4')&&el.innerHTML.includes(pendingRef)));
   await app.byId('merchantStatementForm').dispatch('submit');
   assert.match(app.byId('posStatement').innerHTML,/لا توجد عمليات مكتملة/);
   const review=app.created.find(el=>el.textContent==='محاكاة مسح QR');
@@ -258,7 +262,9 @@ test('merchant sale form follows QR review and approval, then exposes the same r
   assert.ok(ref);
   assert.match(app.byId('posBalances').innerHTML,/9,875 SDG/);
   await app.byId('merchantStatementForm').dispatch('submit');
+  assert.equal(ref,pendingRef);
   assert.ok(app.byId('posStatement').innerHTML.includes(ref));
+  assert.ok(app.byId('posStatement').innerHTML.includes('…'+ref.slice(-8)));
   assert.equal(app.byId('posStatement').innerHTML.split('POS-DEMO-').length-1,1);
   assert.equal(app.byId('totalBalance').innerHTML,walletBalance);
   assert.equal(app.pending.length,0);
