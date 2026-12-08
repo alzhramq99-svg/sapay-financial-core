@@ -7,10 +7,11 @@ function localDate(input,style='full') {
   const date = new Date(input);
   if (Number.isNaN(date.getTime())) return '';
   if (style==='merchant-receipt') return posReceiptTime(date);
-  const day=statementDay(date).split('-').reverse().join('/');
+  const stamp=sudanTimestamp(date);
+  if (!stamp) return '';
+  const day=stamp.slice(0,10).split('-').reverse().join('/');
   if (style==='short'||style==='long') return day;
-  const pad=n=>String(n).padStart(2,'0');
-  return day+' '+pad(date.getHours())+':'+pad(date.getMinutes());
+  return day+' '+stamp.slice(11,16);
 }
 function dateMarkup(date,style) {
   if(!date || Number.isNaN(date.getTime()))return '';
@@ -334,14 +335,14 @@ function makeBillSimulation(nextReference=()=>crypto.randomUUID(),now=()=>new Da
 
 const posMethods=Object.freeze({qr:'عرض QR',nfc:'محاكاة NFC',number:'رقم العميل'});
 const posFixture=Object.freeze({merchant:'متجر SApay التجريبي',merchantNo:'700001',customerNo:'0900000000',customerOpening:10000n});
-// Receipts and statement filters use the same fixed UTC+02 demo clock.
-function posTimestamp(value) {
-  const time=new Date(value).getTime();
-  return Number.isFinite(time)?new Date(time+7200000).toISOString():'';
+// Wallet, POS and reports use the same Sudan UTC+02 demo clock, independent of the device timezone.
+function sudanTimestamp(value) {
+  const shifted=new Date(new Date(value).getTime()+7_200_000);
+  return Number.isFinite(shifted.getTime())?shifted.toISOString():'';
 }
-function posDay(value) { return posTimestamp(value).slice(0,10); }
+function posDay(value) { return sudanTimestamp(value).slice(0,10); }
 function posReceiptTime(value) {
-  const stamp=posTimestamp(value);
+  const stamp=sudanTimestamp(value);
   return stamp?stamp.slice(0,10).split('-').reverse().join('/')+' '+stamp.slice(11,16)+' (UTC+02)':'';
 }
 function normalizePosDigits(value) {
@@ -391,8 +392,7 @@ function makePosSimulation(nextReference=()=>crypto.randomUUID(),now=()=>new Dat
 }
 
 function statementDay(date) {
-  if (!Number.isFinite(date.getTime())) return '';
-  return [date.getFullYear(), date.getMonth()+1, date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+  return sudanTimestamp(date).slice(0,10);
 }
 function buildWalletStatement(rows,wallet,from='',to='') {
   const result={deposits:0n,charges:0n,entries:[]};
@@ -1625,8 +1625,9 @@ if (state.token) {
     for(const row of rows) if(row && Object.hasOwn(values,row.type)) values[row.type]++;
     return values;
   }
-  function matchMonth(row,today){if(!row?.createdAt)return false;const date=new Date(row.createdAt);
-    return date.getFullYear()===today.getFullYear()&&date.getMonth()===today.getMonth();
+  function matchMonth(row,today){
+    const day=row?.createdAt?statementDay(new Date(row.createdAt)):'';
+    return Boolean(day)&&day.slice(0,7)===statementDay(today).slice(0,7);
   }
   const chartColors=['var(--sa-gold-accent)','var(--sa-chart-blue)','var(--sa-chart-green)'];
   function monthOutput(count,total) {
@@ -1645,7 +1646,10 @@ if (state.token) {
   }
   function profileActivityBars(rows,total) {
     const bins=[0,0,0,0,0];
-    for(const row of rows) bins[Math.floor((new Date(row.createdAt).getDate()-1)/7)]++;
+    for(const row of rows) {
+      const day=statementDay(new Date(row.createdAt));
+      if(day)bins[Math.floor((Number(day.slice(-2))-1)/7)]++;
+    }
     return '<div class="sa-month-bars" aria-label="عدد العمليات أسبوعيًا">'+bins.map((value,index)=>{
       const level=Math.round(100*value/total);
       return '<div><span class="sa-week-bar" aria-hidden="true"><span style="--level:'+level+'%"></span></span>'+

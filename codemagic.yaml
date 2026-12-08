@@ -1,6 +1,6 @@
 workflows:
   sapay-ios-beta:
-    name: SApay iOS Beta IPA
+    name: SApay iOS IPA (Build Only)
     max_build_duration: 120
     instance_type: mac_mini_m2
     working_directory: "sapay-core 15/mobile"
@@ -33,8 +33,3 @@ workflows:
     artifacts:
       - "build/ios/ipa/*.ipa"
       - "/tmp/xcodebuild_logs/*.log"
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_testflight: false
-        submit_to_app_store: false

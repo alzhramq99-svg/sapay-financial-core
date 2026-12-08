@@ -66,7 +66,7 @@ test('statement counts only the selected wallet and preserves transfer direction
   const app=loadApp();
   const result=runInContext(`
     (() => {
-      const entry=(id,type,metadata,postings,createdAt='2026-12-06T12:00:00',status='POSTED')=>
+      const entry=(id,type,metadata,postings,createdAt='2026-12-06T12:00:00Z',status='POSTED')=>
         ({id,type,metadata,postings,createdAt,status});
       const post=(side,amountMinor,currency='SDG')=>({side,amountMinor,currency});
       const data=[
@@ -75,8 +75,8 @@ test('statement counts only the selected wallet and preserves transfer direction
         entry('arrived','TRANSFER',{fromWalletId:'another',toWalletId:'own-a'},[post('DEBIT','10')]),
         entry('wrong-side','TRANSFER',{fromWalletId:'own-a',toWalletId:'another'},[post('DEBIT','720')]),
         entry('wrong-currency','DEMO_CREDIT',{walletId:'own-a'},[post('DEBIT','999','USD')]),
-        entry('old','DEMO_CREDIT',{walletId:'own-a'},[post('DEBIT','300')],'2026-12-05T23:59:59'),
-        entry('pending','DEMO_CREDIT',{walletId:'own-a'},[post('DEBIT','300')],'2026-12-06T12:00:00','PENDING'),
+        entry('old','DEMO_CREDIT',{walletId:'own-a'},[post('DEBIT','300')],'2026-12-05T21:59:59Z'),
+        entry('pending','DEMO_CREDIT',{walletId:'own-a'},[post('DEBIT','300')],'2026-12-06T12:00:00Z','PENDING'),
         entry('other','DEMO_CREDIT',{walletId:'another'},[post('DEBIT','300')]),
         entry('other-type','EXTERNAL_TRANSFER',{walletId:'own-a'},[post('DEBIT','300')]),
         entry('no-date','DEMO_CREDIT',{walletId:'own-a'},[post('DEBIT','300')],'invalid'),
@@ -621,4 +621,26 @@ test('profile uses titled groups and preserves the navigation and sign-out contr
   for(const title of ['الحساب','الخدمات','التقارير','الدعم'])assert.ok(page.innerHTML.includes('>'+title+'</h3>'));
   for(const key of ['wallets','cards','merchant-sale','statistics','support'])assert.ok(page.innerHTML.includes('data-go="'+key+'"'));
   assert.match(page.innerHTML,/id="accountLogout"[^>]*><svg[^>]*aria-hidden="true"/);
+});
+
+test('wallet receipt, merchant receipt, and wallet statement agree on Sudan midnight', () => {
+  const app=loadApp();
+  const result=runInContext(`
+    (()=>{
+      const before='2026-12-07T21:59:59.999Z', after='2026-12-07T22:00:00.000Z';
+      const entry=(id,createdAt)=>({id,createdAt,type:'DEMO_CREDIT',status:'POSTED',metadata:{walletId:'wallet-a'},
+        postings:[{side:'DEBIT',amountMinor:'125',currency:'SDG'}]});
+      const rows=[entry('before',before),entry('after',after)];
+      const wallet={id:'wallet-a',currency:'SDG'};
+      const oneDay=day=>buildWalletStatement(rows,wallet,day,day).entries.map(x=>x.reference).join(',');
+      return [
+        localDate(before,'receipt'),localDate(after,'receipt'),
+        localDate(before,'merchant-receipt'),localDate(after,'merchant-receipt'),
+        oneDay('2026-12-07'),oneDay('2026-12-08'),
+        statementDay(new Date('2026-12-31T21:59:59Z')),
+        statementDay(new Date('2026-12-31T22:00:00Z'))
+      ].join('|');
+    })()
+  `,app.context);
+  assert.equal(result,'07/12/2026 23:59|08/12/2026 00:00|07/12/2026 23:59 (UTC+02)|08/12/2026 00:00 (UTC+02)|before|after|2026-12-31|2027-01-01');
 });
