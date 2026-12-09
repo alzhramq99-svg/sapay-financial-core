@@ -133,7 +133,7 @@ Compose gives an exported shell variable precedence over values in `.env`; if
 `POSTGRES_PASSWORD` is exported, make sure it matches the `.env` value or run
 `unset POSTGRES_PASSWORD` before starting Compose.
 
-Wallet creation, simulated credits, transfers, ledger postings, balances, and idempotency are now written/read through PostgreSQL. Each transfer is committed in a single database transaction, locks the wallet rows in stable order, and stores the idempotency response durably. The original in-memory service remains only as legacy code and is no longer used by the API controllers.
+Wallet creation, simulated credits, transfers, ledger postings, balances, and idempotency are now written/read through PostgreSQL. Each transfer is committed in a single database transaction, locks the wallet rows in stable order, and stores the idempotency response durably.
 
 ## PostgreSQL integration tests
 
