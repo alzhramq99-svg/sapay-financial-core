@@ -85,11 +85,11 @@ export class FakeElement {
 export type FakeResponse = { status: number; body: unknown };
 export type FetchCall = { url: string; init: any; resolve: (r: FakeResponse) => void; reject: (e: unknown) => void };
 
-export function loadApp(options: { biometric?: unknown; capacitor?: unknown } = {}) {
+export function loadApp(options: { biometric?: unknown; capacitor?: unknown; storage?: Map<string, string> } = {}) {
   const elements = new Map<string, FakeElement>();
   FakeElement.registry = elements;
   const created: FakeElement[] = [];
-  const storage = new Map<string, string>();
+  const storage = new Map(options.storage);
   const pending: FetchCall[] = [];
   let uuidCounter = 0;
 

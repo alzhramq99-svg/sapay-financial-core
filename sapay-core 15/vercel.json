@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "review/sapay-ios-sudan-clock-ipa": false
+      "review/sapay-ios-sudan-clock-ipa": false,
+      "review/sapay-ios-latest-build-only": false
     }
   }
 }

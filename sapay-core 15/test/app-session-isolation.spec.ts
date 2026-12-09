@@ -1,3 +1,4 @@
+import { runInContext } from 'node:vm';
 // Regression tests for issue #58: client-side session isolation and async
 // logout races in public/app.js. Each test drives the real app.js through a
 // small fake browser (test/helpers/browser-harness.ts); no app code is mocked.
@@ -147,5 +148,111 @@ describe('public/app.js transfer idempotency (issue #58)', () => {
     const retry = app.take('/transfers', 'token-alice');
 
     expect(retry.init.headers['Idempotency-Key']).toBe(first.init.headers['Idempotency-Key']);
+  });
+
+  it('recovers a lost confirmation even when the transfer already reduced the balance to zero', async () => {
+    const app = await readyForTransfer();
+    app.byId('actionAmount').value = '5000';
+    app.byId('transferSenderName').value = 'اسم تجريبي';
+    void app.byId('actionForm').dispatch('submit');
+    await app.flush();
+    const first = app.take('/transfers', 'token-alice');
+    first.reject(new TypeError('Network request failed'));
+    await app.flush();
+    const hint=app.byId('actionMessage').textContent;
+    void app.byId('refreshBtn').dispatch('click');
+    await app.flush();
+    await app.serveDashboard('token-alice', [{ id: WALLET_A, currency: 'SDG', balanceMinor: '0' }]);
+    app.byId('transferSenderName').value = 'اسم آخر';
+    void app.byId('actionForm').dispatch('submit');
+    await app.flush();
+    const replay = app.take('/transfers', 'token-alice');
+    expect(hint).toContain('معلّقة');
+    expect(replay.init.headers['Idempotency-Key']).toBe(first.init.headers['Idempotency-Key']);
+    expect(replay.init.body).toBe(first.init.body);
+    replay.resolve({status:201, body:{status:'COMPLETED',journalEntryId:'saved-transfer',amountMinor:'5000',currency:'SDG',idempotentReplay:true}});
+    await app.flush();
+    expect(app.byId('receiptReference').textContent).toBe('saved-transfer');
+    expect(app.byId('receiptSenderName').textContent).toBe('اسم تجريبي');
+    await app.serveDashboard('token-alice', [{ id: WALLET_A, currency: 'SDG', balanceMinor: '0' }]);
+    expect(app.pending).toHaveLength(0);
+  });
+
+  it('keeps the unresolved key even after another distinct transfer is confirmed', async () => {
+    const app = await readyForTransfer();
+    void app.byId('actionForm').dispatch('submit');
+    await app.flush();
+    const first = app.take('/transfers', 'token-alice');
+    first.reject(new TypeError('Network request failed'));
+    await app.flush();
+    app.byId('actionAmount').value = '26';
+    void app.byId('actionForm').dispatch('submit');
+    await app.flush();
+    const second = app.take('/transfers', 'token-alice');
+    expect(second.init.headers['Idempotency-Key']).not.toBe(first.init.headers['Idempotency-Key']);
+    second.resolve({status:201, body:{status:'COMPLETED',journalEntryId:'different-transfer',amountMinor:'26',currency:'SDG'}});
+    await app.flush();
+    await app.serveDashboard('token-alice', [{ id: WALLET_A, currency: 'SDG', balanceMinor: '4949' }]);
+    app.byId('actionAmount').value = '25';
+    void app.byId('actionForm').dispatch('submit');
+    await app.flush();
+    const replay = app.take('/transfers', 'token-alice');
+    expect(replay.init.headers['Idempotency-Key']).toBe(first.init.headers['Idempotency-Key']);
+    expect(replay.init.body).toBe(first.init.body);
+    replay.resolve({status:201, body:{status:'COMPLETED',journalEntryId:'original-transfer',amountMinor:'25',currency:'SDG',idempotentReplay:true}});
+    await app.flush();
+    await app.serveDashboard('token-alice', [{ id: WALLET_A, currency: 'SDG', balanceMinor: '4949' }]);
+    expect(app.byId('receiptReference').textContent).toBe('original-transfer');
+  });
+
+  it('resumes the same pending transfer after reload, waits for an explicit retry, and clears it on sign-out', async () => {
+    const firstApp=await readyForTransfer();
+    firstApp.byId('actionAmount').value='5000';
+    firstApp.byId('transferSenderName').value='اسم تجريبي';
+    void firstApp.byId('actionForm').dispatch('submit');
+    await firstApp.flush();
+    const lost=firstApp.take('/transfers','token-alice');
+    // Reload while the first request is still in flight, before any error callback.
+    const app=loadApp({storage:firstApp.storage});
+    lost.reject(new TypeError('Connection dropped'));
+    await firstApp.flush();
+    const state=app.take('/demo/wallets','token-alice');
+    state.reject(new TypeError('Still offline during reload'));
+    await app.flush();
+    expect(app.storage.get('sapay_access_token')).toBe('token-alice');
+    await app.serveDashboard('token-alice',[{id:WALLET_A,currency:'SDG',balanceMinor:'0'}]);
+    expect(app.pending).toHaveLength(0);
+    app.context.sourceForRetry=WALLET_A;
+    runInContext("openAction('transfer',sourceForRetry)",app.context);
+    expect(app.byId('actionMessage').textContent).toContain('معلّقة');
+    app.byId('actionType').value='transfer';
+    app.byId('sourceWallet').value=WALLET_A;
+    app.byId('destinationWallet').value=RECIPIENT;
+    app.byId('actionAmount').value='5000';
+    void app.byId('actionForm').dispatch('submit');
+    await app.flush();
+    const resumed=app.take('/transfers','token-alice');
+    expect(resumed.init.headers['Idempotency-Key']).toBe(lost.init.headers['Idempotency-Key']);
+    expect(resumed.init.body).toBe(lost.init.body);
+    resumed.resolve({status:201,body:{status:'COMPLETED',journalEntryId:'restored-reference',amountMinor:'5000',currency:'SDG',idempotentReplay:true}});
+    await app.flush();
+    await app.serveDashboard('token-alice',[{id:WALLET_A,currency:'SDG',balanceMinor:'0'}]);
+    expect(app.byId('receiptReference').textContent).toBe('restored-reference');
+    expect(app.byId('receiptSenderName').textContent).toBe('اسم تجريبي');
+    expect(app.storage.has('sapay_pending_demo_transfers_v1')).toBe(false);
+    app.byId('actionAmount').value='4500';
+    await app.byId('actionForm').dispatch('submit');
+    expect(app.pending).toHaveLength(0); // A new operation still requires sufficient balance.
+    expect(app.byId('actionMessage').textContent).toContain('غير كافٍ');
+
+    const active=await readyForTransfer();
+    void active.byId('actionForm').dispatch('submit');
+    await active.flush();
+    const inFlight=active.take('/transfers','token-alice');
+    expect(active.storage.has('sapay_pending_demo_transfers_v1')).toBe(true);
+    runInContext('logout(false)',active.context);
+    inFlight.reject(new TypeError('Offline'));
+    await active.flush();
+    expect(active.storage.has('sapay_pending_demo_transfers_v1')).toBe(false);
   });
 });

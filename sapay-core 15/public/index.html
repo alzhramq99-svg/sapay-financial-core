@@ -36,7 +36,7 @@
         <p>محفظتك الرقمية السودانية التجريبية.</p>
       </div>
       <section class="panel auth-panel">
-        <div class="tabs" role="tablist"><button class="tab active" id="loginTab" type="button">تسجيل الدخول</button><button class="tab" id="registerTab" type="button">حساب جديد</button></div>
+        <div class="tabs" id="authTabs" role="tablist"><button class="tab active" id="loginTab" type="button">تسجيل الدخول</button><button class="tab" id="registerTab" type="button">حساب جديد</button></div>
         <form id="authForm">
           <h2 id="authTitle">مرحبًا بعودتك</h2>
           <p id="authHint" class="muted">سجّل الدخول للوصول إلى محفظتك التجريبية.</p>
@@ -44,8 +44,26 @@
           <label for="password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="كلمة المرور"><button type="button" class="outline-btn" id="togglePassword" aria-controls="password" aria-pressed="false">إظهار كلمة المرور</button>
           <button class="primary full" id="authSubmit" type="submit">دخول آمن</button>
           <button class="biometric-login" id="faceIdLogin" type="button" hidden>◉ تسجيل الدخول باستخدام Face ID</button>
+          <button class="text-btn" id="forgotPasswordButton" type="button">نسيت كلمة المرور؟</button>
           <p id="biometricMessage" class="form-message" role="status" aria-live="polite"></p>
           <p id="authMessage" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+        <form id="forgotPasswordForm" hidden>
+          <h2>إعادة تعيين كلمة المرور</h2>
+          <label for="recoveryEmail">البريد الإلكتروني</label><input id="recoveryEmail" type="email" autocomplete="email" dir="ltr" maxlength="254" required>
+          <button id="forgotPasswordSubmit" class="primary full" type="submit">طلب تعليمات الاستعادة</button>
+          <button id="recoveryHasCode" class="text-btn" type="button">لديّ رمز الاستعادة</button>
+          <button id="forgotPasswordBack" class="text-btn" type="button">العودة لتسجيل الدخول</button>
+          <p id="forgotPasswordStatus" class="form-message" role="status"></p>
+        </form>
+        <form id="resetPasswordForm" hidden>
+          <h2>تعيين كلمة مرور جديدة</h2>
+          <label for="recoveryCode">رمز الاستعادة</label><input id="recoveryCode" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" dir="ltr" maxlength="43" required>
+          <label for="newRecoveryPassword">كلمة المرور الجديدة</label><input id="newRecoveryPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <label for="confirmRecoveryPassword">تأكيد كلمة المرور الجديدة</label><input id="confirmRecoveryPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <button id="resetPasswordSubmit" class="primary full" type="submit">تعيين كلمة المرور</button>
+          <button id="resetPasswordBack" class="text-btn" type="button">العودة لتسجيل الدخول</button>
+          <p id="resetPasswordStatus" class="form-message" role="status"></p>
         </form>
       </section>
       <div class="sa-auth-options"><label for="loginLanguage">اللغة</label><select id="loginLanguage" data-sapay-locale><option lang="ar" value="ar" data-i18n-raw>العربية</option><option lang="en" value="en" data-i18n-raw>English</option></select>
@@ -83,6 +101,7 @@
       </dl>
       <label for="sourceWallet">المحفظة المصدر</label><select id="sourceWallet" required></select>
       <div id="destinationWrap"><label for="destinationWallet">معرّف محفظة المستلم</label><input id="destinationWallet" autocomplete="off" placeholder="الصق ID: ... أو المعرّف مباشرة" aria-describedby="destinationHelp"><p id="destinationHelp" class="muted small">انسخ المعرّف من بطاقة المحفظة باستخدام زر النسخ.</p></div>
+      <div id="transferSenderWrap"><label for="transferSenderName">اسم صاحب الحساب التجريبي (اختياري)</label><input id="transferSenderName" maxlength="64" dir="auto" autocomplete="off" aria-describedby="transferSenderHint"><p id="transferSenderHint" class="muted small">استخدم اسمًا تجريبيًا. يظهر على إيصال هذا التحويل فقط.</p></div>
       <div id="creditWrap" hidden><label for="creditReference">مرجع الشحن التجريبي</label><input id="creditReference" maxlength="100" placeholder="demo-credit-001"></div>
       <label for="actionAmount">المبلغ (وحدات صحيحة تجريبية)</label><input id="actionAmount" type="number" inputmode="numeric" min="1" step="1" required placeholder="مثال: 500">
       <p class="muted small" id="actionHint">لا تستخدم بيانات أو أموالًا حقيقية.</p>
@@ -100,7 +119,7 @@
     <dl class="sa-card sa-receipt-details">
       <div><dt>من حساب</dt><dd id="receiptSource" dir="ltr">—</dd></div>
       <div><dt>إلى حساب</dt><dd id="receiptDestination" dir="ltr">—</dd></div>
-      <div><dt>اسم صاحب الحساب المُرسِل</dt><dd>غير متوفر</dd></div>
+      <div><dt>اسم صاحب الحساب المُرسِل</dt><dd id="receiptSenderName" dir="auto" data-i18n-raw>غير متوفر</dd></div>
       <div><dt>اسم المستلم</dt><dd>غير متوفر</dd></div>
       <div><dt>رقم الموبايل</dt><dd>غير متوفر</dd></div>
       <div><dt>التعليق</dt><dd>غير متوفر</dd></div>

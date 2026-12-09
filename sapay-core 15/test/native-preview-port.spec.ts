@@ -200,6 +200,48 @@ test('bill payment form confirms once and writes a local receipt without touchin
   assert.equal(app.pending.length,0);
 });
 
+
+test('bill history shows one session receipt even when the wallet journal cannot load', async () => {
+  const app=loadApp();
+  await app.login('fixture@example.test','token-test','fixture');
+  await app.serveDashboard('token-test',[{id:'wallet-1234',currency:'SDG',balanceMinor:'875'}]);
+  const billFilter=app.created.find(el=>el.dataset.historyFilter==='bill');
+  assert.ok(billFilter);
+  await billFilter.dispatch('click');
+  assert.match(app.byId('history').innerHTML,/لا توجد إيصالات فواتير في هذه الجلسة/);
+  const root=app.byId('appView');
+  root.dataset.currentPage='bill-detail';
+  app.byId('simType').value='telecom';
+  app.byId('simProvider').value='زين';
+  app.byId('simPhone').value='0900004321';
+  app.byId('simAmount').value='125';
+  const unchanged=app.byId('totalBalance').innerHTML;
+  await app.byId('serviceSimulation').dispatch('submit');
+  await billFilter.dispatch('click');
+  assert.doesNotMatch(app.byId('history').innerHTML,/BILL-DEMO-/);
+  const confirm=app.created.find(el=>el.textContent==='تأكيد خصم تجريبي');
+  assert.ok(confirm);
+  await confirm.dispatch('click');
+  await confirm.dispatch('click');
+  runInContext("void loadHistory()",app.context);
+  assert.match(app.byId('history').innerHTML,/BILL-DEMO-/);
+  app.take('/ledger/journals','token-test').resolve({status:503,body:{}});
+  await app.flush();
+  const history=app.byId('history').innerHTML;
+  const receipt=app.byId('simReview').innerHTML.match(/BILL-DEMO-[0-9a-f-]+/)?.[0];
+  assert.ok(receipt);
+  assert.equal(history.split(receipt).length-1,1);
+  assert.match(history,/زين/);
+  assert.match(history,/125 SDG/);
+  assert.match(history,/•••• 4321/);
+  assert.doesNotMatch(history,/0900004321|جارٍ تحميل السجل/);
+  assert.equal(app.byId('totalBalance').innerHTML,unchanged);
+  assert.equal(runInContext("buildWalletStatement(journalRows,state.wallets[0]).entries.length",app.context),0);
+  assert.equal(app.pending.length,0);
+  runInContext('logout(false)',app.context);
+  assert.doesNotMatch(app.byId('history').innerHTML,/BILL-DEMO-/);
+});
+
 test('POS debits and credits once and keeps cancelled or pending sales out of the statement', () => {
   const app=loadApp();
   const result=runInContext(`
@@ -643,4 +685,49 @@ test('wallet receipt, merchant receipt, and wallet statement agree on Sudan midn
     })()
   `,app.context);
   assert.equal(result,'07/12/2026 23:59|08/12/2026 00:00|07/12/2026 23:59 (UTC+02)|08/12/2026 00:00 (UTC+02)|before|after|2026-12-31|2027-01-01');
+});
+
+test('a demo sender name is captured once for the 125 SDG receipt and cannot leak to another account', async () => {
+  const app=loadApp({capacitor:{isNativePlatform:()=>true,getPlatform:()=> 'ios',Plugins:{}}});
+  const from='11111111-1111-4111-8111-111111111111',to='22222222-2222-4222-8222-222222222222';
+  const token='demo-token',name='صاحب حساب تجريبي للاختبار';
+  await app.login('demo@example.test',token,'demo-user');
+  await app.serveDashboard(token,[{id:from,currency:'SDG',balanceMinor:'1000'}]);
+  runInContext(`let jobs=[]; window.Capacitor.Plugins.SapayPrint={printA4:async ({document})=>jobs.push(JSON.parse(document))}; openAction('transfer', '${from}');`,app.context);
+  app.byId('actionType').value='transfer';
+  app.byId('sourceWallet').value=from;
+  app.byId('destinationWallet').value=to;
+  app.byId('actionAmount').value='125';
+  app.byId('transferSenderName').value='  '+name+'  ';
+  void app.byId('actionForm').dispatch('submit');
+  await app.flush();
+  void app.byId('actionForm').dispatch('submit');
+  await app.flush();
+  assert.equal(app.pending.filter(r=>r.url.endsWith('/transfers')).length,1);
+  const request=app.take('/transfers',token);
+  assert.deepEqual(JSON.parse(request.init.body),{fromWalletId:from,toWalletId:to,amountMinor:'125',currency:'SDG'});
+  request.resolve({status:201,body:{status:'COMPLETED',journalEntryId:'holder-ref',amountMinor:'125',currency:'SDG'}});
+  await app.flush();
+  assert.equal(app.byId('receiptSenderName').textContent,name);
+  await app.serveDashboard(token,[{id:from,currency:'SDG',balanceMinor:'875'}]);
+  await app.byId('receiptA4').dispatch('click');
+  await app.byId('receiptPrint').dispatch('click');
+  await app.flush();
+  assert.match(runInContext('JSON.stringify(jobs[0])',app.context),new RegExp(name));
+  assert.equal(app.byId('receiptReference').textContent,'holder-ref');
+  await app.byId('receiptBack').dispatch('click');
+  const row={id:'holder-ref',type:'TRANSFER',status:'POSTED',createdAt:'2026-12-09T12:34:56Z',
+    metadata:{fromWalletId:from,toWalletId:to},postings:[{side:'CREDIT',amountMinor:'125',currency:'SDG'}]};
+  app.context.namedRow=row;
+  runInContext('openReceipt(receiptFromJournal(namedRow))',app.context);
+  assert.equal(app.byId('receiptSenderName').textContent,name);
+  runInContext("openReceipt(receiptFromJournal({...namedRow,id:'legacy'}))",app.context);
+  assert.equal(app.byId('receiptSenderName').textContent,'غير متوفر');
+  assert.match(app.byId('totalBalance').innerHTML,/875/);
+  assert.equal(app.pending.length,0);
+  runInContext("state.wallets=[{id:namedRow.metadata.toWalletId,currency:'SDG'}]; openReceipt(receiptFromJournal({...namedRow,postings:[{side:'DEBIT',amountMinor:'125',currency:'SDG'}]}))",app.context);
+  assert.equal(app.byId('receiptSenderName').textContent,'غير متوفر');
+  runInContext('logout(false)',app.context);
+  assert.equal(app.byId('receiptSenderName').textContent,'');
+  assert.ok(![...app.storage.values()].some(value=>value.includes(name)));
 });
