@@ -197,3 +197,166 @@ workflows:
         auth: integration
         submit_to_testflight: false
         submit_to_app_store: false
+
+  sapay-testflight-distribution-readonly:
+    name: SApay TestFlight Distribution (Read Only)
+    max_build_duration: 4
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: SApay Codemagic
+    scripts:
+      - name: Read SApay TestFlight distribution settings (no upload)
+        script: |
+          set -eu
+          tool="$(command -v app-store-connect)" || { echo 'Official Codemagic Apple CLI unavailable; read-only check stopped.'; exit 1; }
+          first="$(head -n 1 "$tool")"
+          py=python3
+          case "$first" in
+            '#!'/*/python| '#!'/*/python3| '#!'/*/python3.[0-9]*) py="${first#\#!}" ;;
+          esac
+          "$py" - <<'PYTHON'
+          import base64
+          import logging
+          import os
+          import sys
+          from pathlib import Path
+          from urllib.parse import urljoin, urlsplit
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.error import HTTPError
+          import json
+          import re
+
+          def stop(message):
+              print(message + '; read-only check stopped.', file=sys.stderr)
+              raise SystemExit(1)
+
+          logging.disable(logging.CRITICAL)
+          try:
+              from codemagic.apple.app_store_connect.api_client import AppStoreConnectApiClient
+              from cryptography.hazmat.primitives import serialization
+              from cryptography.hazmat.primitives.asymmetric import ec
+          except Exception:
+              stop('Official Codemagic Apple client unavailable')
+
+          def candidates(value):
+              value = value.strip().lstrip('\ufeff')
+              if value.startswith('"'):
+                  try:
+                      decoded = json.loads(value)
+                      if isinstance(decoded, str):
+                          value = decoded.strip()
+                  except ValueError:
+                      pass
+              path = value.removeprefix('@file:')
+              if len(path) < 512 and re.fullmatch(r'/[A-Za-z0-9_./ -]+\.(?:p8|pem)', path):
+                  try:
+                      with Path(path).open('rb') as handle:
+                          yield handle.read(16384)
+                  except OSError:
+                      pass
+              yield value.replace(r'\r\n', '\n').replace(r'\n', '\n').encode()
+              try:
+                  compact = ''.join(value.split())
+                  binary = base64.b64decode(compact + '=' * (-len(compact) % 4), altchars=b'-_', validate=True)
+                  yield binary
+                  try:
+                      yield binary.decode().replace(r'\r\n', '\n').replace(r'\n', '\n').encode()
+                  except UnicodeError:
+                      pass
+              except ValueError:
+                  pass
+
+          raw = os.environ.get('APP_STORE_CONNECT_PRIVATE_KEY', '')
+          kid = os.environ.get('APP_STORE_CONNECT_KEY_IDENTIFIER', '').strip()
+          issuer = os.environ.get('APP_STORE_CONNECT_ISSUER_ID', '').strip()
+          if not all((raw, kid, issuer)):
+              stop('Existing Codemagic Apple integration did not provide credentials')
+
+          key = None
+          for value in candidates(raw):
+              for loader in (serialization.load_pem_private_key, serialization.load_der_private_key):
+                  try:
+                      parsed = loader(value, password=None)
+                      if isinstance(parsed, ec.EllipticCurvePrivateKey) and isinstance(parsed.curve, ec.SECP256R1):
+                          key = parsed.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                     serialization.NoEncryption()).decode()
+                          break
+                  except Exception:
+                      continue
+              if key:
+                  break
+          if not key:
+              stop('Existing integration did not provide a usable Apple signing credential')
+          try:
+              client = AppStoreConnectApiClient(kid, issuer, key, enable_jwt_cache=False)
+              headers = client.generate_auth_headers()
+          except Exception:
+              stop('Official Apple client could not authenticate with the configured integration')
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          opener = build_opener(NoRedirect())
+          origin = 'https://api.appstoreconnect.apple.com/'
+          app_id = '6840018069'
+
+          def get(path):
+              url = urljoin(origin, path)
+              uri = urlsplit(url)
+              if uri.scheme != 'https' or uri.netloc != 'api.appstoreconnect.apple.com':
+                  stop('Unexpected Apple pagination destination')
+              try:
+                  with opener.open(Request(url, headers=headers), timeout=15) as response:
+                      result = json.load(response)
+                  if not isinstance(result, dict):
+                      stop('Invalid response from Apple')
+                  return result
+              except HTTPError as error:
+                  stop(f'Apple preflight returned HTTP {error.code}')
+              except Exception:
+                  stop('Apple preflight request failed')
+
+          app = get(f'/v1/apps/{app_id}?fields%5Bapps%5D=bundleId').get('data') or {}
+          if app.get('id') != app_id or app.get('attributes', {}).get('bundleId') != 'Com.saadaligroup.sapay':
+              stop('Apple app does not match SApay')
+          builds = get(f'/v1/builds?filter%5Bapp%5D={app_id}&filter%5Bversion%5D=28&fields%5Bbuilds%5D=version,processingState')
+          if not isinstance(builds.get('data'), list):
+              stop('Could not validate existing Apple builds')
+          if (builds.get('links') or {}).get('next'):
+              stop('Unexpected pagination in build 28 lookup')
+          print('BUILD_28_PRESENT=' + ('yes' if builds['data'] else 'no'))
+
+          path = f'/v1/apps/{app_id}/betaGroups?limit=200'
+          counts = dict(on=0, off=0, unknown=0)
+          internal_counts = dict(on=0, off=0, unknown=0)
+          known = []
+          known_names = ('SApay Internal Testers', 'App Store Connect Users')
+          seen = set()
+          for _ in range(10):
+              response = get(path)
+              rows = response.get('data')
+              if not isinstance(rows, list):
+                  stop('Unexpected TestFlight group list response')
+              for row in rows:
+                  if row.get('type') != 'betaGroups' or not row.get('id') or row['id'] in seen:
+                      stop('Unexpected TestFlight group identity')
+                  seen.add(row['id'])
+                  attrs = row.get('attributes') or {}
+                  value = attrs.get('hasAccessToAllBuilds')
+                  status = 'on' if value is True else 'off' if value is False else 'unknown'
+                  counts[status] += 1
+                  if attrs.get('isInternalGroup') is True:
+                      internal_counts[status] += 1
+                  if attrs.get('name') in known_names:
+                      known.append((attrs['name'], status))
+              path = (response.get('links') or {}).get('next')
+              if not path:
+                  break
+          else:
+              stop('Could not verify all distribution groups')
+          print('ALL_BUILD_ACCESS=' + json.dumps(counts, sort_keys=True))
+          print('INTERNAL_ALL_BUILD_ACCESS=' + json.dumps(internal_counts, sort_keys=True))
+          for name, status in known:
+              print('KNOWN_GROUP=' + name + ':' + status)
+          PYTHON
