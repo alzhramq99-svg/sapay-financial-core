@@ -43,7 +43,7 @@ workflows:
     environment:
       node: 22
       groups:
-        - sapay_upload_28_once
+        - sapay_upload_28_authenticated_once
     scripts:
       - name: Check SApay identity, existing builds and automatic distribution
         script: |
@@ -182,14 +182,66 @@ workflows:
       - name: Retrieve and verify the previously signed build 28
         script: |
           set -eu
-          case "${SAPAY_UPLOAD28_ARTIFACT_URL:-}" in
-            https://api.codemagic.io/artifacts/*/App.ipa) ;;
-            *) echo 'Missing verified build artifact source; upload skipped.'; exit 1 ;;
-          esac
-          mkdir -p upload28
-          curl --fail --silent --location --proto '=https' --proto-redir '=https' --max-time 55 \
-            --output upload28/App.ipa "$SAPAY_UPLOAD28_ARTIFACT_URL" || { echo 'Codemagic artifact download failed; upload skipped.'; exit 1; }
-          printf '%s  %s\n' 'de83901230d685f529bd4df008b0bb36d9d603f5bdd08c21f5b3c79e8ee0923a' 'upload28/App.ipa' | shasum -a 256 -c -
+          umask 077
+          rm -f upload28/App.ipa
+          python3 - <<'PYTHON'
+          import hashlib
+          import os
+          import re
+          import sys
+          from pathlib import Path
+          from urllib.error import HTTPError, URLError
+          from urllib.parse import urlsplit
+          from urllib.request import Request, HTTPRedirectHandler, build_opener
+
+          EXPECTED_SHA = 'de83901230d685f529bd4df008b0bb36d9d603f5bdd08c21f5b3c79e8ee0923a'
+          EXPECTED_SIZE = 1660812
+
+          def stop(message):
+              print(message + '; upload skipped.', file=sys.stderr)
+              raise SystemExit(1)
+
+          class HttpsRedirectWithoutToken(HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  target = urlsplit(newurl)
+                  if target.scheme != 'https' or not target.hostname or target.username or target.password:
+                      stop('Unexpected artifact redirect')
+                  follow = super().redirect_request(req, fp, code, msg, headers, newurl)
+                  if follow and follow.has_header('X-auth-token'):
+                      stop('Artifact redirect attempted to carry credentials')
+                  return follow
+
+          def download(url, token, open_request):
+              source = urlsplit(url)
+              if (source.scheme != 'https' or source.netloc != 'api.codemagic.io'
+                      or source.query or source.fragment or not re.fullmatch(
+                          r'/artifacts/[0-9a-f-]{36}/[0-9a-f-]{36}/App[.]ipa', source.path)):
+                  stop('Expected the original authenticated Codemagic artifact URL')
+              if not token or any(ch.isspace() for ch in token):
+                  stop('Missing or malformed Codemagic download token')
+              request = Request(url)
+              request.add_unredirected_header('X-auth-token', token)
+              try:
+                  with open_request(request, timeout=35) as response:
+                      data = response.read(EXPECTED_SIZE + 1)
+              except HTTPError as error:
+                  stop(f'Authenticated artifact request returned HTTP {error.code}')
+              except (URLError, OSError):
+                  stop('Authenticated artifact request failed')
+              if len(data) != EXPECTED_SIZE or hashlib.sha256(data).hexdigest() != EXPECTED_SHA:
+                  stop('Downloaded artifact does not match signed build 28')
+              return data
+
+          if __name__ == '__main__':
+              url = os.environ.get('SAPAY_UPLOAD28_ARTIFACT_URL', '')
+              token = os.environ.get('SAPAY_UPLOAD28_CODEMAGIC_TOKEN', '')
+              data = download(url, token, build_opener(HttpsRedirectWithoutToken()).open)
+              folder = Path('upload28')
+              folder.mkdir(exist_ok=True)
+              with (folder / 'App.ipa').open('xb') as output:
+                  output.write(data)
+              print('Signed build 28 matches expected SHA-256 and byte count.')
+          PYTHON
     artifacts:
       - upload28/App.ipa
     publishing:
