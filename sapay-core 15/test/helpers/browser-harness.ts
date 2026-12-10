@@ -1,5 +1,6 @@
 // Minimal, dependency-free browser stand-in for exercising public/app.js in
 // Jest's node environment. It models only what app.js touches; it is not a DOM.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
@@ -86,11 +87,12 @@ export class FakeElement {
 export type FakeResponse = { status: number; body: unknown };
 export type FetchCall = { url: string; init: any; resolve: (r: FakeResponse) => void; reject: (e: unknown) => void };
 
-export function loadApp(options: { biometric?: unknown; capacitor?: unknown; storage?: Map<string, string> } = {}) {
+export function loadApp(options: { biometric?: unknown; capacitor?: unknown; storage?: Map<string, string>; durableStorage?: Map<string,string> } = {}) {
   const elements = new Map<string, FakeElement>();
   FakeElement.registry = elements;
   const created: FakeElement[] = [];
   const storage = new Map(options.storage);
+  const durableStorage = options.durableStorage ?? new Map<string,string>();
   const pending: FetchCall[] = [];
   let uuidCounter = 0;
 
@@ -108,6 +110,7 @@ export function loadApp(options: { biometric?: unknown; capacitor?: unknown; sto
       setTimeout(fn, delay, ...args).unref(),
     clearTimeout,
     AbortController,
+    TextEncoder,
     Event,
     URL,
     BigInt,
@@ -116,7 +119,9 @@ export function loadApp(options: { biometric?: unknown; capacitor?: unknown; sto
     Option: function Option(this: any, text: string, value: string) { this.text = text; this.value = value; },
     location: { protocol: 'https:', origin: 'https://sapay.test' },
     navigator: { clipboard: { writeText: async () => undefined } },
-    crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(++uuidCounter).padStart(12, '0')}` },
+    crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(++uuidCounter).padStart(12, '0')}`,
+      subtle:{digest:async (_:string, data:Uint8Array)=>new Uint8Array(createHash('sha256').update(data).digest()).buffer} },
+    localStorage:{getItem:(k:string)=>durableStorage.get(k)??null,setItem:(k:string,v:string)=>durableStorage.set(k,v)},
     sessionStorage: {
       getItem: (k: string) => (storage.has(k) ? storage.get(k)! : null),
       setItem: (k: string, v: string) => { storage.set(k, String(v)); },

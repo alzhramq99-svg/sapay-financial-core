@@ -270,7 +270,7 @@ function logout(show = true) {
   senderSnapshots.clear();
   try { sessionStorage.removeItem(senderSnapshotKey); } catch { /* optional storage */ }
   pendingTransfers.clear();
-  demoPendingPayments.clear();saveDemoPending();
+  // Keep opaque demo retry markers so an interrupted debit can be confirmed after sign-out.
   savePendingTransfers();
   $('actionSubmit').disabled = false;
   journalRows = []; journalFilter = 'all'; journalError = ''; journalPending = true; receipt = null;
@@ -429,27 +429,47 @@ function rememberRecipient(result, destination) {
 const demoBillKinds=Object.freeze({
   electricity:'الكهرباء',water:'المياه',telecom:'الاتصالات',internet:'الإنترنت',government:'الخدمات الحكومية',education:'رسوم الجامعات'
 });
-const demoPaymentStorage='sapay_pending_demo_payments';
+const demoPaymentStorage='sapay_pending_demo_retries_v2';
 const demoPendingPayments=new Map();
+const demoRetryWindowMs=7*24*60*60*1000;
 function demoPaymentWallet(){
   // Select the oldest active SDG wallet consistently for bills and POS.
   return state.wallets.filter(w=>w.currency==='SDG'&&w.status==='ACTIVE'&&/^\d+$/.test(w.balanceMinor))
     .sort((a,b)=>String(a.createdAt??'').localeCompare(String(b.createdAt??''))||a.id.localeCompare(b.id))[0];
 }
 function saveDemoPending(){
-  try{sessionStorage.setItem(demoPaymentStorage,JSON.stringify([...demoPendingPayments]));}catch{/* optional browser storage */}
+  try{localStorage.setItem(demoPaymentStorage,JSON.stringify([...demoPendingPayments]));}catch{/* session memory remains usable */}
+}
+function discardExpiredDemoRetries(){
+  for(const [fingerprint,entry] of demoPendingPayments)
+    if(entry.until<=Date.now())demoPendingPayments.delete(fingerprint);
 }
 try {
-  for(const [body,id] of JSON.parse(sessionStorage.getItem(demoPaymentStorage)||'[]').slice(0,40))
-    if(typeof body==='string'&&typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)) demoPendingPayments.set(body,id);
-} catch{/* invalid browser storage */}
+  // The storage record contains a digest of the wallet-specific request, never its fields.
+  for(const [fingerprint,entry] of JSON.parse(localStorage.getItem(demoPaymentStorage)||'[]').slice(0,40))
+    if(typeof fingerprint==='string'&&/^[0-9a-f]{64}$/.test(fingerprint)&&typeof entry?.key==='string'&&
+      /^[0-9a-f-]{36}$/i.test(entry.key)&&Number.isSafeInteger(entry.until))demoPendingPayments.set(fingerprint,entry);
+  discardExpiredDemoRetries();
+} catch{/* optional or invalid storage */}
+async function demoPaymentFingerprint(body){
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body));
+  return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+}
+async function hasPendingDemoPayment(input){
+  const fingerprint=await demoPaymentFingerprint(JSON.stringify(input));
+  discardExpiredDemoRetries();
+  return demoPendingPayments.has(fingerprint);
+}
 async function payDemoWallet(input) {
   const session=state.session;
   const body=JSON.stringify(input);
-  let key=demoPendingPayments.get(body);
+  const fingerprint=await demoPaymentFingerprint(body);
+  if(!state.token||session!==state.session)return null;
+  discardExpiredDemoRetries();
+  let key=demoPendingPayments.get(fingerprint)?.key;
   if(!key){
     if(demoPendingPayments.size>=40)throw new Error('راجع العمليات المعلّقة قبل بدء عملية جديدة.');
-    key=crypto.randomUUID();demoPendingPayments.set(body,key);saveDemoPending();
+    key=crypto.randomUUID();demoPendingPayments.set(fingerprint,{key,until:Date.now()+demoRetryWindowMs});saveDemoPending();
   }
   try{
     const result=await api('/demo/payments',{method:'POST',headers:{'Idempotency-Key':key},body});
@@ -457,13 +477,13 @@ async function payDemoWallet(input) {
     if(result?.status!=='COMPLETED'||typeof result.journalEntryId!=='string'||!result.journalEntryId||
       result.amountMinor!==input.amountMinor||!/^\d+$/.test(result.remainingMinor)||!statementDay(result.createdAt))
       throw Object.assign(new Error('تعذّر تأكيد الخصم. أعد تأكيد العملية نفسها دون تغيير البيانات.'),{uncertain:true});
-    demoPendingPayments.delete(body);saveDemoPending();
+    demoPendingPayments.delete(fingerprint);saveDemoPending();
     return result;
   }catch(error){
     if(!state.token||session!==state.session)return null;
     if(error.uncertain||error.transport||!error.status||error.status>=500||[408,409,429].includes(error.status))
       throw new Error('تعذّر تأكيد الخصم. أعد تأكيد العملية نفسها دون تغيير البيانات.');
-    demoPendingPayments.delete(body);saveDemoPending();
+    demoPendingPayments.delete(fingerprint);saveDemoPending();
     if(error.status===404)throw new Error('الدفع التجريبي غير متاح لهذا الحساب أو الخادم.');
     throw error;
   }
@@ -1475,15 +1495,16 @@ if (state.token) {
   simProvider.addEventListener('change',()=>{
     if(simulation.parentElement===governmentSlot) simulation.querySelector('#simTitle').textContent=simProvider.value;
   });
-  const clearBillDraft=()=>{simReview.replaceChildren();};
+  let billDraftGeneration=0;
+  const clearBillDraft=()=>{billDraftGeneration+=1;simReview.replaceChildren();};
   for(const control of [simPhone,simProvider,simAmount]) {
     control.addEventListener('input',clearBillDraft);
     control.addEventListener('change',clearBillDraft);
   }
-  simulation.querySelector('#serviceSimulation').addEventListener('submit',event=>{
+  simulation.querySelector('#serviceSimulation').addEventListener('submit',async event=>{
     event.preventDefault();
     const amount=simAmount.value;
-    simReview.replaceChildren();
+    clearBillDraft();const generation=billDraftGeneration;
     const kind=simType.value;
     if(!/^[1-9][0-9]{0,11}$/.test(amount) || !Object.hasOwn(simOptions,kind) || !simOptions[kind].includes(simProvider.value)){
       simReview.textContent='أدخل بيانات المحاكاة بشكل صحيح.';return;
@@ -1496,7 +1517,13 @@ if (state.token) {
       if(kind==='telecom'&&!/^0[0-9]{9}$/.test(phone)){simReview.textContent='أدخل رقمًا تجريبيًا من 10 أرقام يبدأ بصفر.';return;}
       const draft={walletId:wallet.id,kind,provider:simProvider.value,amountMinor:amount,
         ...(kind==='telecom'?{phoneSuffix:phone.slice(-4)}:{})};
-      const retry=demoPendingPayments.has(JSON.stringify(draft));
+      const draftSession=state.session;
+      let retry;
+      try{retry=await hasPendingDemoPayment(draft);}catch{
+        if(draftSession===state.session&&generation===billDraftGeneration)simReview.textContent='تعذّر تجهيز الخصم التجريبي بأمان.';return;
+      }
+      if(generation!==billDraftGeneration||draftSession!==state.session||!state.token||simAmount.value!==amount||simType.value!==kind||
+        simProvider.value!==draft.provider||simPhone.value.trim()!==phone)return;
       if(!retry&&BigInt(amount)>BigInt(wallet.balanceMinor)){simReview.textContent='رصيد المحفظة التجريبي غير كافٍ.';return;}
       simReview.innerHTML='<p>'+escapeHtml(draft.provider)+' · '+demoMoney(amount)+'</p>'+
         '<p>من المحفظة <bdi dir="ltr">…'+escapeHtml(wallet.id.slice(-4))+'</bdi></p>';
@@ -1796,7 +1823,7 @@ if (state.token) {
       pos.cancel();posResult.replaceChildren();posForm.hidden=false;
     }));
   }
-  posForm.addEventListener('submit',event=>{
+  posForm.addEventListener('submit',async event=>{
     event.preventDefault();
     if(!state.token||root.dataset.currentPage!=='merchant-sale'||pos.pending)return;
     const wallet=demoPaymentWallet(),method=posMethod.value,amount=normalizePosDigits(posAmount.value);
@@ -1807,7 +1834,14 @@ if (state.token) {
     if(method==='number'&&normalizePosDigits(posCustomer.value)!==posFixture.customerNo){
       posResult.textContent='استخدم رقم العميل التجريبي الظاهر في الشاشة.';return;
     }
-    const retry=demoPendingPayments.has(JSON.stringify({walletId:wallet.id,kind:'pos',method,amountMinor:amount}));
+    const draftSession=state.session;
+    let retry;
+    try{retry=await hasPendingDemoPayment({walletId:wallet.id,kind:'pos',method,amountMinor:amount});}catch{
+      if(draftSession===state.session)posResult.textContent='تعذّر تجهيز البيع التجريبي بأمان.';return;
+    }
+    if(draftSession!==state.session||!state.token||root.dataset.currentPage!=='merchant-sale'||pos.pending||
+      posMethod.value!==method||normalizePosDigits(posAmount.value)!==amount||
+      method==='number'&&normalizePosDigits(posCustomer.value)!==posFixture.customerNo)return;
     if(!retry&&BigInt(amount)>BigInt(wallet.balanceMinor)){posResult.textContent='رصيد المحفظة التجريبي غير كافٍ.';return;}
     const sale=Object.freeze({ref:'POS-DEMO-'+crypto.randomUUID(),method,total:BigInt(amount),walletId:wallet.id,
       merchant:posFixture.merchant,merchantNo:posFixture.merchantNo});

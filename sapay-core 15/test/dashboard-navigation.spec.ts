@@ -10,6 +10,7 @@
 // (PR #26, "restore iPhone dashboard broken by detached card lookups"); it
 // needs a real DOM (not the stub in helpers/browser-harness.ts, which never
 // models detachment and so cannot catch this) to reproduce.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
@@ -19,6 +20,9 @@ function loadRealDom(setup = '') {
   const html = readFileSync(join(publicDir, 'index.html'), 'utf8');
   const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'https://sapay.test/' });
   dom.window.scrollTo = () => undefined;
+  Object.defineProperty(dom.window,'TextEncoder',{value:TextEncoder});
+  Object.defineProperty(dom.window.crypto,'subtle',{value:{digest:async (_:string,data:Uint8Array)=>
+    new Uint8Array(createHash('sha256').update(data).digest()).buffer}});
   const appJs = readFileSync(join(publicDir, 'app.js'), 'utf8');
   dom.window.eval(appJs + '\n' + setup);
   return dom;
@@ -157,6 +161,7 @@ describe('public/app.js multi-page installer on a real DOM (issue #58)', () => {
     (d.getElementById('simPhone') as HTMLInputElement).value='0900004321';
     (d.getElementById('simAmount') as HTMLInputElement).value='125';
     d.getElementById('serviceSimulation')!.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+    await new Promise<void>(resolve=>setImmediate(resolve));
     click('#simReview button.primary');
     await new Promise<void>(resolve=>setImmediate(resolve));
     const ref='bill-posted-fixture';
@@ -198,6 +203,7 @@ describe('public/app.js multi-page installer on a real DOM (issue #58)', () => {
     const amount=d.getElementById('simAmount') as HTMLInputElement;
     phone.value='0900004321';amount.value='125';
     d.getElementById('serviceSimulation')!.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+    await new Promise<void>(resolve=>setImmediate(resolve));
     const stale=d.querySelector<HTMLElement>('#simReview button.primary')!;
     expect(stale).not.toBeNull();
     expect(JSON.stringify(history.state)).not.toContain("0900004321");

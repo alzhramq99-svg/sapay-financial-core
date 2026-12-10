@@ -648,3 +648,62 @@ test('an absent or insufficient SDG wallet cannot submit a bill or POS debit', a
   assert.match(app.byId('posResult').textContent,/أنشئ محفظة/);
   assert.equal(app.pending.length,0);
 });
+
+test('a demo bill with a lost response keeps its reference after sign-out and sign-in', async () => {
+  const app=loadApp();
+  const openBill=async(token:string,balanceMinor:string)=>{
+    await app.login('demo@example.test',token,'user-demo');
+    await app.serveDashboard(token,[{...testWallet,balanceMinor}]);
+    show(app,'bill-detail');
+    app.byId('simType').value='water';
+    app.byId('simProvider').value='فاتورة مياه تجريبية';
+    app.byId('simAmount').value='125';
+    await app.byId('serviceSimulation').dispatch('submit');
+    const button=[...app.created].reverse().find(e=>e.textContent==='تأكيد خصم تجريبي')!;
+    assert.ok(button);
+    const click=button.dispatch('click');await app.flush();
+    return { click, request:app.take('/demo/payments',token) };
+  };
+  const first=await openBill('token-before','1000');
+  first.request.reject(new Error('response lost after the demo debit posted'));
+  await first.click;
+  runInContext('logout(false)',app.context);
+  const retry=await openBill('token-after','875');
+  retry.request.reject(new Error('end fixture'));
+  await retry.click;
+  assert.equal(first.request.init.headers['Idempotency-Key'],retry.request.init.headers['Idempotency-Key']);
+});
+
+test('lost POS response can be retried after reopening the app, even when the balance was already deducted', async () => {
+  const durableStorage=new Map<string,string>();
+  const open=async(token:string,balanceMinor:string)=>{
+    const app=loadApp({durableStorage});
+    await app.login('fixture@example.test',token,'user-demo');
+    await app.serveDashboard(token,[{...testWallet,balanceMinor}]);
+    app.byId('appView').dataset.currentPage='merchant-sale';
+    app.byId('posAmount').value='250';
+    app.byId('posMethod').value='qr';
+    await app.byId('posForm').dispatch('submit');
+    const review=app.created.find(e=>e.textContent==='محاكاة مسح QR')!;assert.ok(review);
+    await review.dispatch('click');
+    const button=app.created.find(e=>e.textContent==='تأكيد البيع التجريبي')!;assert.ok(button);
+    const done=button.dispatch('click');await app.flush();
+    return {app,done,request:app.take('/demo/payments',token)};
+  };
+  const first=await open('before','250');
+  first.request.reject(new Error('fixture response loss'));await first.done;
+  const persisted=Array.from(durableStorage.values()).join('');
+  assert.match(persisted,/[0-9a-f]{64}/);
+  assert.doesNotMatch(persisted,/source-1234|amountMinor|phoneSuffix|walletId|fixture@example/);
+  const retry=await open('after','0');
+  assert.equal(retry.request.init.headers['Idempotency-Key'],first.request.init.headers['Idempotency-Key']);
+  assert.equal(retry.request.init.body,first.request.init.body);
+  const createdAt=new Date().toISOString();
+  const draft=JSON.parse(retry.request.init.body);
+  retry.request.resolve({status:201,body:{status:'COMPLETED',journalEntryId:demoReceiptId,amountMinor:'250',remainingMinor:'0',createdAt,idempotentReplay:true}});
+  await retry.app.flush();
+  await retry.app.serveDashboard('after',[{...testWallet,balanceMinor:'0'}],[{id:demoReceiptId,type:'DEMO_POS',status:'POSTED',createdAt,metadata:{...draft,remainingMinor:'0'},postings:[{side:'CREDIT',amountMinor:'250',currency:'SDG'}]}]);
+  await retry.done;
+  assert.equal(durableStorage.get('sapay_pending_demo_retries_v2'),'[]');
+  assert.ok(retry.app.byId('posResult').innerHTML.includes(demoReceiptId));
+});
