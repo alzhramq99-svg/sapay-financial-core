@@ -33,3 +33,83 @@ workflows:
     artifacts:
       - "build/ios/ipa/*.ipa"
       - "/tmp/xcodebuild_logs/*.log"
+
+  sapay-upload-existing-28:
+    name: SApay 28 (Upload Existing IPA Only)
+    max_build_duration: 8
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: SApay Codemagic
+    environment:
+      node: 22
+      groups:
+        - sapay_upload_28_once
+    scripts:
+      - name: Check SApay identity, existing builds and automatic distribution
+        script: |
+          set -eu
+          node --input-type=module <<'NODE'
+          import { sign } from 'node:crypto';
+          const origin = 'https://api.appstoreconnect.apple.com';
+          const appId = '6840018069';
+          const { APP_STORE_CONNECT_KEY_IDENTIFIER: kid, APP_STORE_CONNECT_ISSUER_ID: iss,
+                  APP_STORE_CONNECT_PRIVATE_KEY: privateKey } = process.env;
+          function stop(message) {
+            console.error(message);
+            process.exit(1);
+          }
+          if (!kid || !iss || !privateKey) stop('Existing Apple integration was not injected; upload skipped.');
+          const enc = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+          const iat = Math.floor(Date.now() / 1000);
+          const claims = enc({ alg: 'ES256', kid, typ: 'JWT' }) + '.' + enc({ iss, iat, exp: iat + 180, aud: 'appstoreconnect-v1' });
+          let jwt;
+          try {
+            const key = privateKey.includes('BEGIN PRIVATE KEY') ? privateKey.replace(/\\n/g, '\n') : Buffer.from(privateKey, 'base64').toString('utf8');
+            jwt = claims + '.' + sign('sha256', Buffer.from(claims), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+          } catch { stop('Could not use existing Apple integration; upload skipped.'); }
+          async function get(path) {
+            const url = new URL(path, origin);
+            if (url.origin !== origin || url.username || url.password) stop('Unexpected Apple page URL; upload skipped.');
+            let res;
+            try { res = await fetch(url, { headers: { Authorization: 'Bearer ' + jwt }, redirect: 'error', signal: AbortSignal.timeout(15000) }); }
+            catch { stop('Apple preflight network failure; upload skipped.'); }
+            if (!res.ok) stop('Apple preflight HTTP ' + res.status + '; upload skipped.');
+            try { return await res.json(); } catch { stop('Invalid Apple preflight response; upload skipped.'); }
+          }
+          const { data: app } = await get('/v1/apps/' + appId + '?fields%5Bapps%5D=bundleId');
+          if (app?.id !== appId || app?.attributes?.bundleId !== 'Com.saadaligroup.sapay')
+            stop('Apple app does not match SApay; upload skipped.');
+          const builds = await get('/v1/builds?filter%5Bapp%5D=' + appId + '&filter%5Bversion%5D=28&fields%5Bbuilds%5D=version,processingState');
+          if (!Array.isArray(builds.data)) stop('Could not validate existing Apple builds; upload skipped.');
+          if (builds.data.length || builds.links?.next) {
+            const state = builds.data[0]?.attributes?.processingState;
+            stop('Build 28 already in App Store Connect (' + (['PROCESSING','VALID','FAILED','INVALID'].includes(state) ? state : 'status unavailable') + '); no duplicate upload.');
+          }
+          let path = '/v1/apps/' + appId + '/betaGroups?fields%5BbetaGroups%5D=hasAccessToAllBuilds&limit=200';
+          for (let i = 0; path; i++) {
+            if (i === 10) stop('Could not read all distribution settings; upload skipped.');
+            const groups = await get(path);
+            if (!Array.isArray(groups.data) || !groups.data.every(g => g?.attributes?.hasAccessToAllBuilds === false))
+              stop('Automatic distribution is enabled or cannot be ruled out; upload skipped.');
+            path = groups.links?.next;
+          }
+          console.log('Apple app verified. Build 28 not present. No automatic distribution groups.');
+          NODE
+      - name: Retrieve and verify the previously signed build 28
+        script: |
+          set -eu
+          case "${SAPAY_UPLOAD28_ARTIFACT_URL:-}" in
+            https://api.codemagic.io/artifacts/*/App.ipa) ;;
+            *) echo 'Missing verified build artifact source; upload skipped.'; exit 1 ;;
+          esac
+          mkdir -p upload28
+          curl --fail --silent --location --proto '=https' --proto-redir '=https' --max-time 55 \
+            --output upload28/App.ipa "$SAPAY_UPLOAD28_ARTIFACT_URL" || { echo 'Codemagic artifact download failed; upload skipped.'; exit 1; }
+          printf '%s  %s\n' 'de83901230d685f529bd4df008b0bb36d9d603f5bdd08c21f5b3c79e8ee0923a' 'upload28/App.ipa' | shasum -a 256 -c -
+    artifacts:
+      - upload28/App.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
