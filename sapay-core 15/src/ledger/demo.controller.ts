@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { AuthGuard } from '../auth/auth.guard';
 import { PostgresLedgerService } from '../database/postgres-ledger.service';
@@ -7,6 +7,11 @@ type AuthRequest = Request & { user: { userId: string } };
 @UseGuards(AuthGuard)
 export class DemoController {
   constructor(private readonly ledger: PostgresLedgerService) {}
+  @Post('payments')
+  payment(@Req() req: AuthRequest, @Headers('idempotency-key') key: string | undefined,
+    @Body() body: { walletId: string; amountMinor: string; kind: string; method?: string; provider?: string; phoneSuffix?: string }) {
+    return this.ledger.demoPayment({...body, userId:req.user.userId, idempotencyKey:key??''});
+  }
   @Post('wallets')
   createWallet(@Req() req: AuthRequest, @Body() body: { currency: string }) {
     return this.ledger.createWallet(req.user.userId, body?.currency);
