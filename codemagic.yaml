@@ -48,53 +48,137 @@ workflows:
       - name: Check SApay identity, existing builds and automatic distribution
         script: |
           set -eu
-          node --input-type=module <<'NODE'
-          import { sign } from 'node:crypto';
-          const origin = 'https://api.appstoreconnect.apple.com';
-          const appId = '6840018069';
-          const { APP_STORE_CONNECT_KEY_IDENTIFIER: kid, APP_STORE_CONNECT_ISSUER_ID: iss,
-                  APP_STORE_CONNECT_PRIVATE_KEY: privateKey } = process.env;
-          function stop(message) {
-            console.error(message);
-            process.exit(1);
-          }
-          if (!kid || !iss || !privateKey) stop('Existing Apple integration was not injected; upload skipped.');
-          const enc = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
-          const iat = Math.floor(Date.now() / 1000);
-          const claims = enc({ alg: 'ES256', kid, typ: 'JWT' }) + '.' + enc({ iss, iat, exp: iat + 180, aud: 'appstoreconnect-v1' });
-          let jwt;
-          try {
-            const key = privateKey.includes('BEGIN PRIVATE KEY') ? privateKey.replace(/\\n/g, '\n') : Buffer.from(privateKey, 'base64').toString('utf8');
-            jwt = claims + '.' + sign('sha256', Buffer.from(claims), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
-          } catch { stop('Could not use existing Apple integration; upload skipped.'); }
-          async function get(path) {
-            const url = new URL(path, origin);
-            if (url.origin !== origin || url.username || url.password) stop('Unexpected Apple page URL; upload skipped.');
-            let res;
-            try { res = await fetch(url, { headers: { Authorization: 'Bearer ' + jwt }, redirect: 'error', signal: AbortSignal.timeout(15000) }); }
-            catch { stop('Apple preflight network failure; upload skipped.'); }
-            if (!res.ok) stop('Apple preflight HTTP ' + res.status + '; upload skipped.');
-            try { return await res.json(); } catch { stop('Invalid Apple preflight response; upload skipped.'); }
-          }
-          const { data: app } = await get('/v1/apps/' + appId + '?fields%5Bapps%5D=bundleId');
-          if (app?.id !== appId || app?.attributes?.bundleId !== 'Com.saadaligroup.sapay')
-            stop('Apple app does not match SApay; upload skipped.');
-          const builds = await get('/v1/builds?filter%5Bapp%5D=' + appId + '&filter%5Bversion%5D=28&fields%5Bbuilds%5D=version,processingState');
-          if (!Array.isArray(builds.data)) stop('Could not validate existing Apple builds; upload skipped.');
-          if (builds.data.length || builds.links?.next) {
-            const state = builds.data[0]?.attributes?.processingState;
-            stop('Build 28 already in App Store Connect (' + (['PROCESSING','VALID','FAILED','INVALID'].includes(state) ? state : 'status unavailable') + '); no duplicate upload.');
-          }
-          let path = '/v1/apps/' + appId + '/betaGroups?fields%5BbetaGroups%5D=hasAccessToAllBuilds&limit=200';
-          for (let i = 0; path; i++) {
-            if (i === 10) stop('Could not read all distribution settings; upload skipped.');
-            const groups = await get(path);
-            if (!Array.isArray(groups.data) || !groups.data.every(g => g?.attributes?.hasAccessToAllBuilds === false))
-              stop('Automatic distribution is enabled or cannot be ruled out; upload skipped.');
-            path = groups.links?.next;
-          }
-          console.log('Apple app verified. Build 28 not present. No automatic distribution groups.');
-          NODE
+          tool="$(command -v app-store-connect)" || { echo 'Official Codemagic Apple CLI unavailable; upload skipped.'; exit 1; }
+          first="$(head -n 1 "$tool")"
+          py=python3
+          case "$first" in
+            '#!'/*/python| '#!'/*/python3| '#!'/*/python3.[0-9]*) py="${first#\#!}" ;;
+          esac
+          "$py" - <<'PYTHON'
+          import base64
+          import logging
+          import os
+          import sys
+          from pathlib import Path
+          from urllib.parse import urljoin, urlsplit
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.error import HTTPError
+          import json
+          import re
+
+          def stop(message):
+              print(message + '; upload skipped.', file=sys.stderr)
+              raise SystemExit(1)
+
+          logging.disable(logging.CRITICAL)
+          try:
+              from codemagic.apple.app_store_connect.api_client import AppStoreConnectApiClient
+              from cryptography.hazmat.primitives import serialization
+              from cryptography.hazmat.primitives.asymmetric import ec
+          except Exception:
+              stop('Official Codemagic Apple client unavailable')
+
+          def candidates(value):
+              value = value.strip().lstrip('\ufeff')
+              if value.startswith('"'):
+                  try:
+                      decoded = json.loads(value)
+                      if isinstance(decoded, str):
+                          value = decoded.strip()
+                  except ValueError:
+                      pass
+              path = value.removeprefix('@file:')
+              if len(path) < 512 and re.fullmatch(r'/[A-Za-z0-9_./ -]+\.(?:p8|pem)', path):
+                  try:
+                      with Path(path).open('rb') as handle:
+                          yield handle.read(16384)
+                  except OSError:
+                      pass
+              yield value.replace(r'\r\n', '\n').replace(r'\n', '\n').encode()
+              try:
+                  compact = ''.join(value.split())
+                  binary = base64.b64decode(compact + '=' * (-len(compact) % 4), altchars=b'-_', validate=True)
+                  yield binary
+                  try:
+                      yield binary.decode().replace(r'\r\n', '\n').replace(r'\n', '\n').encode()
+                  except UnicodeError:
+                      pass
+              except ValueError:
+                  pass
+
+          raw = os.environ.get('APP_STORE_CONNECT_PRIVATE_KEY', '')
+          kid = os.environ.get('APP_STORE_CONNECT_KEY_IDENTIFIER', '').strip()
+          issuer = os.environ.get('APP_STORE_CONNECT_ISSUER_ID', '').strip()
+          if not all((raw, kid, issuer)):
+              stop('Existing Codemagic Apple integration did not provide credentials')
+
+          key = None
+          for value in candidates(raw):
+              for loader in (serialization.load_pem_private_key, serialization.load_der_private_key):
+                  try:
+                      parsed = loader(value, password=None)
+                      if isinstance(parsed, ec.EllipticCurvePrivateKey) and isinstance(parsed.curve, ec.SECP256R1):
+                          key = parsed.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                     serialization.NoEncryption()).decode()
+                          break
+                  except Exception:
+                      continue
+              if key:
+                  break
+          if not key:
+              stop('Existing integration did not provide a usable Apple signing credential')
+          try:
+              client = AppStoreConnectApiClient(kid, issuer, key, enable_jwt_cache=False)
+              headers = client.generate_auth_headers()
+          except Exception:
+              stop('Official Apple client could not authenticate with the configured integration')
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          opener = build_opener(NoRedirect())
+          origin = 'https://api.appstoreconnect.apple.com/'
+          app_id = '6840018069'
+
+          def get(path):
+              url = urljoin(origin, path)
+              uri = urlsplit(url)
+              if uri.scheme != 'https' or uri.netloc != 'api.appstoreconnect.apple.com':
+                  stop('Unexpected Apple pagination destination')
+              try:
+                  with opener.open(Request(url, headers=headers), timeout=15) as response:
+                      result = json.load(response)
+                  if not isinstance(result, dict):
+                      stop('Invalid response from Apple')
+                  return result
+              except HTTPError as error:
+                  stop(f'Apple preflight returned HTTP {error.code}')
+              except Exception:
+                  stop('Apple preflight request failed')
+
+          app = get(f'/v1/apps/{app_id}?fields%5Bapps%5D=bundleId').get('data') or {}
+          if app.get('id') != app_id or app.get('attributes', {}).get('bundleId') != 'Com.saadaligroup.sapay':
+              stop('Apple app does not match SApay')
+          builds = get(f'/v1/builds?filter%5Bapp%5D={app_id}&filter%5Bversion%5D=28&fields%5Bbuilds%5D=version,processingState')
+          if not isinstance(builds.get('data'), list):
+              stop('Could not validate existing Apple builds')
+          if builds['data'] or (builds.get('links') or {}).get('next'):
+              stop('Build 28 is already present or could not be ruled out')
+          path = f'/v1/apps/{app_id}/betaGroups?fields%5BbetaGroups%5D=hasAccessToAllBuilds&limit=200'
+          for _ in range(10):
+              groups = get(path)
+              if not isinstance(groups.get('data'), list) or not all(
+                  row.get('attributes', {}).get('hasAccessToAllBuilds') is False for row in groups['data']
+              ):
+                  stop('Automatic distribution is on or could not be ruled out')
+              path = (groups.get('links') or {}).get('next')
+              if not path:
+                  break
+          else:
+              stop('Could not verify all distribution groups')
+          print('SApay verified; build 28 absent; automatic distribution disabled for all groups.')
+          PYTHON
       - name: Retrieve and verify the previously signed build 28
         script: |
           set -eu
