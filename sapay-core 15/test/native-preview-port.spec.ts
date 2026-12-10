@@ -9,6 +9,28 @@ const show = (app: ReturnType<typeof loadApp>, key: string) => {
   app.byId('appView').dispatchEvent(new Event('sapay:data'));
 };
 
+const testWallet={id:'source-1234',currency:'SDG',balanceMinor:'10000'};
+const demoReceiptId='91fcaa52-fc46-418d-ab91-884db5769dc9';
+const completeDemoPayment=async(app:ReturnType<typeof loadApp>,button:(typeof app.created)[number],token='test-token',
+  wallet=testWallet, prior:unknown[]=[])=>{
+  const first=button.dispatch('click');
+  await app.flush();
+  const request=app.take('/demo/payments',token);
+  const draft=JSON.parse(request.init.body);
+  const amountMinor=draft.amountMinor;
+  const remainingMinor=String(BigInt(wallet.balanceMinor)-BigInt(amountMinor));
+  const createdAt=new Date().toISOString();
+  const posted={id:demoReceiptId,type:draft.kind==='pos'?'DEMO_POS':'DEMO_BILL',status:'POSTED',createdAt,
+    metadata:{...draft,remainingMinor},postings:[{side:'CREDIT',amountMinor,currency:'SDG'}]};
+  await button.dispatch('click');
+  assert.equal(app.pending.filter(c=>c.url.endsWith('/demo/payments')).length,0);
+  request.resolve({status:201,body:{status:'COMPLETED',journalEntryId:posted.id,amountMinor,remainingMinor,createdAt}});
+  await app.flush();
+  await app.serveDashboard(token,[{...wallet,balanceMinor:remainingMinor}],[posted,...prior]);
+  await first;
+  return {request,posted};
+};
+
 test('dashboard, statistics, and customer card use the same authenticated wallet totals', async () => {
   const app = loadApp();
   await app.login('demo@example.test', 'test-token', 'test-user');
@@ -129,156 +151,62 @@ test('A4 and reopening use the same posted receipt without another transfer', as
   assert.equal(runInContext("receiptFromJournal({...journalRows[0],status:'PENDING'})",app.context),null);
 });
 
-test('bill simulations only deduct after approval and record one masked receipt per confirmation', () => {
-  const app=loadApp();
-  const result=runInContext(`
-    (() => {
-      let i=0;
-      const bill=makeBillSimulation(()=>String(++i),()=>new Date('2026-12-07T06:00:00Z'));
-      const invalid=bill.review('telecom','زين','125','123');
-      const {draft}=bill.review('telecom','زين','125','0900001234');
-      const before=bill.balance;
-      const receipt=bill.confirm(draft);
-      const duplicate=bill.confirm(draft);
-      const insufficient=bill.review('water','المياه','10000');
-      return [Boolean(invalid.error),before,bill.balance,receipt.phoneSuffix,receipt.reference,
-        receipt.recordedAt,bill.receipts.length,duplicate===null,Boolean(insufficient.error),
-        !Object.values(receipt).includes('0900001234')].join(',');
-    })()
-  `,app.context);
-  assert.equal(result,'true,10000,9875,1234,BILL-DEMO-1,2026-12-07T06:00:00.000Z,1,true,true,true');
-  assert.equal(app.pending.length,0);
-});
-test('bill categories are isolated from external transfers; stale and cancelled approvals do not deduct', () => {
-  const app=loadApp();
-  const result=runInContext(`
-    (() => {
-      let i=0;
-      const bill=makeBillSimulation(()=>String(++i));
-      const allowed=['electricity','water','telecom','internet','government','education'];
-      const approved=allowed.map(kind=>bill.confirm(bill.review(kind,kind,'1','0900000000').draft));
-      const denied=['bank','international'].every(kind=>!!bill.review(kind,kind,'1').error);
-      const cancelled=bill.review('education','جامعة الخرطوم','125').draft;
-      bill.cancel();
-      const effect=bill.confirm(cancelled);
-      const stale=bill.review('education','جامعة الخرطوم','100').draft;
-      const current=bill.review('internet','زين','80').draft;
-      const staleEffect=bill.confirm(stale);
-      bill.confirm(current);
-      const beforeReset=bill.balance;
-      bill.reset();
-      return [approved.every(Boolean),denied,effect===null,staleEffect===null,beforeReset,bill.balance,bill.receipts.length].join(',');
-    })()
-  `,app.context);
-  assert.equal(result,'true,true,true,true,9914,10000,0');
-  assert.equal(app.pending.length,0);
-});
-
-test('bill payment form confirms once and writes a local receipt without touching the wallet API', async () => {
+test('bill confirmation posts one wallet debit and reopens the persisted masked receipt', async () => {
   const app=loadApp();
   await app.login('demo@example.test','test-token','user-demo');
-  await app.serveDashboard('test-token',[{id:'source-1234',currency:'SDG',balanceMinor:'875'}]);
-  const simulation=app.created.find(el=>el.className==='directory-panel sa-simulation');
-  assert.ok(simulation);
-  app.byId('appView').dataset.currentPage='bill-detail';
+  await app.serveDashboard('test-token',[testWallet]);
+  show(app,'bill-detail');
   app.byId('simType').value='telecom';
   app.byId('simProvider').value='زين';
   app.byId('simPhone').value='0900001234';
   app.byId('simAmount').value='125';
-  const walletBalance=app.byId('totalBalance').innerHTML;
   await app.byId('serviceSimulation').dispatch('submit');
-  const confirm=app.created.find(el=>el.textContent==='تأكيد خصم تجريبي');
-  assert.ok(confirm);
+  assert.equal(app.pending.length,0);
   assert.match(app.byId('billSimulationBalance').innerHTML,/10,000/);
-  await confirm.dispatch('click');
-  await confirm.dispatch('click');
+  const confirm=app.created.find(el=>el.textContent==='تأكيد خصم تجريبي')!;
+  const {request}=await completeDemoPayment(app,confirm);
+  assert.deepEqual(JSON.parse(request.init.body),{walletId:testWallet.id,kind:'telecom',provider:'زين',amountMinor:'125',phoneSuffix:'1234'});
+  assert.match(request.init.headers['Idempotency-Key'],/^[0-9a-f-]{36}$/);
+  assert.match(app.byId('totalBalance').innerHTML,/9,875/);
   assert.match(app.byId('billSimulationBalance').innerHTML,/9,875/);
-  assert.match(app.byId('simReview').innerHTML,/BILL-DEMO-/);
   assert.match(app.byId('simReview').innerHTML,/•••• 1234/);
-  assert.doesNotMatch(app.byId('simReview').innerHTML,/0900001234/);
-  assert.equal(app.byId('totalBalance').innerHTML,walletBalance);
-  assert.equal(app.pending.length,0);
-});
-
-
-test('bill history shows one session receipt even when the wallet journal cannot load', async () => {
-  const app=loadApp();
-  await app.login('fixture@example.test','token-test','fixture');
-  await app.serveDashboard('token-test',[{id:'wallet-1234',currency:'SDG',balanceMinor:'875'}]);
-  const billFilter=app.created.find(el=>el.dataset.historyFilter==='bill');
-  assert.ok(billFilter);
-  await billFilter.dispatch('click');
-  assert.match(app.byId('history').innerHTML,/لا توجد إيصالات فواتير في هذه الجلسة/);
-  const root=app.byId('appView');
-  root.dataset.currentPage='bill-detail';
-  app.byId('simType').value='telecom';
-  app.byId('simProvider').value='زين';
-  app.byId('simPhone').value='0900004321';
-  app.byId('simAmount').value='125';
-  const unchanged=app.byId('totalBalance').innerHTML;
-  await app.byId('serviceSimulation').dispatch('submit');
-  await billFilter.dispatch('click');
-  assert.doesNotMatch(app.byId('history').innerHTML,/BILL-DEMO-/);
-  const confirm=app.created.find(el=>el.textContent==='تأكيد خصم تجريبي');
-  assert.ok(confirm);
-  await confirm.dispatch('click');
-  await confirm.dispatch('click');
-  runInContext("void loadHistory()",app.context);
-  assert.match(app.byId('history').innerHTML,/BILL-DEMO-/);
-  app.take('/ledger/journals','token-test').resolve({status:503,body:{}});
-  await app.flush();
-  const history=app.byId('history').innerHTML;
-  const receipt=app.byId('simReview').innerHTML.match(/BILL-DEMO-[0-9a-f-]+/)?.[0];
-  assert.ok(receipt);
-  assert.equal(history.split(receipt).length-1,1);
-  assert.match(history,/زين/);
-  assert.match(history,/125 SDG/);
-  assert.match(history,/•••• 4321/);
-  assert.doesNotMatch(history,/0900004321|جارٍ تحميل السجل/);
-  assert.equal(app.byId('totalBalance').innerHTML,unchanged);
-  assert.equal(runInContext("buildWalletStatement(journalRows,state.wallets[0]).entries.length",app.context),0);
-  assert.equal(app.pending.length,0);
+  await app.created.find(el=>el.dataset.historyFilter==='bill')!.dispatch('click');
+  assert.ok(app.byId('history').innerHTML.includes(demoReceiptId));
+  assert.doesNotMatch(app.byId('history').innerHTML,/0900001234/);
+  assert.equal(runInContext('buildWalletStatement(journalRows,state.wallets[0]).charges',app.context),125n);
   runInContext('logout(false)',app.context);
-  assert.doesNotMatch(app.byId('history').innerHTML,/BILL-DEMO-/);
+  assert.ok(!app.byId('history').innerHTML.includes(demoReceiptId));
 });
 
-test('POS debits and credits once and keeps cancelled or pending sales out of the statement', () => {
+test('an uncertain bill confirmation retries the same debit and uses no separate balance', async () => {
   const app=loadApp();
-  const result=runInContext(`
-    (()=>{let i=0;let time='2026-12-07T21:59:00Z';
-      const pos=makePosSimulation(()=>String(++i),()=>new Date(time));
-      const first=pos.create('qr','100').sale;
-      const pendingRows=pos.statement().rows.length;
-      const firstRecord=pos.confirm(first);
-      const repeat=pos.confirm(first);
-      const wrongNumber=pos.create('number','8','0900000001');
-      const cancelled=pos.create('number','100','0900000000').sale;
-      pos.cancel();
-      const denied=pos.confirm(cancelled);
-      time='2026-12-07T22:00:00Z';
-      const second=pos.confirm(pos.create('nfc','25').sale);
-      const day1=pos.statement('2026-12-07','2026-12-07');
-      const day2=pos.statement('2026-12-08','2026-12-08');
-      const bad=pos.statement('2026-12-08','2026-12-07');
-      const snapshot=[pendingRows,firstRecord.ref,second.ref,repeat===null,Boolean(wrongNumber.error),denied===null,
-        pos.customer,pos.merchant,day1.sales,day2.sales,bad.rows.length,pos.statement().rows.length];
-      pos.reset();
-      return snapshot.concat(pos.customer,pos.merchant,pos.statement().rows.length).join(',');
-    })()
-  `,app.context);
-  assert.equal(result,'0,POS-DEMO-1,POS-DEMO-3,true,true,true,9875,125,100,25,0,2,10000,0,0');
-  assert.equal(app.pending.length,0);
+  await app.login('demo@example.test','test-token','user-demo');
+  await app.serveDashboard('test-token',[testWallet]);
+  show(app,'bill-detail');
+  app.byId('simType').value='water';app.byId('simProvider').value='فاتورة مياه تجريبية';
+  app.byId('simAmount').value='125';
+  await app.byId('serviceSimulation').dispatch('submit');
+  const button=app.created.find(el=>el.textContent==='تأكيد خصم تجريبي')!;
+  const first=button.dispatch('click');
+  await app.flush();
+  const req=app.take('/demo/payments','test-token');
+  req.reject(new Error('fixture network timeout'));
+  await first;
+  assert.doesNotMatch(app.byId('simReview').innerHTML,/إيصال/);
+  const {request}=await completeDemoPayment(app,button);
+  assert.equal(request.init.headers['Idempotency-Key'],req.init.headers['Idempotency-Key']);
+  assert.equal(request.init.body,req.init.body);
+  assert.match(app.byId('totalBalance').innerHTML,/9,875/);
 });
 
 test('merchant sale form follows QR review and approval, then exposes the same receipt in the merchant statement', async () => {
   const app=loadApp();
   await app.login('demo@example.test','test-token','user-demo');
-  await app.serveDashboard('test-token',[{id:'source-1234',currency:'SDG',balanceMinor:'875'}]);
+  await app.serveDashboard('test-token',[testWallet]);
   runInContext(readFileSync(join(__dirname,'../public/pos-qrcode.js'),'utf8'),app.context);
   app.byId('appView').dataset.currentPage='merchant-sale';
   app.byId('posAmount').value='125';
   app.byId('posMethod').value='qr';
-  const walletBalance=app.byId('totalBalance').innerHTML;
   await app.byId('posForm').dispatch('submit');
   assert.match(app.byId('posResult').innerHTML,/بانتظار تأكيد/);
   assert.match(app.byId('posBalances').innerHTML,/مبيعات اليوم<\/dt><dd><bdi dir="ltr">0 SDG/);
@@ -298,20 +226,18 @@ test('merchant sale form follows QR review and approval, then exposes the same r
   assert.match(app.byId('posResult').innerHTML,/125 SDG/);
   const confirm=app.created.find(el=>el.textContent==='تأكيد البيع التجريبي');
   assert.ok(confirm);
-  await confirm.dispatch('click');
-  await confirm.dispatch('click');
+  await completeDemoPayment(app,confirm);
   const receipt=app.byId('posResult').innerHTML;
-  const ref=receipt.match(/POS-DEMO-[0-9a-f-]+/)?.[0];
+  const ref=demoReceiptId;assert.ok(receipt.includes(ref));
   assert.ok(ref);
   assert.match(app.byId('posBalances').innerHTML,/9,875 SDG/);
   await app.byId('merchantStatementForm').dispatch('submit');
-  assert.equal(ref,pendingRef);
   assert.match(app.byId('posBalances').innerHTML,/مبيعات اليوم<\/dt><dd><bdi dir="ltr">125 SDG/);
   assert.match(app.byId('posBalances').innerHTML,/عمليات البيع المكتملة اليوم<\/dt><dd><bdi dir="ltr">1<\/bdi>/);
   assert.ok(app.byId('posStatement').innerHTML.includes(ref));
   assert.ok(app.byId('posStatement').innerHTML.includes('…'+ref.slice(-6)));
   assert.equal((app.byId('posStatement').innerHTML.match(/data-pos-receipt="/g)||[]).length,1);
-  assert.equal(app.byId('totalBalance').innerHTML,walletBalance);
+  assert.match(app.byId('totalBalance').innerHTML,/9,875/);
   assert.equal(app.pending.length,0);
 });
 
@@ -350,7 +276,7 @@ test('merchant A4 print preview sends the exact pending QR and cancellation neve
     }};
   `,app.context);
   await app.login('demo@example.test','test-token','user-demo');
-  await app.serveDashboard('test-token',[]);
+  await app.serveDashboard('test-token',[testWallet]);
   runInContext(readFileSync(join(__dirname,'../public/pos-qrcode.js'),'utf8'),app.context);
   app.byId('appView').dataset.currentPage='merchant-sale';
   app.byId('posAmount').value='125';
@@ -370,34 +296,10 @@ test('merchant A4 print preview sends the exact pending QR and cancellation neve
   assert.equal(app.pending.length,0);
 });
 
-test('POS receipt time and merchant statement select the same day across midnight', () => {
-  const app=loadApp();
-  const result=runInContext(`
-    (()=>{let time='2026-12-07T21:59:00.999Z',i=0;
-      const pos=makePosSimulation(()=>String(++i),()=>new Date(time));
-      const first=pos.confirm(pos.create('qr','100').sale);
-      time='2026-12-07T22:00:00.000Z';
-      const second=pos.confirm(pos.create('nfc','125').sale);
-      return [localDate(first.recordedAt,'merchant-receipt'),localDate(second.recordedAt,'merchant-receipt'),
-        pos.statement('2026-12-07','2026-12-07').rows[0].ref,
-        pos.statement('2026-12-08','2026-12-08').rows[0].ref].join('|');
-    })()
-  `,app.context);
-  assert.equal(result,'07/12/2026 23:59 (UTC+02)|08/12/2026 00:00 (UTC+02)|POS-DEMO-1|POS-DEMO-2');
-});
-
-test('POS rejects pasted separators and signs rather than changing the intended amount', () => {
-  const app=loadApp();
-  const result=runInContext(`
-    ['١,٢٣','-١٢٣','١٢٫٥','٠','١٢أ'].map(amount=>Boolean(makePosSimulation().create('qr',amount).error)).join(',')
-  `,app.context);
-  assert.equal(result,'true,true,true,true,true');
-});
-
 test('POS accepts Arabic digits and stale controls do not affect the current review', async () => {
   const app=loadApp();
   await app.login('demo@example.test','test-token','user-demo');
-  await app.serveDashboard('test-token',[]);
+  await app.serveDashboard('test-token',[testWallet]);
   app.byId('appView').dataset.currentPage='merchant-sale';
   app.byId('posAmount').value='١٢٥';
   app.byId('posCustomer').value='۰۹۰۰۰۰۰۰۰۰';
@@ -413,8 +315,7 @@ test('POS accepts Arabic digits and stale controls do not affect the current rev
   assert.equal(confirmations.length,1);
   const confirmation=confirmations[0];
   assert.ok(confirmation);
-  await confirmation.dispatch('click');
-  await confirmation.dispatch('click');
+  await completeDemoPayment(app,confirmation);
   assert.match(app.byId('posResult').innerHTML,/تم البيع التجريبي/);
   assert.match(app.byId('posResult').innerHTML,/data-sa-date-style="merchant-receipt"/);
   assert.match(app.byId('posBalances').innerHTML,/9,875 SDG/);
@@ -452,27 +353,6 @@ test('merchant statement shows a calendar and keeps the last applied period if n
   assert.equal(app.pending.length,0);
 });
 
-test('POS daily totals use only completed sales in the same date as the merchant statement', () => {
-  const app=loadApp();
-  const observed=runInContext(`
-    (()=>{let time='2026-12-07T21:59:59Z',i=0;
-      const pos=makePosSimulation(()=>String(++i),()=>new Date(time));
-      pos.confirm(pos.create('qr','5000').sale);
-      pos.create('nfc','125');
-      const previous=pos.today();
-      pos.cancel();
-      time='2026-12-07T22:00:00Z';
-      const empty=pos.today();
-      const sale=pos.create('qr','700').sale;
-      pos.confirm(sale);pos.confirm(sale);
-      const today=pos.today(), selected=pos.statement('2026-12-08','2026-12-08');
-      return [previous.sales,previous.rows.length,empty.sales,empty.rows.length,
-        today.sales,today.rows.length,selected.sales,selected.rows.length,today.balance].join(',');
-    })()
-  `,app.context);
-  assert.equal(observed,'5000,1,0,0,700,1,700,1,5700');
-});
-
 test('a confirmed POS sale prints its A4 receipt with the same statement reference without another sale', async () => {
   const app=loadApp({capacitor:{isNativePlatform:()=>true,getPlatform:()=> 'ios',Plugins:{}}});
   runInContext(`
@@ -482,15 +362,15 @@ test('a confirmed POS sale prints its A4 receipt with the same statement referen
     }};
   `,app.context);
   await app.login('demo@example.test','test-token','user-demo');
-  await app.serveDashboard('test-token',[]);
+  await app.serveDashboard('test-token',[testWallet]);
   app.byId('appView').dataset.currentPage='merchant-sale';
   app.byId('posAmount').value='125';
   app.byId('posMethod').value='nfc';
   await app.byId('posForm').dispatch('submit');
   assert.ok(!app.created.some(el=>el.className.includes('sa-pos-sale-paper')));
   await app.created.find(el=>el.textContent==='محاكاة لمس NFC')!.dispatch('click');
-  await app.created.find(el=>el.textContent==='تأكيد البيع التجريبي')!.dispatch('click');
-  const ref=app.byId('posResult').innerHTML.match(/POS-DEMO-[0-9a-f-]+/)?.[0];
+  await completeDemoPayment(app,app.created.find(el=>el.textContent==='تأكيد البيع التجريبي')!);
+  const ref=demoReceiptId;assert.ok(app.byId('posResult').innerHTML.includes(ref));
   assert.ok(ref);
   const paper=app.created.find(el=>el.className.includes('sa-pos-sale-paper'));
   const print=app.created.find(el=>el.textContent==='طباعة A4');
@@ -524,14 +404,14 @@ test('merchant statement reopens the selected completed sale without creating a 
     }};
   `,app.context);
   await app.login('demo@example.test','test-token','user-demo');
-  await app.serveDashboard('test-token',[]);
+  await app.serveDashboard('test-token',[testWallet]);
   app.byId('appView').dataset.currentPage='merchant-sale';
   app.byId('posAmount').value='250';
   app.byId('posMethod').value='nfc';
   await app.byId('posForm').dispatch('submit');
   await [...app.created].reverse().find(el=>el.textContent==='محاكاة لمس NFC')!.dispatch('click');
-  await [...app.created].reverse().find(el=>el.textContent==='تأكيد البيع التجريبي')!.dispatch('click');
-  const ref=app.byId('posResult').innerHTML.match(/POS-DEMO-[0-9a-f-]+/)?.[0];
+  await completeDemoPayment(app,[...app.created].reverse().find(el=>el.textContent==='تأكيد البيع التجريبي')!);
+  const ref=demoReceiptId;assert.ok(app.byId('posResult').innerHTML.includes(ref));
   assert.ok(ref);
   app.byId('appView').dataset.currentPage='merchant-statement';
   await app.byId('merchantStatementForm').dispatch('submit');
@@ -572,7 +452,7 @@ test('web A4 print sends only the chosen merchant sheet and clears it after prin
     window.print=()=>{webPrints.push({markup:posWebSheet.innerHTML,active:document.body.classList.contains('sa-pos-printing')});afterPrint();};
   `,app.context);
   await app.login('demo@example.test','test-token','user-demo');
-  await app.serveDashboard('test-token',[]);
+  await app.serveDashboard('test-token',[testWallet]);
   runInContext(readFileSync(join(__dirname,'../public/pos-qrcode.js'),'utf8'),app.context);
   app.byId('appView').dataset.currentPage='merchant-sale';
   app.byId('posAmount').value='125';
@@ -595,7 +475,7 @@ test('web A4 print sends only the chosen merchant sheet and clears it after prin
   await app.created.find(el=>el.textContent==='محاكاة مسح QR')!.dispatch('click');
   await printQR.dispatch('click');
   assert.equal(runInContext('webPrints.length',app.context),1);
-  await app.created.find(el=>el.textContent==='تأكيد البيع التجريبي')!.dispatch('click');
+  await completeDemoPayment(app,app.created.find(el=>el.textContent==='تأكيد البيع التجريبي')!);
   const salePaper=app.created.find(el=>el.className.includes('sa-pos-sale-paper'))!;
   const printSale=[...app.created].reverse().find(el=>el.textContent==='طباعة A4')!;
   salePaper.open=true;
@@ -614,7 +494,7 @@ test('web A4 print sends only the chosen merchant sheet and clears it after prin
 test('merchant reference copies the full verified ID while showing only the last six by default', async () => {
   const app=loadApp();
   await app.login('demo@example.test','test-token','user-demo');
-  await app.serveDashboard('test-token',[]);
+  await app.serveDashboard('test-token',[testWallet]);
   runInContext(`let copied=[]; navigator.clipboard.writeText=async text=>{copied.push(text)};`,app.context);
   app.byId('appView').dataset.currentPage='merchant-sale';
   app.byId('posAmount').value='5000';
@@ -730,4 +610,41 @@ test('a demo sender name is captured once for the 125 SDG receipt and cannot lea
   runInContext('logout(false)',app.context);
   assert.equal(app.byId('receiptSenderName').textContent,'');
   assert.ok(![...app.storage.values()].some(value=>value.includes(name)));
+});
+
+test('merchant statement and wallet statement read the same posted sales across Sudan midnight', () => {
+  const app=loadApp();
+  const r=runInContext(`
+    state.wallets=[{id:'owned',currency:'SDG',status:'ACTIVE',balanceMinor:'9775'}];
+    const demoRow=(id,amountMinor,createdAt,status='POSTED',walletId='owned')=>({
+      id,type:'DEMO_POS',status,createdAt,metadata:{walletId,method:'qr'},postings:[{side:'CREDIT',amountMinor,currency:'SDG'}]
+    });
+    journalRows=[demoRow('one','100','2026-12-07T21:59:59Z'), demoRow('two','125','2026-12-07T22:00:00Z'),
+      demoRow('pending','25','2026-12-07T22:00:00Z','PENDING'),demoRow('foreign','400','2026-12-07T22:00:00Z','POSTED','other')];
+    const wallet=state.wallets[0];
+    [localDate(journalRows[0].createdAt,'merchant-receipt'),posStatement('2026-12-07','2026-12-07').sales,
+      posStatement('2026-12-08','2026-12-08').rows[0].ref,posStatement().balance,
+      buildWalletStatement(journalRows,wallet,'2026-12-08','2026-12-08').charges].join('|');
+  `,app.context);
+  assert.equal(r,'07/12/2026 23:59 (UTC+02)|100|two|225|125');
+});
+
+test('an absent or insufficient SDG wallet cannot submit a bill or POS debit', async () => {
+  const app=loadApp();
+  await app.login('demo@example.test','test-token','user-demo');
+  await app.serveDashboard('test-token',[{...testWallet,balanceMinor:'100'},{id:'other',currency:'USD',balanceMinor:'10000'}]);
+  show(app,'bill-detail');
+  app.byId('simType').value='water';app.byId('simProvider').value='فاتورة مياه تجريبية';app.byId('simAmount').value='125';
+  await app.byId('serviceSimulation').dispatch('submit');
+  assert.match(app.byId('simReview').textContent,/غير كاف/);
+  show(app,'merchant-sale');
+  for(const val of ['١,٢٣','-١٢٣','١٢٫٥','٠','١٢أ','125']){
+    app.byId('posAmount').value=val;
+    await app.byId('posForm').dispatch('submit');
+    assert.match(app.byId('posResult').textContent,/صحيح|غير كاف/);
+  }
+  runInContext("state.wallets=state.wallets.filter(w=>w.currency==='USD')",app.context);
+  await app.byId('posForm').dispatch('submit');
+  assert.match(app.byId('posResult').textContent,/أنشئ محفظة/);
+  assert.equal(app.pending.length,0);
 });

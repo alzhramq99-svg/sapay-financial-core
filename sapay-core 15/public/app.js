@@ -270,6 +270,7 @@ function logout(show = true) {
   senderSnapshots.clear();
   try { sessionStorage.removeItem(senderSnapshotKey); } catch { /* optional storage */ }
   pendingTransfers.clear();
+  demoPendingPayments.clear();saveDemoPending();
   savePendingTransfers();
   $('actionSubmit').disabled = false;
   journalRows = []; journalFilter = 'all'; journalError = ''; journalPending = true; receipt = null;
@@ -366,7 +367,7 @@ function renderWallets() {
   root.querySelectorAll('[data-send]').forEach(btn => btn.addEventListener('click', () => openAction('transfer', btn.dataset.send)));
 }
 function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-const journalLabels = {DEMO_CREDIT:'شحن رصيد تجريبي',TRANSFER:'تحويل بين محافظ',EXTERNAL_TRANSFER:'محاكاة تحويل خارجي'};
+const journalLabels = {DEMO_CREDIT:'شحن رصيد تجريبي',TRANSFER:'تحويل بين محافظ',EXTERNAL_TRANSFER:'محاكاة تحويل خارجي',DEMO_BILL:'فاتورة تجريبية',DEMO_POS:'شراء تجريبي من التاجر'};
 let journalRows = [];
 let journalFilter = 'all';
 let journalError = '';
@@ -428,31 +429,49 @@ function rememberRecipient(result, destination) {
 const demoBillKinds=Object.freeze({
   electricity:'الكهرباء',water:'المياه',telecom:'الاتصالات',internet:'الإنترنت',government:'الخدمات الحكومية',education:'رسوم الجامعات'
 });
-function makeBillSimulation(nextReference=()=>crypto.randomUUID(),now=()=>new Date()) {
-  const opening=10000n;
-  let balance=opening, draft=null, receipts=[];
-  const reset=()=>{balance=opening;draft=null;receipts=[];};
-  function review(kind,provider,amount,phone='') {
-    draft=null;
-    if(!Object.hasOwn(demoBillKinds,kind)||!provider||typeof amount!=='string'||!/^[1-9][0-9]{0,11}$/.test(amount)) return {error:'أدخل بيانات المحاكاة بشكل صحيح.'};
-    if(kind==='telecom'&&!/^0[0-9]{9}$/.test(phone))return {error:'أدخل رقمًا تجريبيًا من 10 أرقام يبدأ بصفر.'};
-    const value=BigInt(amount);
-    if(value>balance)return {error:'رصيد محاكاة الفواتير غير كافٍ.'};
-    draft=Object.freeze({kind,provider,amount:value,phoneSuffix:kind==='telecom'?phone.slice(-4):'',remaining:balance-value});
-    return {draft};
-  }
-  function confirm(approved) {
-    if(!draft||draft!==approved)return null;
-    const receipt=Object.freeze({...draft,reference:'BILL-DEMO-'+nextReference(),recordedAt:now().toISOString()});
-    draft=null;
-    balance=receipt.remaining;
-    receipts.unshift(receipt);
-    return receipt;
-  }
-  return {get balance(){return balance;},get receipts(){return [...receipts];},review,confirm,reset,cancel:()=>{draft=null;}};
+const demoPaymentStorage='sapay_pending_demo_payments';
+const demoPendingPayments=new Map();
+function demoPaymentWallet(){
+  // Select the oldest active SDG wallet consistently for bills and POS.
+  return state.wallets.filter(w=>w.currency==='SDG'&&w.status==='ACTIVE'&&/^\d+$/.test(w.balanceMinor))
+    .sort((a,b)=>String(a.createdAt??'').localeCompare(String(b.createdAt??''))||a.id.localeCompare(b.id))[0];
 }
-
-const billDemo=makeBillSimulation();
+function saveDemoPending(){
+  try{sessionStorage.setItem(demoPaymentStorage,JSON.stringify([...demoPendingPayments]));}catch{/* optional browser storage */}
+}
+try {
+  for(const [body,id] of JSON.parse(sessionStorage.getItem(demoPaymentStorage)||'[]').slice(0,40))
+    if(typeof body==='string'&&typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)) demoPendingPayments.set(body,id);
+} catch{/* invalid browser storage */}
+async function payDemoWallet(input) {
+  const session=state.session;
+  const body=JSON.stringify(input);
+  let key=demoPendingPayments.get(body);
+  if(!key){
+    if(demoPendingPayments.size>=40)throw new Error('راجع العمليات المعلّقة قبل بدء عملية جديدة.');
+    key=crypto.randomUUID();demoPendingPayments.set(body,key);saveDemoPending();
+  }
+  try{
+    const result=await api('/demo/payments',{method:'POST',headers:{'Idempotency-Key':key},body});
+    if(!state.token||session!==state.session)return null;
+    if(result?.status!=='COMPLETED'||typeof result.journalEntryId!=='string'||!result.journalEntryId||
+      result.amountMinor!==input.amountMinor||!/^\d+$/.test(result.remainingMinor)||!statementDay(result.createdAt))
+      throw Object.assign(new Error('تعذّر تأكيد الخصم. أعد تأكيد العملية نفسها دون تغيير البيانات.'),{uncertain:true});
+    demoPendingPayments.delete(body);saveDemoPending();
+    return result;
+  }catch(error){
+    if(!state.token||session!==state.session)return null;
+    if(error.uncertain||error.transport||!error.status||error.status>=500||[408,409,429].includes(error.status))
+      throw new Error('تعذّر تأكيد الخصم. أعد تأكيد العملية نفسها دون تغيير البيانات.');
+    demoPendingPayments.delete(body);saveDemoPending();
+    if(error.status===404)throw new Error('الدفع التجريبي غير متاح لهذا الحساب أو الخادم.');
+    throw error;
+  }
+}
+function demoPaymentRows(type){
+  return journalRows.filter(row=>row?.type===type&&row.status==='POSTED'&&
+    state.wallets.some(w=>w.id===row.metadata?.walletId));
+}
 function demoMoney(amount) {
   return '<bdi dir="ltr">'+money(amount)+' SDG</bdi>';
 }
@@ -461,17 +480,23 @@ function billReceiptMarkup(receipt) {
     '<div><dt>الجهة أو الخدمة التجريبية</dt><dd>'+escapeHtml(receipt.provider)+'</dd></div>'+
     (receipt.phoneSuffix?'<div><dt>رقم الهاتف التجريبي</dt><dd><bdi dir="ltr">•••• '+receipt.phoneSuffix+'</bdi></dd></div>':'')+
     '<div><dt>المبلغ المخصوم من رصيد المحاكاة</dt><dd>'+demoMoney(receipt.amount)+'</dd></div>'+
-    '<div><dt>رصيد المحاكاة بعد العملية</dt><dd>'+demoMoney(receipt.remaining)+'</dd></div>'+
+    (receipt.remaining!=null?'<div><dt>رصيد المحفظة بعد العملية</dt><dd>'+demoMoney(receipt.remaining)+'</dd></div>':'')+
     '<div><dt>وقت تسجيل العملية</dt><dd>'+dateMarkup(new Date(receipt.recordedAt),'receipt')+'</dd></div>'+
     '<div><dt>مرجع العملية</dt><dd><bdi dir="ltr">'+escapeHtml(receipt.reference)+'</bdi></dd></div></dl>';
 }
 function billReceiptListMarkup() {
-  return billDemo.receipts.slice(0,50).map(receipt=>'<details><summary>'+escapeHtml(receipt.provider)+' · '+demoMoney(receipt.amount)+
-    '</summary>'+billReceiptMarkup(receipt)+'</details>').join('')||'<p>لا توجد إيصالات فواتير في هذه الجلسة.</p>';
+  if(journalError)return '<p>'+escapeHtml(journalError)+'</p>';
+  if(journalPending)return '<p>جارٍ تحديث الإيصالات…</p>';
+  return demoPaymentRows('DEMO_BILL').flatMap(row=>{
+    const m=row.metadata;const amount=row.postings?.find(p=>p.side==='CREDIT')?.amountMinor;
+    return typeof amount==='string'&&Object.hasOwn(demoBillKinds,m.kind)?[{kind:m.kind,provider:m.provider,
+      phoneSuffix:m.phoneSuffix,amount,remaining:m.remainingMinor,reference:row.id,recordedAt:row.createdAt}]:[];
+  }).slice(0,50).map(receipt=>'<details><summary>'+escapeHtml(receipt.provider)+' · '+demoMoney(receipt.amount)+
+    '</summary>'+billReceiptMarkup(receipt)+'</details>').join('')||'<p>لا توجد إيصالات فواتير حتى الآن.</p>';
 }
 
 const posMethods=Object.freeze({qr:'عرض QR',nfc:'محاكاة NFC',number:'رقم العميل'});
-const posFixture=Object.freeze({merchant:'متجر SApay التجريبي',merchantNo:'700001',customerNo:'0900000000',customerOpening:10000n});
+const posFixture=Object.freeze({merchant:'متجر SApay التجريبي',merchantNo:'700001',customerNo:'0900000000'});
 // Wallet, POS and reports use the same Sudan UTC+02 demo clock, independent of the device timezone.
 function sudanTimestamp(value) {
   const shifted=new Date(new Date(value).getTime()+7_200_000);
@@ -485,49 +510,18 @@ function posReceiptTime(value) {
 function normalizePosDigits(value) {
   return value.replace(/[٠-٩۰-۹]/g,digit=>String(digit.charCodeAt(0)-(digit<='٩'?0x660:0x6f0))).trim();
 }
-function makePosSimulation(nextReference=()=>crypto.randomUUID(),now=()=>new Date()) {
-  let customer=posFixture.customerOpening, merchant=0n, pending=null, records=[], seen=new Set();
-  const reset=()=>{customer=posFixture.customerOpening;merchant=0n;pending=null;records=[];seen=new Set();};
-  function create(method,amount,customerNo='') {
-    if(pending)return {error:'أكمل العملية الحالية أو ألغها أولًا.'};
-    const normalized=typeof amount==='string'?normalizePosDigits(amount):'';
-    if(!Object.hasOwn(posMethods,method)||!/^[1-9][0-9]{0,11}$/.test(normalized))return {error:'أدخل مبلغ البيع الصحيح.'};
-    if(method==='number'&&(typeof customerNo!=='string'||normalizePosDigits(customerNo)!==posFixture.customerNo))return {error:'استخدم رقم العميل التجريبي الظاهر في الشاشة.'};
-    const total=BigInt(normalized);
-    if(total>250000n)return {error:'المبلغ يتجاوز سقف العملية التجريبية.'};
-    if(total>customer)return {error:'رصيد العميل في المحاكاة غير كافٍ.'};
-    const ref='POS-DEMO-'+nextReference();
-    if(seen.has(ref))return {error:'تعذّر إنشاء مرجع جديد. حاول مرة أخرى.'};
-    seen.add(ref);
-    pending=Object.freeze({ref,method,total,merchant:posFixture.merchant,merchantNo:posFixture.merchantNo});
-    return {sale:pending};
-  }
-  function confirm(sale) {
-    if(!pending||sale!==pending||sale.total>customer)return null;
-    const recordedAt=now().toISOString();
-    const nextCustomer=customer-sale.total,nextMerchant=merchant+sale.total;
-    const receipt=Object.freeze({...sale,recordedAt,customerAfter:nextCustomer,merchantAfter:nextMerchant});
-    customer=nextCustomer;
-    merchant=nextMerchant;
-    pending=null;
-    records.unshift(receipt);
-    return receipt;
-  }
-  function statement(from='',to='') {
-    const rows=from&&to&&from>to ? [] : records.filter(row=>{
-      const date=posDay(row.recordedAt);
-      return date&&(!from||date>=from)&&(!to||date<=to);
-    });
-    return {rows,sales:rows.reduce((a,b)=>a+b.total,0n),balance:merchant};
-  }
-  function today() {
-    const day=posDay(now());
-    return statement(day,day);
-  }
-  return {create,confirm,statement,today,reset,cancel:()=>{pending=null;},
-    get customer(){return customer;},get merchant(){return merchant;},get pending(){return pending;}};
+const settledPosRows=()=>demoPaymentRows('DEMO_POS').flatMap(row=>{
+  const m=row.metadata;const amount=row.postings?.find(p=>p.side==='CREDIT')?.amountMinor;
+  return Object.hasOwn(posMethods,m.method)&&/^\d+$/.test(amount)?[{
+    ref:row.id,method:m.method,total:BigInt(amount),merchant:posFixture.merchant,merchantNo:posFixture.merchantNo,recordedAt:row.createdAt,
+  }]:[];
+});
+function posStatement(from='',to=''){
+  const all=settledPosRows();
+  const sum=rows=>rows.reduce((total,row)=>total+row.total,0n);
+  const rows=all.filter(row=>{const day=posDay(row.recordedAt);return day&&(!from||day>=from)&&(!to||day<=to);});
+  return {rows,sales:sum(rows),balance:sum(all)};
 }
-
 function statementDay(date) {
   return sudanTimestamp(date).slice(0,10);
 }
@@ -542,6 +536,7 @@ function buildWalletStatement(rows,wallet,from='',to='') {
     const m=row.metadata;
     let side;
     if(row.type==='DEMO_CREDIT' && m?.walletId===wallet.id) side='DEBIT';
+    if((row.type==='DEMO_BILL'||row.type==='DEMO_POS') && m?.walletId===wallet.id) side='CREDIT';
     if(row.type==='TRANSFER') {
       if(m?.fromWalletId===wallet.id && m?.toWalletId!==wallet.id) side='CREDIT';
       if(m?.toWalletId===wallet.id && m?.fromWalletId!==wallet.id) side='DEBIT';
@@ -566,6 +561,9 @@ function historyDirection(row) {
   const {walletId,fromWalletId,toWalletId}=row.metadata||{};
   if(row.type==='DEMO_CREDIT'){
     return typeof walletId==='string'&&state.wallets.some(wallet=>wallet.id===walletId)?'credit':'';
+  }
+  if(row.type==='DEMO_BILL'||row.type==='DEMO_POS'){
+    return state.wallets.some(wallet=>wallet.id===walletId)?'debit':'';
   }
   if(row.type!=='TRANSFER'&&row.type!=='EXTERNAL_TRANSFER')return '';
   const fromOwn=state.wallets.some(wallet=>wallet.id===fromWalletId);
@@ -600,10 +598,8 @@ function renderHistory() {
   const filterButtons = document.querySelectorAll('[data-history-filter]');
   filterButtons.forEach(button => button.setAttribute('aria-pressed',String(button.dataset.historyFilter===journalFilter)));
   const root=$('history');
-  // Local bill receipts are scoped to this signed-in demo session. They
-  // are available even when the wallet journal cannot be fetched.
   if(journalFilter==='bill'){
-    root.innerHTML=state.token?'<div class="sa-bill-history"><p class="sa-detail">محاكاة فقط. لا خصم من المحفظة ولا سداد لأي جهة.</p>'+
+    root.innerHTML=state.token?'<div class="sa-bill-history"><p class="sa-detail">محاكاة فقط. يُخصم من رصيد المحفظة التجريبي ولا يُسدّد لأي جهة.</p>'+
       '<div>'+billReceiptListMarkup()+'</div></div>':'';
     return;
   }
@@ -1407,8 +1403,10 @@ if (state.token) {
   pages.services.append(billHistory);
   const billHistoryBody=billHistory.querySelector('div');
   function renderBillBalance() {
-    billBalance.innerHTML='<span>رصيد محاكاة الفواتير</span>'+demoMoney(billDemo.balance)+
-      '<small>رصيد تجريبي منفصل عن المحفظة، داخل هذه الجلسة فقط.</small>';
+    const wallet=demoPaymentWallet();
+    billBalance.innerHTML=wallet?'<span>رصيد محفظة الدفع التجريبي</span>'+demoMoney(wallet.balanceMinor)+
+      '<small>المحفظة بالجنيه السوداني · <bdi dir="ltr">…'+escapeHtml(wallet.id.slice(-4))+'</bdi></small>':
+      '<span>أنشئ محفظة بالجنيه السوداني واشحنها تجريبيًا قبل الدفع.</span>';
   }
   function renderBillHistory() {
     billHistoryBody.innerHTML=billReceiptListMarkup();
@@ -1418,7 +1416,6 @@ if (state.token) {
   function paintSimulation(key, destination) {
     if(!Object.hasOwn(simOptions,key)) return;
     const external=externalTypes.includes(key);
-    billDemo.cancel();
     billBalance.hidden=external;
     if(!external)renderBillBalance();
     simPhoneWrap.hidden=key!=='telecom';
@@ -1478,7 +1475,7 @@ if (state.token) {
   simProvider.addEventListener('change',()=>{
     if(simulation.parentElement===governmentSlot) simulation.querySelector('#simTitle').textContent=simProvider.value;
   });
-  const clearBillDraft=()=>{billDemo.cancel();simReview.replaceChildren();};
+  const clearBillDraft=()=>{simReview.replaceChildren();};
   for(const control of [simPhone,simProvider,simAmount]) {
     control.addEventListener('input',clearBillDraft);
     control.addEventListener('change',clearBillDraft);
@@ -1488,28 +1485,45 @@ if (state.token) {
     const amount=simAmount.value;
     simReview.replaceChildren();
     const kind=simType.value;
-    billDemo.cancel();
     if(!/^[1-9][0-9]{0,11}$/.test(amount) || !Object.hasOwn(simOptions,kind) || !simOptions[kind].includes(simProvider.value)){
       simReview.textContent='أدخل بيانات المحاكاة بشكل صحيح.';return;
     }
     if(!externalTypes.includes(kind)){
-      const {draft,error}=billDemo.review(kind,simProvider.value,amount,simPhone.value.trim());
-      if(!draft){simReview.textContent=error;return;}
-      simReview.innerHTML='<p>'+escapeHtml(draft.provider)+' · '+demoMoney(draft.amount)+'</p>'+
-        '<p>رصيد المحاكاة بعد العملية: '+demoMoney(draft.remaining)+'</p>';
+      if(!state.token)return;
+      const wallet=demoPaymentWallet();
+      if(!wallet){simReview.textContent='أنشئ محفظة بالجنيه السوداني أولًا.';return;}
+      const phone=simPhone.value.trim();
+      if(kind==='telecom'&&!/^0[0-9]{9}$/.test(phone)){simReview.textContent='أدخل رقمًا تجريبيًا من 10 أرقام يبدأ بصفر.';return;}
+      const draft={walletId:wallet.id,kind,provider:simProvider.value,amountMinor:amount,
+        ...(kind==='telecom'?{phoneSuffix:phone.slice(-4)}:{})};
+      const retry=demoPendingPayments.has(JSON.stringify(draft));
+      if(!retry&&BigInt(amount)>BigInt(wallet.balanceMinor)){simReview.textContent='رصيد المحفظة التجريبي غير كافٍ.';return;}
+      simReview.innerHTML='<p>'+escapeHtml(draft.provider)+' · '+demoMoney(amount)+'</p>'+
+        '<p>من المحفظة <bdi dir="ltr">…'+escapeHtml(wallet.id.slice(-4))+'</bdi></p>';
       const confirm=document.createElement('button');confirm.type='button';confirm.className='primary';confirm.textContent='تأكيد خصم تجريبي';
       const cancel=document.createElement('button');cancel.type='button';cancel.className='outline-btn';cancel.textContent='إلغاء';
       const session=state.session;
-      confirm.addEventListener('click',()=>{
-        if(!state.token||session!==state.session||root.dataset.currentPage!==(kind==='government'?'government-detail':'bill-detail'))return;
-        const receipt=billDemo.confirm(draft);
-        if(!receipt)return;
-        renderBillBalance();renderBillHistory();
-        simAmount.value='';simPhone.value='';
-        simReview.innerHTML='<h4>إيصال فاتورة تجريبي</h4><p>لم تُرسل أموال إلى أي جهة.</p>'+billReceiptMarkup(receipt);
-      },{once:true});
+      const feedback=document.createElement('p');feedback.setAttribute('role','status');
+      const current=()=>Boolean(state.token)&&session===state.session&&confirm.isConnected&&
+        root.dataset.currentPage===(kind==='government'?'government-detail':'bill-detail');
+      confirm.addEventListener('click',async()=>{
+        if(!current()||confirm.disabled)return;
+        confirm.disabled=cancel.disabled=true;
+        feedback.textContent='جارٍ التحقق من الخصم التجريبي…';
+        try{
+          const result=await payDemoWallet(draft);
+          if(!result)return;
+          if(current()){
+            simAmount.value='';simPhone.value='';
+            const receipt={...draft,amount,remaining:result.remainingMinor,reference:result.journalEntryId,recordedAt:result.createdAt};
+            simReview.innerHTML='<h4>إيصال فاتورة تجريبي</h4><p>لم تُرسل أموال إلى أي جهة.</p>'+billReceiptMarkup(receipt);
+          }
+          await refreshData();
+        }catch(error){if(current())feedback.textContent=error.message;}
+        finally{if(current())confirm.disabled=cancel.disabled=false;}
+      });
       cancel.addEventListener('click',clearBillDraft,{once:true});
-      simReview.append(confirm,cancel);
+      simReview.append(confirm,cancel,feedback);
       return;
     }
     const details=document.createElement('p'); details.textContent=simProvider.value+' · '+money(amount)+' وحدة افتراضية · لا خصم أو إرسال.';
@@ -1518,7 +1532,7 @@ if (state.token) {
     simReview.append(details,confirm);
   });
   root.addEventListener('sapay:logout',()=>{
-    billDemo.reset();billHistory.open=false;renderBillHistory();
+    billHistory.open=false;renderBillHistory();
     setTransferMode('internal');paintSimulation('electricity');go('home');
   });
   const publicInstitutions=['جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا','جامعة النيلين','جامعة بحري','جامعة أم درمان الإسلامية','جامعة الجزيرة','جامعة وادي النيل','جامعة شندي','جامعة كسلا','جامعة القضارف','جامعة البحر الأحمر','جامعة دنقلا','جامعة سنار','جامعة النيل الأزرق','جامعة كردفان','جامعة الفاشر','جامعة زالنجي','جامعة نيالا','جامعة بخت الرضا','جامعة القرآن الكريم والعلوم الإسلامية','جامعة الإمام المهدي','جامعة غرب كردفان','جامعة الدلنج','جامعة شرق كردفان','جامعة الجنينة','جامعة الضعين','جامعة المناقل','جامعة مروي التكنولوجية','جامعة السودان المفتوحة'];
@@ -1544,10 +1558,12 @@ if (state.token) {
     simAmount.focus();
   });
 
-  const pos=makePosSimulation();
+  let pendingSale=null;
+  const pos={get pending(){return pendingSale;},cancel(){pendingSale=null;},statement:posStatement,
+    today(){const day=posDay(new Date());return posStatement(day,day);}};
   const merchantPage=pages['merchant-sale'], merchantStatement=pages['merchant-statement'];
   const posMoney=amount=>'<bdi dir="ltr">'+money(amount)+' SDG</bdi>';
-  const posNotice='<p class="sa-detail">هذه محاكاة محلية في هذه الجلسة. لا تتغير أرصدة المحفظة ولا تتم مدفوعات حقيقية.</p>';
+  const posNotice='<p class="sa-detail">هذه محاكاة تستخدم رصيد المحفظة التجريبية فقط. لا تتم مدفوعات حقيقية.</p>';
   const shop='<p>'+posFixture.merchant+'</p><p>رقم التاجر التجريبي: <bdi dir="ltr">'+posFixture.merchantNo+'</bdi></p>';
   merchantPage.innerHTML=screenTitle('نقطة البيع التجريبية','account')+posNotice+
     '<section class="panel sa-pos-section">'+shop+'<div id="posBalances"></div>'+
@@ -1593,8 +1609,8 @@ if (state.token) {
     const today=pos.today();
     posGet('posBalances').innerHTML='<dl class="sa-statement-totals"><div><dt>مبيعات اليوم</dt><dd>'+posMoney(today.sales)+'</dd></div>'+
       '<div><dt>عمليات البيع المكتملة اليوم</dt><dd><bdi dir="ltr">'+today.rows.length+'</bdi></dd></div>'+
-      '<div><dt>رصيد العميل في المحاكاة</dt><dd>'+posMoney(pos.customer)+'</dd></div>'+
-      '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+posMoney(pos.merchant)+'</dd></div></dl>';
+      '<div><dt>رصيد العميل في المحاكاة</dt><dd>'+(demoPaymentWallet()?posMoney(demoPaymentWallet().balanceMinor):'—')+'</dd></div>'+
+      '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+posMoney(posStatement().balance)+'</dd></div></dl>';
   }
   async function copyPosReference(event) {
     const button=event.target.closest?.('[data-copy-pos-ref]');
@@ -1622,6 +1638,7 @@ if (state.token) {
   function renderMerchantStatement() {
     clearStatementPaper();
     if(!state.token){statementOutput.replaceChildren();return;}
+    if(journalError){statementOutput.textContent=journalError;return;}
     const {from,to}=posApplied;
     const range=(label,day)=>day?'<span>'+label+' <bdi dir="ltr">'+escapeHtml(statementDate(day))+'</bdi></span>':'';
     const period=from||to?'<p class="sa-detail">'+[range('من تاريخ',from),range('إلى تاريخ',to)].filter(Boolean).join(' · ')+'</p>':'';
@@ -1708,7 +1725,7 @@ if (state.token) {
     completedPaper=null;
     posForm.hidden=true;
     posResult.innerHTML='<h3 class="sa-title">بانتظار تأكيد العميل التجريبي</h3>'+shop+'<p>'+posMoney(sale.total)+'</p>'+
-      '<p class="sa-detail">مرجع العملية</p>'+posRefDetails(sale.ref);
+      '<p class="sa-detail">مرجع طلب البيع</p>'+posRefDetails(sale.ref);
     const session=state.session;
     let phase='pending';
     const isCurrent=()=>Boolean(state.token)&&state.session===session&&pos.pending===sale&&root.dataset.currentPage==='merchant-sale';
@@ -1737,12 +1754,28 @@ if (state.token) {
       if(!isCurrent()||phase!=='pending')return;
       phase='review';
       posResult.innerHTML='<h3 class="sa-title">راجع البيع قبل التأكيد</h3>'+shop+'<p>'+posMoney(sale.total)+'</p>'+
-        '<p class="sa-detail">تأكيد محاكاة فقط، لا تُطلب بيانات حقيقية أو بصمة.</p>';
-      posResult.append(posButton('تأكيد البيع التجريبي','primary',()=>{
-        if(!isCurrent()||phase!=='review')return;
-        const receipt=pos.confirm(sale);
-        if(!receipt)return;
-        renderPosBalances();renderMerchantStatement();
+        '<p class="sa-detail">الخصم من المحفظة التجريبية <bdi dir="ltr">…'+escapeHtml(sale.walletId.slice(-4))+'</bdi>. لا تُطلب بيانات حقيقية.</p>';
+      const feedback=document.createElement('p');feedback.setAttribute('role','status');
+      const confirm=posButton('تأكيد البيع التجريبي','primary',async()=>{
+        if(!isCurrent()||phase!=='review'||confirm.disabled)return;
+        phase='posting';confirm.disabled=cancel.disabled=true;
+        feedback.textContent='جارٍ التحقق من الخصم التجريبي…';
+        let result;
+        try{
+          result=await payDemoWallet({walletId:sale.walletId,kind:'pos',method:sale.method,amountMinor:sale.total.toString()});
+        }catch(error){
+          phase='review';confirm.disabled=cancel.disabled=false;
+          if(isCurrent())feedback.textContent=error.message;
+          return;
+        }
+        if(!result)return;
+        const showResult=isCurrent();
+        if(state.session===session&&pos.pending===sale)pos.cancel();
+        if(!showResult){
+          if(state.session===session){posResult.replaceChildren();posForm.hidden=false;await refreshData();}
+          return;
+        }
+        const receipt={...sale,ref:result.journalEntryId,recordedAt:result.createdAt};
         posResult.innerHTML='<h3 class="sa-title">تم البيع التجريبي</h3>'+posReceipt(receipt);
         completedPaper=createSaleReceiptA4(receipt,paper=>completedPaper===paper&&Boolean(state.token)&&
           state.session===session&&root.dataset.currentPage==='merchant-sale');
@@ -1751,10 +1784,13 @@ if (state.token) {
           completedPaper=null;
           posResult.replaceChildren();posForm.hidden=false;posAmount.focus();
         }));
-      }),posButton('إلغاء','outline-btn',()=>{
+        await refreshData();
+      });
+      const cancel=posButton('إلغاء','outline-btn',()=>{
         if(!isCurrent()||phase!=='review')return;
         pos.cancel();posResult.replaceChildren();posForm.hidden=false;
-      }));
+      });
+      posResult.append(confirm,cancel,feedback);
     }),posButton('إلغاء','outline-btn',()=>{
       if(!isCurrent()||phase!=='pending')return;
       pos.cancel();posResult.replaceChildren();posForm.hidden=false;
@@ -1763,8 +1799,19 @@ if (state.token) {
   posForm.addEventListener('submit',event=>{
     event.preventDefault();
     if(!state.token||root.dataset.currentPage!=='merchant-sale'||pos.pending)return;
-    const {sale,error}=pos.create(posMethod.value,posAmount.value.trim(),posCustomer.value.trim());
-    if(!sale){posResult.textContent=error;return;}
+    const wallet=demoPaymentWallet(),method=posMethod.value,amount=normalizePosDigits(posAmount.value);
+    if(!wallet){posResult.textContent='أنشئ محفظة بالجنيه السوداني أولًا.';return;}
+    if(!Object.hasOwn(posMethods,method)||!/^[1-9][0-9]{0,11}$/.test(amount)||BigInt(amount)>250000n){
+      posResult.textContent='أدخل مبلغًا صحيحًا ضمن سقف العملية التجريبية.';return;
+    }
+    if(method==='number'&&normalizePosDigits(posCustomer.value)!==posFixture.customerNo){
+      posResult.textContent='استخدم رقم العميل التجريبي الظاهر في الشاشة.';return;
+    }
+    const retry=demoPendingPayments.has(JSON.stringify({walletId:wallet.id,kind:'pos',method,amountMinor:amount}));
+    if(!retry&&BigInt(amount)>BigInt(wallet.balanceMinor)){posResult.textContent='رصيد المحفظة التجريبي غير كافٍ.';return;}
+    const sale=Object.freeze({ref:'POS-DEMO-'+crypto.randomUUID(),method,total:BigInt(amount),walletId:wallet.id,
+      merchant:posFixture.merchant,merchantNo:posFixture.merchantNo});
+    pendingSale=sale;
     posAmount.value='';posCustomer.value='';
     displayPendingSale(sale);
   });
@@ -1772,9 +1819,13 @@ if (state.token) {
     completedPaper=null;
     clearStatementPaper();
     clearPosWebA4();
-    pos.reset();posForm.reset();posForm.hidden=false;posMethod.value='qr';posAmount.value='';posCustomer.value='';posFields();
+    pos.cancel();posForm.reset();posForm.hidden=false;posMethod.value='qr';posAmount.value='';posCustomer.value='';posFields();
     posFrom.value='';posTo.value='';posApplied={from:'',to:''};setPosDateError('');
     statementOutput.replaceChildren();posResult.replaceChildren();renderPosBalances();
+  });
+  root.addEventListener('sapay:data',()=>{
+    renderBillBalance();renderBillHistory();renderPosBalances();
+    if(!journalPending&&root.dataset.currentPage==='merchant-statement')renderMerchantStatement();
   });
   posMethod.value='qr';posFields();renderPosBalances();
 

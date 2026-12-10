@@ -130,10 +130,23 @@ describe('public/app.js multi-page installer on a real DOM (issue #58)', () => {
   it('opens a paid demo bill receipt from the existing Operations tab in a real DOM', async () => {
     const dom=loadRealDom(`
       state.token='demo-fixture';
+      const wallet={id:'owned-1234',currency:'SDG',status:'ACTIVE',balanceMinor:'10000'};
+      state.wallets=[wallet];
+      let row;
       window.requests=[];
       window.fetch=async (url,init)=>{
         window.requests.push([url,init.method || 'GET']);
-        return {ok:false,status:503,json:async ()=>({})};
+        const ok=(body,status=200)=>({ok:true,status,json:async()=>body});
+        if(url.endsWith('/demo/payments')){
+          const m=JSON.parse(init.body);
+          row={id:'bill-posted-fixture',type:'DEMO_BILL',status:'POSTED',createdAt:'2026-12-09T19:00:00Z',
+            metadata:{...m,remainingMinor:'9875'},postings:[{side:'CREDIT',amountMinor:'125',currency:'SDG'}]};
+          return ok({status:'COMPLETED',journalEntryId:row.id,amountMinor:'125',remainingMinor:'9875',createdAt:row.createdAt},201);
+        }
+        if(url.endsWith('/demo/wallets'))return ok([wallet]);
+        if(url.endsWith('/demo/wallets/owned-1234'))return ok({...wallet,balanceMinor:row?'9875':'10000'});
+        if(url.endsWith('/ledger/journals'))return ok(row?[row]:[]);
+        return {ok:false,status:503,json:async()=>({})};
       };
     `);
     const d=dom.window.document;
@@ -145,8 +158,9 @@ describe('public/app.js multi-page installer on a real DOM (issue #58)', () => {
     (d.getElementById('simAmount') as HTMLInputElement).value='125';
     d.getElementById('serviceSimulation')!.dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
     click('#simReview button.primary');
-    const ref=d.getElementById('simReview')!.textContent!.match(/BILL-DEMO-[0-9a-f-]+/)?.[0];
-    expect(ref).toBeTruthy();
+    await new Promise<void>(resolve=>setImmediate(resolve));
+    const ref='bill-posted-fixture';
+    expect(d.getElementById('simReview')!.textContent).toContain(ref);
     click('.app-nav [data-page="history"]');
     click('[data-history-filter="bill"]');
     await new Promise<void>(resolve=>setImmediate(resolve));
@@ -159,12 +173,12 @@ describe('public/app.js multi-page installer on a real DOM (issue #58)', () => {
     expect(receipt.textContent).toContain(ref);
     expect(receipt.textContent).toContain('125 SDG');
     expect(receipt.textContent).not.toContain('0900004321');
-    expect((dom.window as any).requests.every(([,method]:[string,string])=>method==='GET')).toBe(true);
+    expect((dom.window as any).requests.filter(([,method]:[string,string])=>method==='POST')).toHaveLength(1);
     dom.window.close();
   });
 
   it('preserves bill and government navigation with browser Back/Forward and clears abandoned drafts', async () => {
-    const dom=loadRealDom("state.token='demo-navigation';");
+    const dom=loadRealDom("state.token='demo-navigation';state.wallets=[{id:'owned-1234',currency:'SDG',status:'ACTIVE',balanceMinor:'10000'}];");
     const d=dom.window.document;
     const current=()=>d.getElementById('appView')!.dataset.currentPage;
     const click=(selector:string)=>{const el=d.querySelector<HTMLElement>(selector);expect(el).not.toBeNull();el!.click();};

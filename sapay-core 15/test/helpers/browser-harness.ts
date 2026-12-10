@@ -20,6 +20,7 @@ export class FakeElement {
   type = '';
   hidden = false;
   disabled = false;
+  isConnected = true;
   open = false;
   minLength = 0;
   autocomplete = '';
@@ -175,12 +176,12 @@ export function loadApp(options: { biometric?: unknown; capacitor?: unknown; sto
   };
 
   /** Answers the full dashboard load (wallet list, each wallet, journals) for one token. */
-  const serveDashboard = async (token: string, wallets: Array<{ id: string; currency: string; balanceMinor: string }>) => {
+  const serveDashboard = async (token: string, wallets: Array<{ id: string; currency: string; balanceMinor: string }>, journals: unknown[] = []) => {
     take('/demo/wallets', token).resolve({ status: 200, body: wallets.map(({ id, currency }) => ({ id, currency })) });
     await flush();
-    for (const w of wallets) take('/demo/wallets/' + encodeURIComponent(w.id), token).resolve({ status: 200, body: w });
+    for (const w of wallets) take('/demo/wallets/' + encodeURIComponent(w.id), token).resolve({ status: 200, body: { status:'ACTIVE', ...w } });
     await flush();
-    take('/ledger/journals', token).resolve({ status: 200, body: [] });
+    take('/ledger/journals', token).resolve({ status: 200, body: journals });
     await flush();
   };
 
