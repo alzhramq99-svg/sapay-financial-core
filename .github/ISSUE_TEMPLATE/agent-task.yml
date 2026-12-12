@@ -1,0 +1,45 @@
+name: Agent task (code)
+description: Code work done in this repository by Claude or ChatGPT/Codex
+title: "[task] "
+labels: ["status:todo"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a new screen or visual change, open a **Design request** first.
+        Lovable never works in this repository (AGENTS.md §2a).
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Assigned agent (builder)
+      description: Also add the matching label agent:claude or agent:chatgpt
+      options:
+        - Claude (backend, CI, mobile, porting approved designs)
+        - ChatGPT / Codex (tests, docs, copy)
+    validations:
+      required: true
+  - type: input
+    id: design_issue
+    attributes:
+      label: Approved design issue (UI work only)
+      description: "e.g. #84 — must carry the design:approved label"
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should exist when this is done?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      value: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes / dependencies

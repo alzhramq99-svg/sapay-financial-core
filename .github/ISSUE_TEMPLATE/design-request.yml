@@ -1,0 +1,41 @@
+name: Design request (Lovable)
+description: A UI prototype made in the Lovable project, then handed to Claude to implement
+title: "[design] "
+labels: ["agent:lovable", "status:todo"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Lovable works only in its own project ("SApay — Pro Development"). It does not create
+        branches or PRs here. After the owner adds `design:approved`, open an
+        **Agent task (code)** issue for Claude that links this issue (AGENTS.md §2a).
+  - type: textarea
+    id: screen
+    attributes:
+      label: Screen / flow
+      description: Which screen, and what should change for the user?
+    validations:
+      required: true
+  - type: textarea
+    id: prompt
+    attributes:
+      label: Prompt for Lovable
+      description: The exact text to paste into Lovable
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Design acceptance criteria
+      value: |
+        - [ ] Arabic (RTL) and English versions
+        - [ ] iPhone size first
+        - [ ] Loading, empty and error states
+        - [ ] "Simulated / تجريبي" notice still visible
+    validations:
+      required: true
+  - type: textarea
+    id: handoff
+    attributes:
+      label: Design hand-off (filled after Lovable finishes)
+      description: Preview link, screenshots, Lovable commit SHA, components/tokens used
