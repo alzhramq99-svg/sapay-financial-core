@@ -17,8 +17,8 @@
   <link rel="stylesheet" href="/handoff-theme.css?v=14">
   <script src="/runtime-config.js"></script>
   <script src="/biometric-bridge.js"></script>
-  <script src="/handoff-locale.js?v=14" defer></script>
-  <script src="/app.js?v=14" defer></script>
+  <script src="/handoff-locale.js?v=15" defer></script>
+  <script src="/app.js?v=15" defer></script>
   <script src="/sw-register.js" defer></script>
 </head>
 <body>
@@ -35,7 +35,7 @@
         <p>محفظتك الرقمية السودانية التجريبية.</p>
       </div>
       <section class="panel auth-panel">
-        <div class="tabs" role="tablist"><button class="tab active" id="loginTab" type="button">تسجيل الدخول</button><button class="tab" id="registerTab" type="button">حساب جديد</button></div>
+        <div class="tabs" role="tablist" id="authTabs"><button class="tab active" id="loginTab" type="button">تسجيل الدخول</button><button class="tab" id="registerTab" type="button">حساب جديد</button></div>
         <form id="authForm">
           <h2 id="authTitle">مرحبًا بعودتك</h2>
           <p id="authHint" class="muted">سجّل الدخول للوصول إلى محفظتك التجريبية.</p>
@@ -43,8 +43,26 @@
           <label for="password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="كلمة المرور"><button type="button" class="outline-btn" id="togglePassword" aria-controls="password" aria-pressed="false">إظهار كلمة المرور</button>
           <button class="primary full" id="authSubmit" type="submit">دخول آمن</button>
           <button class="biometric-login" id="faceIdLogin" type="button" hidden>◉ تسجيل الدخول باستخدام Face ID</button>
+          <button class="text-btn" id="forgotPasswordButton" type="button">نسيت كلمة المرور؟</button>
           <p id="biometricMessage" class="form-message" role="status" aria-live="polite"></p>
           <p id="authMessage" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+        <form id="forgotPasswordForm" hidden>
+          <h2>إعادة تعيين كلمة المرور</h2>
+          <label for="recoveryEmail">البريد الإلكتروني</label><input id="recoveryEmail" type="email" autocomplete="email" dir="ltr" maxlength="254" required>
+          <button id="forgotPasswordSubmit" class="primary full" type="submit">طلب تعليمات الاستعادة</button>
+          <button id="recoveryHasCode" class="text-btn" type="button">لديّ رمز الاستعادة</button>
+          <button id="forgotPasswordBack" class="text-btn" type="button">العودة لتسجيل الدخول</button>
+          <p id="forgotPasswordStatus" class="form-message" role="status"></p>
+        </form>
+        <form id="resetPasswordForm" hidden>
+          <h2>تعيين كلمة مرور جديدة</h2>
+          <label for="recoveryCode">رمز الاستعادة</label><input id="recoveryCode" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" dir="ltr" maxlength="43" required>
+          <label for="newRecoveryPassword">كلمة المرور الجديدة</label><input id="newRecoveryPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <label for="confirmRecoveryPassword">تأكيد كلمة المرور الجديدة</label><input id="confirmRecoveryPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <button id="resetPasswordSubmit" class="primary full" type="submit">تعيين كلمة المرور</button>
+          <button id="resetPasswordBack" class="text-btn" type="button">العودة لتسجيل الدخول</button>
+          <p id="resetPasswordStatus" class="form-message" role="status"></p>
         </form>
       </section>
       <div class="sa-auth-options"><label for="loginLanguage">اللغة</label><select id="loginLanguage" data-sapay-locale><option lang="ar" value="ar" data-i18n-raw>العربية</option><option lang="en" value="en" data-i18n-raw>English</option></select>

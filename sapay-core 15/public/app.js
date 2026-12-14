@@ -52,7 +52,7 @@ async function api(path, options = {}) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401 && requestToken && requestToken === state.token) logout(false);
-    throw new Error(data.message || 'تعذر إكمال الطلب. حاول مرة أخرى.');
+    throw Object.assign(new Error(data.message || 'تعذر إكمال الطلب. حاول مرة أخرى.'), { status: response.status });
   }
   return data;
 }
@@ -119,6 +119,7 @@ function setAuthMode(mode) {
   $('authSubmit').textContent = mode === 'login' ? 'دخول آمن' : 'إنشاء الحساب';
   $('password').minLength = mode === 'login' ? 1 : 12;
   $('password').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+  $('forgotPasswordButton').hidden=mode!=='login';
   message('authMessage', '');
 }
 $('loginTab').addEventListener('click', () => setAuthMode('login'));
@@ -142,6 +143,89 @@ $('authForm').addEventListener('submit', async (event) => {
     if(state.authMode==='login' && session === state.session) await enrollFaceId($('email').value.trim(),$('password').value,session);
   } catch (error) { message('authMessage', error.message); }
   finally { button.disabled = false; }
+});
+let recoveryScreen='login',recoveryRevision=0;
+const recoveryCooldown={forgot:0,reset:0};
+function showRecoveryScreen(screen,focus=true){
+  recoveryScreen=screen;
+  recoveryRevision+=1;
+  $('authTabs').hidden=screen!=='login';
+  $('authForm').hidden=screen!=='login';
+  $('forgotPasswordForm').hidden=screen!=='forgot';
+  $('resetPasswordForm').hidden=screen!=='reset';
+  if(screen!=='forgot') $('recoveryEmail').value='';
+  if(screen!=='reset') for(const id of ['recoveryCode','newRecoveryPassword','confirmRecoveryPassword'])$(id).value='';
+  message('forgotPasswordStatus','');
+  message('resetPasswordStatus','');
+  if(focus)$({login:'email',forgot:'recoveryEmail',reset:'recoveryCode'}[screen]).focus();
+}
+$('forgotPasswordButton').addEventListener('click',()=>{
+  if(state.token || state.authMode!=='login' || $('authSubmit').disabled || $('faceIdLogin').disabled)return;
+  $('password').value='';
+  $('recoveryEmail').value=$('email').value.trim();
+  showRecoveryScreen('forgot');
+});
+$('recoveryHasCode').addEventListener('click',()=>showRecoveryScreen('reset'));
+for(const id of ['forgotPasswordBack','resetPasswordBack'])$(id).addEventListener('click',()=>{
+  setAuthMode('login');showRecoveryScreen('login');
+});
+function recoveryFailure(screen,error) {
+  if(error.status===429){
+    recoveryCooldown[screen]=Date.now()+60000;
+    return 'محاولات كثيرة. انتظر دقيقة قبل إعادة المحاولة.';
+  }
+  if(screen==='reset' && error.status===400)return 'رمز الاستعادة غير صالح أو انتهت صلاحيته. تحقق من الرمز أو اطلب رمزًا جديدًا.';
+  return 'تعذّر إكمال الاستعادة الآن. حاول مرة أخرى لاحقًا.';
+}
+async function requestRecovery(screen,body) {
+  const isReset=screen==='reset';
+  const id=isReset?'resetPasswordStatus':'forgotPasswordStatus';
+  const button=$(isReset?'resetPasswordSubmit':'forgotPasswordSubmit');
+  if(button.disabled || state.token || recoveryScreen!==screen)return;
+  if(Date.now()<recoveryCooldown[screen]){
+    message(id,'محاولات كثيرة. انتظر دقيقة قبل إعادة المحاولة.');
+    return;
+  }
+  const revision=recoveryRevision,session=state.session;
+  const current=()=>revision===recoveryRevision && session===state.session && !state.token;
+  button.disabled=true;
+  message(id,'جارٍ التحقق…');
+  try {
+    const result=await api('/auth/password-reset/'+(isReset?'confirm':'request'),{method:'POST',body:JSON.stringify(body)});
+    if(!current())return;
+    if(!isReset && result?.accepted===true){
+      message(id,'تم استلام الطلب. هذا لا يؤكد وصول البريد. راجع بريدك إذا كان الحساب مسجلًا.',true);
+      return;
+    }
+    if(isReset && result?.reset===true){
+      $('password').value='';
+      $('faceIdLogin').hidden=true;
+      setAuthMode('login');
+      showRecoveryScreen('login');
+      message('authMessage','تم تعيين كلمة المرور الجديدة. سجّل الدخول باستخدامها.',true);
+      return;
+    }
+    throw new Error('Unexpected recovery response');
+  } catch(error) {
+    const text=recoveryFailure(screen,error);
+    if(current())message(id,text);
+  } finally {
+    button.disabled=false;
+  }
+}
+$('forgotPasswordForm').addEventListener('submit',event=>{
+  event.preventDefault();
+  if(!$('recoveryEmail').checkValidity())return;
+  void requestRecovery('forgot',{email:$('recoveryEmail').value.trim()});
+});
+$('resetPasswordForm').addEventListener('submit',event=>{
+  event.preventDefault();
+  if(recoveryScreen!=='reset' || state.token || $('resetPasswordSubmit').disabled)return;
+  const token=$('recoveryCode').value.trim(),password=$('newRecoveryPassword').value;
+  if(!/^[A-Za-z0-9_-]{43}$/.test(token)){message('resetPasswordStatus','تحقق من رمز الاستعادة.');return;}
+  if(password.length<12 || password.length>128){message('resetPasswordStatus','أدخل كلمة مرور من 12 إلى 128 حرفًا.');return;}
+  if(password!==$('confirmRecoveryPassword').value){message('resetPasswordStatus','كلمتا المرور غير متطابقتين.');return;}
+  void requestRecovery('reset',{token,password});
 });
 function logout(show = true) {
   // Bump the session generation so any in-flight request started by this (or
@@ -169,6 +253,7 @@ function logout(show = true) {
     });
   }
   state.token = ''; state.user = null; state.wallets = []; sessionStorage.removeItem('sapay_access_token');
+  showRecoveryScreen('login',false);
   $('password').value = ''; $('password').type = 'password';
   $('togglePassword').textContent = 'إظهار كلمة المرور'; $('togglePassword').setAttribute('aria-pressed','false');
   $('wallets').replaceChildren(); $('history').replaceChildren(); $('totalBalance').textContent = '—';
