@@ -1,6 +1,23 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "أدخل رقمًا تجريبيًا من 10 أرقام يبدأ بصفر.": "Enter a 10-digit demo phone number starting with zero.",
+  "رقم الهاتف التجريبي": "Demo phone number",
+  "تعذّر تأكيد الخصم. أعد تأكيد العملية نفسها دون تغيير البيانات.": "Could not confirm the debit. Retry the same payment without changing its details.",
+  "راجع العمليات المعلّقة قبل بدء عملية جديدة.": "Review pending payments before starting a new one.",
+  "الدفع التجريبي غير متاح لهذا الحساب أو الخادم.": "Demo payments are not available for this account or server.",
+  "المبلغ المخصوم من رصيد المحاكاة": "Amount debited from the demo balance",
+  "رصيد المحفظة بعد العملية": "Wallet balance after payment",
+  "وقت تسجيل العملية": "Payment recorded at",
+  "الخصم من الرصيد التجريبي فقط. لا تُرسل أموال إلى أي جهة.": "Debits only your demo balance. No money is sent.",
+  "أنشئ محفظة بالجنيه السوداني أولًا.": "Create an SDG wallet first.",
+  "تعذّر تجهيز الخصم التجريبي بأمان.": "Could not safely prepare the demo debit.",
+  "رصيد المحفظة التجريبي غير كافٍ.": "Insufficient demo wallet balance.",
+  "تأكيد خصم تجريبي": "Confirm demo debit",
+  "جارٍ التحقق من الخصم التجريبي…": "Checking the demo debit…",
+  "إيصال فاتورة تجريبي": "Demo bill receipt",
+  "لم تُرسل أموال إلى أي جهة.": "No money was sent.",
+  "فاتورة تجريبية": "Demo bill",
   "نسيت كلمة المرور؟": "Forgot password?",
   "إعادة تعيين كلمة المرور": "Reset password",
   "طلب تعليمات الاستعادة": "Request reset instructions",
