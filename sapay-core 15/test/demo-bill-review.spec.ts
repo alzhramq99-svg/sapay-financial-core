@@ -6,9 +6,11 @@ import * as assert from 'node:assert/strict';
 
 const read=(path:string)=>readFileSync(join(__dirname,'..','public',path),'utf8');
 const until=async(test:()=>unknown,msg:string)=>{for(let i=0;i<100;i++){if(test())return; await new Promise(r=>setTimeout(r,10));}throw new Error(msg);};
-async function run(lang:'ar'|'en'){
+async function run(lang:'ar'|'en',native=false){
   const wallet='00000000-0000-4000-8000-000000000001';
-  let balance=1000n, loseReply=true;
+  const destination='00000000-0000-4000-8000-000000000022';
+  const demoSender='مرسل تجريبي SApay';
+  let balance=1000n, loseReply=true, activeWallet=wallet, transferPosts=0;
   const journal:unknown[]=[], sent:string[]=[], counted=new Map<string,unknown>(), errors:Error[]=[];
   const vconsole=new VirtualConsole();
   vconsole.on('jsdomError',e=>errors.push(e));
@@ -17,31 +19,55 @@ async function run(lang:'ar'|'en'){
     Object.defineProperty(w,'crypto',{value:webcrypto});
     w.TextEncoder=TextEncoder;
     w.scrollTo=()=>{};
+    const printed:string[]=[];
+    const bridgeWindow=w as typeof w & {Capacitor?:unknown;SAPAY_CONFIG?:unknown};
+    if(native){
+      bridgeWindow.SAPAY_CONFIG={apiBaseUrl:'https://qa.example.test'};
+      bridgeWindow.Capacitor={
+        isNativePlatform:()=>true,getPlatform:()=>'ios',
+        Plugins:{SapayPrint:{printA4:async(job:{document:string})=>{printed.push(job.document);}}}
+      };
+    }else{
+      w.print=()=>{printed.push(w.document.getElementById('sapayPosPrintPage')!.textContent!);};
+    }
     w.fetch=async(url,options)=>{
       const opt=options as {headers:Record<string,string>,body:string};
       const path=new URL(String(url)).pathname;
       const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status});
       if(path==='/api/auth/login')return json({accessToken:'fixture',user:{email:'qa@example.test'}});
-      if(path==='/api/demo/wallets')return json([{id:wallet}]);
-      if(path==='/api/demo/wallets/'+wallet)return json({id:wallet,currency:'SDG',status:'ACTIVE',balanceMinor:String(balance)});
+      if(path==='/api/demo/wallets')return json([{id:activeWallet}]);
+      if(path==='/api/demo/wallets/'+activeWallet)return json({id:activeWallet,currency:'SDG',status:'ACTIVE',balanceMinor:String(balance)});
       if(path==='/api/ledger/journals')return json(journal);
+      if(path==='/api/transfers'){
+        transferPosts++;
+        assert.deepEqual(JSON.parse(opt.body),{fromWalletId:wallet,toWalletId:destination,amountMinor:'125',currency:'SDG'});
+        assert.ok(opt.headers['Idempotency-Key']);
+        assert.doesNotMatch(opt.body,/مرسل تجريبي/);
+        balance-=125n;
+        const result={status:'COMPLETED',amountMinor:'125',currency:'SDG',journalEntryId:'QA-TRANSFER-125'};
+        journal.push({id:result.journalEntryId,type:'TRANSFER',status:'POSTED',createdAt:'2026-12-14T22:04:00Z',
+          metadata:{fromWalletId:wallet,toWalletId:destination},postings:[{side:'CREDIT',currency:'SDG',amountMinor:'125'}]});
+        return json(result);
+      }
       if(path==='/api/demo/payments'){
         assert.equal(opt.headers.Authorization,'Bearer fixture');
         const req=JSON.parse(opt.body), key=opt.headers['Idempotency-Key'];
         assert.equal(typeof key,"string");
         if(!key)throw Error("Missing payment key");
         assert.match(key,/^[\da-f-]{36}$/i);
+        const pos=req.kind==='pos';
         const telecom=req.kind==='telecom';
-        assert.deepEqual(req,telecom
+        assert.deepEqual(req,pos ? {walletId:wallet,kind:'pos',method:'qr',amountMinor:'250'} : telecom
           ? {walletId:wallet,kind:'telecom',provider:'زين',amountMinor:'125',phoneSuffix:'6789'}
           : {walletId:wallet,kind:'electricity',provider:'فاتورة كهرباء تجريبية',amountMinor:'125'});
         assert.doesNotMatch(opt.body,/0901236789/);
         sent.push(key);
         if(!counted.has(key)){
-          balance-=125n;
-          const result={status:'COMPLETED',amountMinor:'125',remainingMinor:String(balance),journalEntryId:telecom?'QA-TEL-125':'QA-BILL-125',createdAt:'2026-12-14T04:00:00Z'};
+          const amount=pos?'250':'125';
+          balance-=BigInt(amount);
+          const result={status:'COMPLETED',amountMinor:amount,remainingMinor:String(balance),journalEntryId:pos?'QA-POS-250':telecom?'QA-TEL-125':'QA-BILL-125',createdAt:'2026-12-14T04:00:00Z'};
           counted.set(key,result);
-          journal.push({id:result.journalEntryId,type:'DEMO_BILL',status:'POSTED',createdAt:result.createdAt,postings:[{side:'CREDIT',amountMinor:'125',currency:'SDG'}]});
+          journal.push({id:result.journalEntryId,type:pos?'DEMO_POS':'DEMO_BILL',status:'POSTED',createdAt:result.createdAt,metadata:{walletId:wallet,method:pos?'qr':undefined},postings:[{side:'CREDIT',amountMinor:amount,currency:'SDG'}]});
         }
         if(loseReply){loseReply=false;return json({},503);}
         return json(counted.get(key));
@@ -50,6 +76,7 @@ async function run(lang:'ar'|'en'){
     };
     w.localStorage.setItem('sapay_ui_locale',lang);
     w.eval(read('handoff-locale.js'));
+    w.eval(read('pos-qrcode.js'));
     w.eval(read('app.js'));
     const D=w.document, $=<T extends HTMLElement=HTMLElement>(id:string)=>D.getElementById(id)! as T;
     assert.equal(D.documentElement.dir,lang==='en'?'ltr':'rtl');
@@ -111,8 +138,107 @@ async function run(lang:'ar'|'en'){
     assert.equal(phone.value,'');
     go('services');D.querySelector<HTMLElement>('[data-bill="electricity"]')!.click();
     assert.equal(phone.disabled,true);
+    go('account');
+    D.querySelector<HTMLElement>('[data-go="merchant-sale"]')!.click();
+    assert.equal($('appView').dataset.currentPage,'merchant-sale');
+    const form=$('posForm'),results=$('posResult');
+    $<HTMLInputElement>('posAmount').value='٢٥٠';
+    form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+    await until(()=>results.querySelector('.sa-pos-qr svg'),'missing simulated payment QR');
+    assert.equal(sent.length,3);
+    results.querySelector<HTMLButtonElement>('button.primary')!.click();
+    assert.equal(sent.length,3,'preview must not debit');
+    const confirm=results.querySelector<HTMLButtonElement>('button.primary')!;
+    confirm.click();confirm.click();
+    await until(()=>results.textContent!.includes('QA-POS-250')&&$('totalBalance').textContent!.includes('500'),'missing merchant receipt / shared balance');
+    assert.equal(results.querySelectorAll('.sa-pos-sale-paper').length,1);
+    assert.equal(sent.length,4);assert.equal(journal.length,3);
+    go('merchant-statement');
+    const statement=$('posStatement');
+    assert.equal(statement.querySelectorAll('.sa-pos-record').length,1);
+    assert.match(statement.textContent!,/QA-POS-250/);
+    statement.querySelector<HTMLButtonElement>('[data-pos-receipt]')!.click();
+    const paper=statement.querySelector<HTMLDetailsElement>('.sa-pos-sale-paper')!;
+    assert.equal(paper.open,true);
+    const print=paper.querySelector<HTMLButtonElement>('button.outline-btn')!;
+    print.click();
+    await until(()=>printed.length===1,'missing A4 printing request');
+    assert.match(printed[0]!,/QA-POS-250/);
+    if(native){
+      const doc=JSON.parse(printed[0]!);
+      assert.equal(doc.rtl,lang==='ar');
+      assert.ok(doc.rows.some((row:{value:string})=>row.value==='250 SDG'));
+    }else{
+      assert.ok(D.body.classList.contains('sa-pos-printing'));
+      w.dispatchEvent(new w.Event('afterprint'));
+      assert.equal(D.body.classList.contains('sa-pos-printing'),false);
+      assert.equal($('sapayPosPrintPage').textContent,'');
+    }
+    assert.equal(balance,500n);assert.equal(sent.length,4);
+    const dialog=$<HTMLDialogElement>('receiptDialog');
+    dialog.showModal=()=>{dialog.open=true;};
+    dialog.close=()=>{dialog.open=false;dialog.dispatchEvent(new w.Event('close'));};
+    const transferModal=$<HTMLDialogElement>('actionDialog');
+    transferModal.showModal=()=>{transferModal.open=true;};
+    transferModal.close=()=>{transferModal.open=false;};
+    go('transfers');
+    $<HTMLInputElement>('inlineDestination').value=destination;
+    $<HTMLInputElement>('inlineAmount').value='125';
+    $('inlineTransfer').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+    assert.equal(transferPosts,0);
+    $<HTMLInputElement>('transferSenderName').value=demoSender;
+    $('actionForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+    await until(()=>dialog.open&&$('totalBalance').textContent!.includes('375'),'named transfer did not complete');
+    assert.equal($('receiptSender').textContent,demoSender);
+    assert.equal(transferPosts,1);
+    assert.equal($<HTMLInputElement>('transferSenderName').value,'');
+    dialog.close();
+    const posting={side:'CREDIT',currency:'SDG',amountMinor:'125'};
+    journal.push({id:'QA-TRANSFER-ALIEN',type:'TRANSFER',status:'POSTED',createdAt:'2026-12-14T22:04:00Z',
+      metadata:{fromWalletId:destination,toWalletId:'someone-else'},postings:[posting]});
+    go('history');
+    const toggle=()=>D.querySelector<HTMLButtonElement>('[data-transfer-receipt="QA-TRANSFER-125"]');
+    await until(toggle,'missing posted transfer receipt action');
+    assert.equal(D.querySelector('[data-transfer-receipt="QA-TRANSFER-ALIEN"]'),null);
+    toggle()!.click();
+    assert.equal(dialog.open,true);
+    assert.match($('receiptDate').textContent!,/15\/12\/2026 00:04/);
+    assert.equal($('receiptReference').textContent,'QA-TRANSFER-125');
+    assert.equal($('receiptSender').textContent,demoSender);
+    assert.match($('receiptDestination').textContent!,/0022/);
+    $<HTMLDetailsElement>('transferPaper').open=true;
+    $('transferPrint').click();
+    await until(()=>printed.length===2,'missing transfer A4 preview print');
+    assert.match(printed[1]!,/QA-TRANSFER-125/);
+    assert.ok(printed[1]!.includes(demoSender));
+    assert.match(printed[1]!,/15\/12\/2026 00:04/);
+    assert.doesNotMatch(printed[1]!,/QA-POS-250/);
+    if(!native)w.dispatchEvent(new w.Event('afterprint'));
+    dialog.close();
+    toggle()!.click();
+    assert.equal($('receiptReference').textContent,'QA-TRANSFER-125');
+    assert.equal($<HTMLDetailsElement>('transferPaper').open,false);
+    assert.equal(balance,375n);assert.equal(sent.length,4);assert.equal(transferPosts,1);
+    $('accountLogout').click();
+    assert.equal(w.sessionStorage.getItem('sapay_demo_transfer_senders_v1'),null);
+    assert.equal($('receiptSender').textContent,'');
+    activeWallet=destination;
+    $<HTMLInputElement>('email').value='other@example.test';
+    $<HTMLInputElement>('password').value='demo-fixture-password';
+    $('authForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+    await until(()=>$('totalBalance').textContent!.includes('375'),'other demo login');
+    go('history');
+    await until(toggle,'missing incoming receipt');
+    toggle()!.click();
+    assert.equal($('receiptReference').textContent,'QA-TRANSFER-125');
+    assert.doesNotMatch($('receiptSender').textContent!,/مرسل تجريبي/);
+    assert.equal(transferPosts,1);
+
+
+
   } finally {w.close();}
 }
 describe('demo bill payment on the review UI',()=>{
-  it.each(['ar','en'] as const)('debits only after confirmation; recovers an ambiguous response with one receipt (%s)',run);
+  it.each(['ar','en'] as const)('debits only on confirmation and prints the matching receipt (%s web)',lang=>run(lang));
+  it('passes the matching A4 receipt to the mocked iOS bridge',()=>run('ar',true));
 });

@@ -18,6 +18,7 @@
   <script src="/runtime-config.js"></script>
   <script src="/biometric-bridge.js"></script>
   <script src="/handoff-locale.js?v=15" defer></script>
+  <script src="/pos-qrcode.js" defer></script>
   <script src="/app.js?v=15" defer></script>
   <script src="/sw-register.js" defer></script>
 </head>
@@ -100,6 +101,7 @@
       </dl>
       <label for="sourceWallet">المحفظة المصدر</label><select id="sourceWallet" required></select>
       <div id="destinationWrap"><label for="destinationWallet">معرّف محفظة المستلم</label><input id="destinationWallet" autocomplete="off" placeholder="الصق ID: ... أو المعرّف مباشرة" aria-describedby="destinationHelp"><p id="destinationHelp" class="muted small">انسخ المعرّف من بطاقة المحفظة باستخدام زر النسخ.</p></div>
+      <div id="transferSenderWrap"><label for="transferSenderName">اسم صاحب الحساب التجريبي (اختياري)</label><input id="transferSenderName" maxlength="64" dir="auto" autocomplete="off" aria-describedby="transferSenderHint"><p id="transferSenderHint" class="muted small">استخدم اسمًا تجريبيًا. يظهر على إيصال هذا التحويل فقط.</p></div>
       <div id="creditWrap" hidden><label for="creditReference">مرجع الشحن التجريبي</label><input id="creditReference" maxlength="100" placeholder="demo-credit-001"></div>
       <label for="actionAmount">المبلغ (وحدات صحيحة تجريبية)</label><input id="actionAmount" type="number" inputmode="numeric" min="1" step="1" required placeholder="مثال: 500">
       <p class="muted small" id="actionHint">لا تستخدم بيانات أو أموالًا حقيقية.</p>
@@ -112,10 +114,29 @@
     <output id="receiptAmount" class="sa-balance sa-receipt-amount" dir="ltr">—</output>
     <p class="muted small">إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.</p>
     <dl class="sa-card sa-receipt-details">
+      <div><dt>من حساب</dt><dd id="receiptSource" dir="ltr">—</dd></div>
+      <div><dt>اسم صاحب الحساب المُرسِل</dt><dd id="receiptSender" dir="auto" data-i18n-raw></dd></div>
       <div><dt>محفظة المستلم</dt><dd id="receiptDestination" dir="ltr">—</dd></div>
       <div><dt>مرجع العملية</dt><dd id="receiptReference" dir="ltr">—</dd></div>
-      <div><dt>وقت عرض الإيصال</dt><dd id="receiptDate">—</dd></div>
+      <div><dt>وقت تسجيل العملية</dt><dd id="receiptDate">—</dd></div>
     </dl>
+    <details id="transferPaper" class="sa-pos-paper-panel">
+      <summary>معاينة A4</summary>
+      <section class="sa-pos-paper" aria-label="إيصال تحويل تجريبي">
+        <img src="/icons/sapay-handoff-circular.jpg" width="48" height="48" alt="SApay">
+        <h4>إيصال تحويل تجريبي</h4>
+        <dl class="sa-facts">
+          <div><dt>المبلغ</dt><dd id="transferPaperAmount" dir="ltr"></dd></div>
+          <div><dt>من حساب</dt><dd id="transferPaperSource" dir="ltr"></dd></div>
+      <div><dt>اسم صاحب الحساب المُرسِل</dt><dd id="transferPaperSender" dir="auto" data-i18n-raw></dd></div>
+          <div><dt>محفظة المستلم</dt><dd id="transferPaperDestination" dir="ltr"></dd></div>
+          <div><dt>مرجع العملية</dt><dd id="transferPaperReference" dir="ltr"></dd></div>
+          <div><dt>وقت تسجيل العملية</dt><dd id="transferPaperDate" dir="ltr"></dd></div>
+        </dl><p>إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.</p>
+      </section>
+      <button id="transferPrint" class="outline-btn" type="button">طباعة A4</button>
+      <p id="transferPrintStatus" role="status"></p>
+    </details>
     <div class="sa-receipt-actions">
       <button id="shareReceiptBtn" class="primary full" type="button">مشاركة الإيصال</button>
       <button id="receiptNewTransfer" class="outline-btn" type="button">تحويل جديد</button>

@@ -843,3 +843,46 @@ html[data-sapay-handoff] .sa-home-recipients { margin-block-start: 12px; }
 html[data-sapay-handoff] .sa-home-recipients p { margin: 0 0 8px; }
 html[data-sapay-handoff] .sa-home-recipients > div { display: flex; flex-wrap: wrap; gap: 8px; }
 html[data-sapay-handoff] .sa-home-recipients .outline-btn { width: auto; min-height: 48px; font-size: var(--sa-type-caption); }
+
+.sa-pos-section { padding: 16px; margin-block-end: 16px; overflow-wrap: anywhere; }
+.sa-pos-section form { display: grid; gap: 10px; }
+.sa-pos-section form[hidden], .sa-pos-section div[hidden] { display: none; }
+.sa-pos-section button { min-height: 48px; }
+#posResult button { margin-block: 4px; }
+#posResult button + button { margin-inline-start: 8px; }
+.sa-pos-receipt dd, .sa-pos-record summary { overflow-wrap: anywhere; min-width: 0; }
+.sa-pos-record summary, .sa-pos-paper-panel summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+.sa-pos-qr svg, .sa-pos-paper svg { display: block; width: min(100%, 180px); height: auto; margin: 0 auto; background: white; }
+.sa-pos-paper { box-sizing: border-box; aspect-ratio: 210 / 297; padding: 16px; border: 1px solid #d4d8e0; background: #fff; color: #0a1633; text-align: center; }
+
+/* Only the selected merchant document is rendered in the browser print view. */
+#sapayPosPrintPage { display: none; }
+@page sapay-receipt { size: A4; margin: 12mm; }
+@media print {
+  body.sa-pos-printing { background: white !important; margin: 0 !important; padding: 0 !important; }
+  body.sa-pos-printing > :not(#sapayPosPrintPage) { display: none !important; }
+  body.sa-pos-printing > #sapayPosPrintPage {
+    display: block !important; page: sapay-receipt; box-sizing: border-box;
+    background: #fff; color: #0a1633; width: 100%; text-align: center;
+    overflow-wrap: anywhere; break-inside: avoid;
+  }
+  #sapayPosPrintPage :is(h4,p,dt,dd,bdi) { color: #0a1633 !important; background: transparent !important; }
+  #sapayPosPrintPage .sa-facts { margin: 16px auto; text-align: start; max-width: 155mm; }
+  #sapayPosPrintPage svg { display: block; width: 62mm; height: auto; margin: 10mm auto; }
+}
+
+.sa-pos-reference-line { display: flex; align-items: flex-start; gap: 8px; }
+.sa-pos-reference { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.sa-pos-reference > summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+.sa-pos-reference-line > button { flex: 0 0 auto; }
+
+.sa-pos-section form > label, .sa-pos-section form > div > label { margin-block: 0 4px; }
+.sa-statement-form, .sa-statement-dates { display: grid; gap: 12px; min-width: 0; }
+.sa-statement-dates { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.sa-statement-form label { display: flex; align-items: center; gap: 5px; font-size: 14px; }
+.sa-statement-form input, .sa-statement-form select { box-sizing: border-box; min-width: 0; width: 100%; min-height: 48px; }
+.sa-statement-form input[type=date] { font-size: 14px; padding-inline: 6px; }
+.sa-statement-form .primary { min-height: 48px; }
+.sa-statement-totals { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 16px 0 4px; }
+.sa-statement-totals dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.sa-statement-empty { display: grid; justify-items: center; padding: 12px 0 4px; text-align: center; }
