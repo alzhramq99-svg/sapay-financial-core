@@ -529,7 +529,9 @@ function demoMoney(amount) {
   return '<bdi dir="ltr">'+money(amount)+' SDG</bdi>';
 }
 function billReceiptMarkup(receipt) {
-  return '<dl class="sa-facts"><div><dt>المبلغ المخصوم من رصيد المحاكاة</dt><dd>'+demoMoney(receipt.amountMinor)+'</dd></div>'+
+  return '<dl class="sa-facts">'+
+    (receipt.educationProvider?'<div><dt>الجهة أو الخدمة التجريبية</dt><dd>'+escapeHtml(receipt.educationProvider)+'</dd></div>':'')+
+    '<div><dt>المبلغ المخصوم من رصيد المحاكاة</dt><dd>'+demoMoney(receipt.amountMinor)+'</dd></div>'+
     (receipt.phoneSuffix?'<div><dt>رقم الهاتف التجريبي</dt><dd><bdi dir="ltr">•••• '+escapeHtml(receipt.phoneSuffix)+'</bdi></dd></div>':'')+
     '<div><dt>رصيد المحفظة بعد العملية</dt><dd>'+demoMoney(receipt.remainingMinor)+'</dd></div>'+
     '<div><dt>وقت تسجيل العملية</dt><dd>'+dateMarkup(new Date(receipt.createdAt),'receipt')+'</dd></div>'+
@@ -552,7 +554,11 @@ function paintHistory(root, rows, emptyText) {
     const label = Object.hasOwn(journalLabels,row.type) ? journalLabels[row.type] : 'عملية تجريبية';
     const icon='<span class="sa-home-history-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">'+
       (credit ? '<path d="M12 4v14m-5-5 5 5 5-5"/>' : '<path d="m6 18 12-12M8 6h10v10"/>')+'</svg></span>';
-    const detail = home ? date : [date,'<span>'+escapeHtml(row.status || 'مكتمل')+'</span>'].filter(Boolean).join(' · ');
+    const educationProvider=!home&&row.type==='DEMO_BILL'&&row.metadata?.kind==='education'&&typeof row.metadata.provider==='string' ? row.metadata.provider : '';
+    const detail = home ? date : [date,'<span>'+escapeHtml(row.status || 'مكتمل')+'</span>',
+      educationProvider&&'<span>'+escapeHtml(educationProvider)+'</span>',
+      educationProvider&&'<bdi dir="ltr" title="'+escapeHtml(row.id)+'">…'+escapeHtml(String(row.id).slice(-6))+'</bdi>'
+    ].filter(Boolean).join(' · ');
     const reopen=!home&&transferReceiptFromRow(row)
       ? '<button class="text-btn" type="button" data-transfer-receipt="'+escapeHtml(row.id)+'">عرض الإيصال</button>' : '';
     return `<div class="history-item"><div class="sa-history-description">${icon}<div><div class="history-title">${label}</div>${detail ? `<div class="history-meta">${detail}</div>` : ''}${reopen}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}">${money(amount)} ${escapeHtml(currency)}</div></div>`;
@@ -1088,6 +1094,28 @@ if (state.token) {
     government:govtTiles.map(([,label])=>label),
     education:['جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا','جامعة الجزيرة']
   };
+  const normalizeInstitution=(name)=>String(name).normalize('NFKC')
+    .replace(/\p{M}|ـ/gu,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').trim().replace(/\s+/g,' ').toLowerCase();
+  const institutionCollators={
+    ar:new Intl.Collator('ar',{sensitivity:'base',numeric:true}),
+    en:new Intl.Collator('en',{sensitivity:'base',numeric:true})
+  };
+  const sortedInstitutions=(names)=>{
+    const lang=document.documentElement.lang==='en'?'en':'ar';
+    const key=(name)=>{
+      const display=localized(name);
+      if(lang==='en')return normalizeInstitution(display)
+        .replace(/^(?:the\s+)?(?:(?:university|college|academy)\s+of\s+(?:the\s+)?)?/,'')
+        .replace(/^al[ -]+/,'');
+      return normalizeInstitution(display).replace(/^(?:ال)?(?:جامعة|كلية|اكاديمية)\s+/,'').replace(/^ال(?=[^\s])/,'');
+    };
+    const cmp=institutionCollators[lang].compare;
+    return names.slice().sort((a,b)=>cmp(key(a),key(b))||cmp(localized(a),localized(b)));
+  };
+  const populateInstitutionsForSimulation=(selected)=>{
+    simProvider.replaceChildren(...sortedInstitutions(simOptions.education).map(name=>new Option(name,name)));
+    if(simOptions.education.includes(selected))simProvider.value=selected;
+  };
   const billDetail=pages['bill-detail'];
   const governmentDetail=pages['government-detail'];
   const billSlot=billDetail.querySelector('#billSimulationSlot');
@@ -1118,7 +1146,8 @@ if (state.token) {
       ? 'الخصم من الرصيد التجريبي فقط. لا تُرسل أموال إلى أي جهة.'
       : 'هذه معاينة محلية فقط.';
     simulation.querySelector('#simTitle').textContent=destination || sourceText(simType.options[simType.selectedIndex]);
-    simProvider.replaceChildren(...simOptions[key].map(name=>new Option(name,name)));
+    if(key==='education') populateInstitutionsForSimulation(destination);
+    else simProvider.replaceChildren(...simOptions[key].map(name=>new Option(name,name)));
     if(destination && simOptions[key].includes(destination)) simProvider.value=destination;
     simAmount.value='';
     clearBillDraft();
@@ -1196,7 +1225,8 @@ if (state.token) {
         simReview.textContent='رصيد المحفظة التجريبي غير كافٍ.';return;
       }
       const details=document.createElement('p');
-      details.append(document.createTextNode(provider+' · '));
+      const providerName=document.createElement('span');providerName.textContent=provider;
+      details.append(providerName,document.createTextNode(' · '));
       const value=document.createElement('bdi');value.dir='ltr';value.textContent=money(amount)+' SDG';
       details.append(value);
       const confirm=document.createElement('button');confirm.type='button';confirm.className='primary';confirm.textContent='تأكيد خصم تجريبي';
@@ -1213,7 +1243,7 @@ if (state.token) {
           if(current()){
             simAmount.value='';
             simPhone.value='';
-            simReview.innerHTML='<h4>إيصال فاتورة تجريبي</h4><p>لم تُرسل أموال إلى أي جهة.</p>'+billReceiptMarkup({...result,phoneSuffix});
+            simReview.innerHTML='<h4>إيصال فاتورة تجريبي</h4><p>لم تُرسل أموال إلى أي جهة.</p>'+billReceiptMarkup({...result,phoneSuffix,educationProvider:kind==='education'?provider:''});
           }
           if(state.token&&state.session===session)await refreshData();
         }catch(error){if(current())feedback.textContent=error.message;}
@@ -1235,14 +1265,36 @@ if (state.token) {
   const publicRoot=billDetail.querySelector('#publicInstitutions');
   const privateRoot=billDetail.querySelector('#privateInstitutions');
   const institutionSearch=billDetail.querySelector('#institutionSearch');
-  renderInstitutions(publicInstitutions,publicRoot);renderInstitutions(privateInstitutions,privateRoot);
-  const filterInstitutions=()=>{const q=institutionSearch.value.trim().toLowerCase();
-    const matches=name=>name.includes(q)||localized(name).toLowerCase().includes(q);
-    renderInstitutions(publicInstitutions.filter(matches),publicRoot);renderInstitutions(privateInstitutions.filter(matches),privateRoot);
+  const filterInstitutions=()=>{
+    const query=normalizeInstitution(institutionSearch.value);
+    const matches=name=>normalizeInstitution(name).includes(query)||normalizeInstitution(localized(name)).includes(query);
+    renderInstitutions(sortedInstitutions(publicInstitutions.filter(matches)),publicRoot);
+    renderInstitutions(sortedInstitutions(privateInstitutions.filter(matches)),privateRoot);
   };
   institutionSearch.addEventListener('input',filterInstitutions);
-  document.addEventListener('sapay:language',filterInstitutions);
-  billDetail.addEventListener('click',e=>{const item=e.target.closest('[data-institution]');if(item)toast('تم اختيار '+item.dataset.institution+' — عرض الرسوم والدفع غير متاحين في النسخة التجريبية.');});
+  document.addEventListener('sapay:language',()=>{
+    filterInstitutions();
+    if(simType.value==='education'){
+      const selected=simProvider.value;
+      populateInstitutionsForSimulation(selected);
+      if(!selected)simProvider.selectedIndex=-1;
+    }
+  });
+  filterInstitutions();
+  billDetail.addEventListener('click',event=>{
+    const item=event.target.closest('[data-institution]');
+    if(!item||simType.value!=='education'||simulation.parentElement!==billSlot)return;
+    simAmount.value='';
+    clearBillDraft();
+    const name=item.dataset.institution;
+    if(!simOptions.education.includes(name)){
+      simProvider.selectedIndex=-1;
+      toast('تم اختيار '+name+' — عرض الرسوم والدفع غير متاحين في النسخة التجريبية.');
+      return;
+    }
+    simProvider.value=name;
+    simAmount.focus();
+  });
   const statementDate=day=>day.split('-').reverse().join('/');
   const calendar='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></svg>';
   // Same demo ledger and route behavior as Build 28; native print is intentionally separate.

@@ -57,17 +57,19 @@ async function run(lang:'ar'|'en',native=false){
         assert.match(key,/^[\da-f-]{36}$/i);
         const pos=req.kind==='pos';
         const telecom=req.kind==='telecom';
+        const education=req.kind==='education';
         assert.deepEqual(req,pos ? {walletId:wallet,kind:'pos',method:'qr',amountMinor:'250'} : telecom
           ? {walletId:wallet,kind:'telecom',provider:'زين',amountMinor:'125',phoneSuffix:'6789'}
+          : education ? {walletId:wallet,kind:'education',provider:'جامعة الجزيرة',amountMinor:'125'}
           : {walletId:wallet,kind:'electricity',provider:'فاتورة كهرباء تجريبية',amountMinor:'125'});
         assert.doesNotMatch(opt.body,/0901236789/);
         sent.push(key);
         if(!counted.has(key)){
           const amount=pos?'250':'125';
           balance-=BigInt(amount);
-          const result={status:'COMPLETED',amountMinor:amount,remainingMinor:String(balance),journalEntryId:pos?'QA-POS-250':telecom?'QA-TEL-125':'QA-BILL-125',createdAt:'2026-12-14T04:00:00Z'};
+          const result={status:'COMPLETED',amountMinor:amount,remainingMinor:String(balance),journalEntryId:pos?'QA-POS-250':telecom?'QA-TEL-125':education?'QA-EDU-125':'QA-BILL-125',createdAt:'2026-12-14T04:00:00Z'};
           counted.set(key,result);
-          journal.push({id:result.journalEntryId,type:pos?'DEMO_POS':'DEMO_BILL',status:'POSTED',createdAt:result.createdAt,metadata:{walletId:wallet,method:pos?'qr':undefined},postings:[{side:'CREDIT',amountMinor:amount,currency:'SDG'}]});
+          journal.push({id:result.journalEntryId,type:pos?'DEMO_POS':'DEMO_BILL',status:'POSTED',createdAt:result.createdAt,metadata:{walletId:wallet,kind:req.kind,provider:req.provider,method:pos?'qr':undefined},postings:[{side:'CREDIT',amountMinor:amount,currency:'SDG'}]});
         }
         if(loseReply){loseReply=false;return json({},503);}
         return json(counted.get(key));
@@ -138,6 +140,55 @@ async function run(lang:'ar'|'en',native=false){
     assert.equal(phone.value,'');
     go('services');D.querySelector<HTMLElement>('[data-bill="electricity"]')!.click();
     assert.equal(phone.disabled,true);
+    go('services');D.querySelector<HTMLElement>('[data-bill="education"]')!.click();
+    const provider=$<HTMLSelectElement>('simProvider'), search=$<HTMLInputElement>('institutionSearch');
+    const directory=D.querySelector<HTMLDetailsElement>('[data-view="bill-detail"] .sa-ref-directory')!;
+    directory.open=true;
+    const chips=(id:string)=>Array.from($(id).querySelectorAll<HTMLButtonElement>('button'));
+    const keys=(id:string)=>chips(id).map(button=>button.dataset.institution);
+    const publicKeys=keys('publicInstitutions');
+    assert.equal(publicKeys.length,29);
+    assert.equal(keys('privateInstitutions').length,50);
+    assert.ok(publicKeys.indexOf('جامعة الجزيرة')<publicKeys.indexOf('جامعة الخرطوم'),'reviewed university order');
+    assert.deepEqual(Array.from(provider.options,option=>option.value),[
+      'جامعة الجزيرة','جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا'
+    ]);
+    const query=(value:string)=>{search.value=value;search.dispatchEvent(new w.Event('input',{bubbles:true}));};
+    query(lang==='ar'?'ام درمان':'Omdurman');
+    assert.deepEqual(keys('publicInstitutions'),['جامعة أم درمان الإسلامية']);
+    assert.equal(keys('privateInstitutions').length,2);
+    provider.value='جامعة الخرطوم';
+    submit();
+    await until(()=>review.querySelector('button.primary'),'missing review before unsupported selection');
+    chips('publicInstitutions')[0]!.click();
+    assert.equal(review.querySelector('button.primary'),null);
+    assert.equal(provider.value,'');
+    submit();
+    assert.equal(review.querySelector('button.primary'),null);
+    assert.equal(sent.length,3);
+    query(lang==='ar'?'الجزيرة':'Gezira');
+    assert.deepEqual(keys('publicInstitutions'),['جامعة الجزيرة']);
+    chips('publicInstitutions')[0]!.click();
+    assert.equal(provider.value,'جامعة الجزيرة');
+    assert.equal(D.activeElement,$('simAmount'));
+    assert.equal($<HTMLInputElement>('simAmount').value,'');
+    submit();
+    await until(()=>review.querySelector('button.primary'),'missing education confirmation');
+    const gezira=lang==='en'?/University of Gezira/:/جامعة الجزيرة/;
+    assert.match(review.textContent!,gezira);
+    assert.equal(sent.length,3);
+    const educationConfirm=review.querySelector<HTMLButtonElement>('button.primary')!;
+    educationConfirm.click();educationConfirm.click();
+    await until(()=>review.textContent!.includes('QA-EDU-125')&&$('totalBalance').textContent!.includes('625'),'missing university receipt / balance');
+    assert.match(review.textContent!,gezira);
+    assert.equal(balance,625n);
+    assert.equal(sent.length,4);
+    go('history');
+    await until(()=>$('history').querySelector('bdi[title="QA-EDU-125"]'),'missing matching university reference in history');
+    const educationHistory=Array.from($('history').querySelectorAll('.history-item')).filter(row=>row.querySelector('bdi[title="QA-EDU-125"]'));
+    assert.equal(educationHistory.length,1);
+    assert.match(educationHistory[0]!.textContent!,gezira);
+    assert.match(educationHistory[0]!.textContent!,/125 SDG/);
     go('account');
     D.querySelector<HTMLElement>('[data-go="merchant-sale"]')!.click();
     assert.equal($('appView').dataset.currentPage,'merchant-sale');
@@ -145,14 +196,14 @@ async function run(lang:'ar'|'en',native=false){
     $<HTMLInputElement>('posAmount').value='٢٥٠';
     form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
     await until(()=>results.querySelector('.sa-pos-qr svg'),'missing simulated payment QR');
-    assert.equal(sent.length,3);
+    assert.equal(sent.length,4);
     results.querySelector<HTMLButtonElement>('button.primary')!.click();
-    assert.equal(sent.length,3,'preview must not debit');
+    assert.equal(sent.length,4,'preview must not debit');
     const confirm=results.querySelector<HTMLButtonElement>('button.primary')!;
     confirm.click();confirm.click();
-    await until(()=>results.textContent!.includes('QA-POS-250')&&$('totalBalance').textContent!.includes('500'),'missing merchant receipt / shared balance');
+    await until(()=>results.textContent!.includes('QA-POS-250')&&$('totalBalance').textContent!.includes('375'),'missing merchant receipt / shared balance');
     assert.equal(results.querySelectorAll('.sa-pos-sale-paper').length,1);
-    assert.equal(sent.length,4);assert.equal(journal.length,3);
+    assert.equal(sent.length,5);assert.equal(journal.length,4);
     go('merchant-statement');
     const statement=$('posStatement');
     assert.equal(statement.querySelectorAll('.sa-pos-record').length,1);
@@ -174,7 +225,7 @@ async function run(lang:'ar'|'en',native=false){
       assert.equal(D.body.classList.contains('sa-pos-printing'),false);
       assert.equal($('sapayPosPrintPage').textContent,'');
     }
-    assert.equal(balance,500n);assert.equal(sent.length,4);
+    assert.equal(balance,375n);assert.equal(sent.length,5);
     const dialog=$<HTMLDialogElement>('receiptDialog');
     dialog.showModal=()=>{dialog.open=true;};
     dialog.close=()=>{dialog.open=false;dialog.dispatchEvent(new w.Event('close'));};
@@ -188,7 +239,7 @@ async function run(lang:'ar'|'en',native=false){
     assert.equal(transferPosts,0);
     $<HTMLInputElement>('transferSenderName').value=demoSender;
     $('actionForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
-    await until(()=>dialog.open&&$('totalBalance').textContent!.includes('375'),'named transfer did not complete');
+    await until(()=>dialog.open&&$('totalBalance').textContent!.includes('250'),'named transfer did not complete');
     assert.equal($('receiptSender').textContent,demoSender);
     assert.equal(transferPosts,1);
     assert.equal($<HTMLInputElement>('transferSenderName').value,'');
@@ -218,7 +269,7 @@ async function run(lang:'ar'|'en',native=false){
     toggle()!.click();
     assert.equal($('receiptReference').textContent,'QA-TRANSFER-125');
     assert.equal($<HTMLDetailsElement>('transferPaper').open,false);
-    assert.equal(balance,375n);assert.equal(sent.length,4);assert.equal(transferPosts,1);
+    assert.equal(balance,250n);assert.equal(sent.length,5);assert.equal(transferPosts,1);
     $('accountLogout').click();
     assert.equal(w.sessionStorage.getItem('sapay_demo_transfer_senders_v1'),null);
     assert.equal($('receiptSender').textContent,'');
@@ -226,7 +277,7 @@ async function run(lang:'ar'|'en',native=false){
     $<HTMLInputElement>('email').value='other@example.test';
     $<HTMLInputElement>('password').value='demo-fixture-password';
     $('authForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
-    await until(()=>$('totalBalance').textContent!.includes('375'),'other demo login');
+    await until(()=>$('totalBalance').textContent!.includes('250'),'other demo login');
     go('history');
     await until(toggle,'missing incoming receipt');
     toggle()!.click();
