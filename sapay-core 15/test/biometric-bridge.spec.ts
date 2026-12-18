@@ -128,9 +128,56 @@ describe('Face ID and logout in public/app.js (issue #58)', () => {
     const app = loadApp({ biometric });
     await app.login('alice@example.test', 'token-alice', 'user-a');
     await app.serveDashboard('token-alice', []);
+    expect(app.byId('faceIdLogin').hidden).toBe(false);
     await app.byId('logoutBtn').dispatch('click');
+    expect(app.byId('faceIdLogin').hidden).toBe(true);
+    expect(app.byId('biometricMessage').textContent).toBe('');
     await app.flush();
     expect(biometric.clearCredentials).toHaveBeenCalled();
+  });
+
+  it('keeps the Face ID button available when a server session expires', async () => {
+    const biometric = {
+      isNative: true, isAvailable: async () => true,
+      hasCredentials: async () => true,
+      clearCredentials: jest.fn(async () => undefined),
+    };
+    const app = loadApp({ biometric });
+    await app.login('alice@example.test', 'token-alice', 'user-a');
+    app.take('/demo/wallets', 'token-alice').resolve({ status: 401, body: {} });
+    await app.flush();
+
+    expect(app.byId('authView').hidden).toBe(false);
+    expect(app.byId('faceIdLogin').hidden).toBe(false);
+    expect(biometric.clearCredentials).not.toHaveBeenCalled();
+  });
+
+  it('finishes an in-flight Face ID enrollment before clearing it on sign-out', async () => {
+    let finishSave!: () => void;
+    const biometric = {
+      isNative: true, isAvailable: async () => true,
+      hasCredentials: async () => false,
+      saveCredentials: jest.fn(() => new Promise<void>((resolve) => { finishSave = resolve; })),
+      clearCredentials: jest.fn(async () => undefined),
+    };
+    const app = loadApp({ biometric });
+    app.context.confirm = () => true;
+    await app.login('alice@example.test', 'token-alice', 'user-a');
+    await app.serveDashboard('token-alice', []);
+    expect(biometric.saveCredentials).toHaveBeenCalledTimes(1);
+    await app.byId('logoutBtn').dispatch('click');
+    await app.flush();
+
+    expect(app.storage.has('sapay_access_token')).toBe(false);
+    expect(app.byId('faceIdLogin').hidden).toBe(true);
+    expect(biometric.clearCredentials).not.toHaveBeenCalled();
+
+    finishSave();
+    await app.flush();
+
+    expect(biometric.clearCredentials).toHaveBeenCalledTimes(1);
+    expect(app.byId('faceIdLogin').hidden).toBe(true);
+    expect(app.byId('toast').textContent).toBe('تم تسجيل الخروج.');
   });
 
   it('does not keep a signed-out session alive or claim success when deleting the Face ID credential fails (no credential leakage)', async () => {

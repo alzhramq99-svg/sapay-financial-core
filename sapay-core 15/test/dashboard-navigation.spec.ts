@@ -29,11 +29,20 @@ describe('public/app.js multi-page installer on a real DOM (issue #58)', () => {
     expect(() => loadRealDom()).not.toThrow();
   });
 
-  it('attaches every page under #appView and lets every nav item activate it', () => {
+  it('attaches every page under #appView and lets nav and in-page links activate it', () => {
     const dom = loadRealDom();
     const { document } = dom.window;
     const appView = document.getElementById('appView')!;
-    const pageKeys = ['home', 'wallets', 'cards', 'transfers', 'services', 'history', 'account', 'support', 'settings'];
+    // Every page the installer builds, in its current distribution. The
+    // bottom nav only carries home/history/cards/account (plus the brand
+    // button back to home); the rest are reached through in-page
+    // [data-go] links, so the test must not look for them in .app-nav.
+    const pageKeys = [
+      'home', 'cards', 'history', 'notifications', 'services', 'account',
+      'transfers', 'government', 'profile-stats', 'market', 'settings',
+      'offers', 'support', 'monthly-stats', 'customer-card', 'digital-id',
+      'statistics', 'wallets', 'bill-detail', 'government-detail',
+    ];
     for (const key of pageKeys) {
       const page = appView.querySelector(`[data-view="${key}"]`);
       expect(page).not.toBeNull();
@@ -41,11 +50,28 @@ describe('public/app.js multi-page installer on a real DOM (issue #58)', () => {
     }
 
     const nav = document.querySelector('.app-nav')!;
-    for (const key of pageKeys) {
-      const button = nav.querySelector(`[data-page="${key}"]`)!;
+    const navKeys = ['home', 'history', 'cards', 'account'];
+    expect(
+      Array.from(nav.querySelectorAll('[data-page]:not(.sa-nav-brand)'))
+        .map((button) => (button as HTMLElement).dataset.page),
+    ).toEqual(navKeys);
+    for (const key of navKeys) {
+      const button = nav.querySelector(`[data-page="${key}"]:not(.sa-nav-brand)`)!;
+      expect(button).not.toBeNull();
       button.dispatchEvent(new dom.window.Event('click', { bubbles: true }));
       const page = appView.querySelector(`[data-view="${key}"]`)!;
       expect(page.classList.contains('active')).toBe(true);
+      expect(appView.dataset.currentPage).toBe(key);
+    }
+
+    // Pages outside the bottom nav stay reachable through in-page links.
+    for (const key of ['wallets', 'transfers', 'services', 'support', 'settings']) {
+      const link = appView.querySelector(`[data-go="${key}"]`);
+      expect(link).not.toBeNull();
+      link!.dispatchEvent(new dom.window.Event('click', { bubbles: true }));
+      const page = appView.querySelector(`[data-view="${key}"]`)!;
+      expect(page.classList.contains('active')).toBe(true);
+      expect(appView.dataset.currentPage).toBe(key);
     }
   });
 
