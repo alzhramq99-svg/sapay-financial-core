@@ -214,6 +214,7 @@ async function refreshData() {
   try {
     state.wallets = await api('/demo/wallets');
     const detailed = await Promise.all(state.wallets.map(async wallet => {
+      if (wallet.balanceMinor !== undefined && wallet.balanceMinor !== null) return wallet;
       try { return await api('/demo/wallets/' + encodeURIComponent(wallet.id)); }
       catch { return { ...wallet, balanceMinor: '0' }; }
     }));

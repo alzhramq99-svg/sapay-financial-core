@@ -434,4 +434,92 @@ describe('PostgreSQL API integration (isolated test database only)', () => {
     expect(register.status).toBe(201);
   });
 
+  it('isolates demoCredit references and transfer idempotency keys per user and writes audit logs', async () => {
+    const runId = randomUUID();
+    const sharedRef = `shared-demo-credit-${runId}`;
+    const sharedKey = `shared-transfer-key-${runId}`;
+
+    const otherReg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: `iso-${runId}@example.test`, password: 'isolated-password-2026' }),
+    });
+    expect(otherReg.status).toBe(201);
+    const otherToken = (await otherReg.json() as { accessToken: string }).accessToken;
+
+    const w1a = await createWallet(`iso-1a-${runId}`);
+    const w1b = await createWallet(`iso-1b-${runId}`);
+    const w2aRes = await fetch(`${baseUrl}/api/demo/wallets`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${otherToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ currency: 'SDG' }),
+    });
+    const w2bRes = await fetch(`${baseUrl}/api/demo/wallets`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${otherToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ currency: 'SDG' }),
+    });
+    const w2a = (await w2aRes.json() as { id: string }).id;
+    const w2b = (await w2bRes.json() as { id: string }).id;
+
+    // Both users can use the exact same demoCredit reference without colliding.
+    const c1 = await requestJson(`/demo/wallets/${w1a}/credit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ amountMinor: '500', reference: sharedRef }),
+    });
+    const c2Res = await fetch(`${baseUrl}/api/demo/wallets/${w2a}/credit`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${otherToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ amountMinor: '700', reference: sharedRef }),
+    });
+    expect(c1.response.status).toBe(201);
+    expect(c2Res.status).toBe(201);
+
+    // Both users can use the exact same Idempotency-Key without colliding.
+    const t1 = await submitTransfer({ fromWalletId: w1a, toWalletId: w1b, amountMinor: '100', idempotencyKey: sharedKey });
+    const t2Res = await fetch(`${baseUrl}/api/transfers`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${otherToken}`, 'content-type': 'application/json', 'idempotency-key': sharedKey },
+      body: JSON.stringify({ fromWalletId: w2a, toWalletId: w2b, amountMinor: '200', currency: 'SDG' }),
+    });
+    expect(t1.response.status).toBe(201);
+    expect(t2Res.status).toBe(201);
+
+    // listWallets returns balanceMinor directly without N+1 calls.
+    const list = await requestJson('/demo/wallets');
+    expect(list.response.status).toBe(200);
+    const listedWallets = list.body as unknown as Array<{ id: string; balanceMinor: string }>;
+    expect(listedWallets.find((w) => w.id === w1a)?.balanceMinor).toBe('400');
+    expect(listedWallets.find((w) => w.id === w1b)?.balanceMinor).toBe('100');
+
+    // Verify DB-level triggers and audit logs directly.
+    const pg = new Client({ connectionString: integrationDatabaseUrl, connectionTimeoutMillis: 5000 });
+    await pg.connect();
+    try {
+      const audits = await pg.query<{ action: string }>(
+        `SELECT action FROM audit_logs WHERE entity_id = ANY($1::text[])`,
+        [[w1a, t1.body.transferId as string]],
+      );
+      expect(audits.rows.map((r) => r.action)).toEqual(expect.arrayContaining(['WALLET_CREATED', 'TRANSFER_COMPLETED']));
+
+      // Unbalanced journal must be rejected at COMMIT by ledger_journal_balanced_check.
+      await pg.query('BEGIN');
+      const acctRow = await pg.query<{ id: string }>(`SELECT id FROM ledger_accounts WHERE wallet_id = $1`, [w1a]);
+      const badJournalId = randomUUID();
+      await pg.query(
+        `INSERT INTO journal_entries (id, entry_type, reference) VALUES ($1, 'TRANSFER', $2)`,
+        [badJournalId, `unbalanced-${runId}`],
+      );
+      await pg.query(
+        `INSERT INTO ledger_postings (journal_entry_id, account_id, side, amount_minor, currency) VALUES ($1, $2, 'DEBIT', 50, 'SDG')`,
+        [badJournalId, acctRow.rows[0]!.id],
+      );
+      await expect(pg.query('COMMIT')).rejects.toThrow(/unbalanced/i);
+      await pg.query('ROLLBACK');
+    } finally {
+      await pg.end();
+    }
+  });
+
 });
