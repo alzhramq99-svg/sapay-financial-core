@@ -6,16 +6,7 @@ const helmet = require('helmet') as () => (req: any, res: any, next: (error?: Er
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { parseTrustProxyHops } from './security/trust-proxy';
-
-function isLocalOrigin(origin: string): boolean {
-  try {
-    const parsed = new URL(origin);
-    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    return ['http:', 'https:'].includes(parsed.protocol) && ['localhost', '127.0.0.1', '::1'].includes(host);
-  } catch {
-    return false;
-  }
-}
+import { createCorsOriginChecker } from './security/cors';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
@@ -25,23 +16,12 @@ async function bootstrap(): Promise<void> {
   const trustProxyHops = parseTrustProxyHops(process.env.TRUST_PROXY_HOPS);
   if (trustProxyHops > 0) app.getHttpAdapter().getInstance().set('trust proxy', trustProxyHops);
   app.setGlobalPrefix('api');
-  const allowedOrigins = new Set([
-    'https://sapay-api.onrender.com',
-    'https://localhost',
-    'http://localhost',
-    'capacitor://localhost',
-    'https://sapay-financial-core.vercel.app',
-    'https://sapay-financial-core-saad-ali5.vercel.app',
-    'https://sapay-financial-core-git-main-saad-ali5.vercel.app',
-    'https://preview-5ff9da3c1ceb6ae4.codeagent-mobile.com',
-    'https://preview-452ee9a41b3a2935.codeagent-mobile.com',
-  ]);
   app.enableCors({
-    origin: (origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void) => {
-      const isProjectPreview = Boolean(origin && /^https:\/\/sapay-financial-core-[a-z0-9-]+-saad-ali5\.vercel\.app$/.test(origin));
-      if (!origin || allowedOrigins.has(origin) || isProjectPreview || isLocalOrigin(origin)) callback(null, true);
-      else callback(null, false);
-    },
+    origin: createCorsOriginChecker({
+      extraOriginsEnv: process.env.CORS_ALLOWED_ORIGINS,
+      nodeEnv: process.env.NODE_ENV,
+      allowLocalhostEnv: process.env.CORS_ALLOW_LOCALHOST,
+    }),
     methods: ['GET', 'POST', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
     credentials: false,
