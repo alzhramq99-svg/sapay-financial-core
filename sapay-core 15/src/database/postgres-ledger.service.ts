@@ -35,14 +35,28 @@ export class PostgresLedgerService {
       );
       const wallet = walletResult.rows[0];
       await client.query(`INSERT INTO ledger_accounts (wallet_id, account_code, account_type, currency) VALUES ($1, $2, 'WALLET', $3)`, [wallet.id, `wallet:${wallet.id}`, code]);
+      await this.writeAuditLog(client, {
+        actorRef: userId,
+        action: 'WALLET_CREATED',
+        entityType: 'wallet',
+        entityId: wallet.id,
+        details: { currency: code },
+      });
       return { id: wallet.id, ownerId: userId, currency: wallet.currency, status: wallet.status, createdAt: wallet.created_at };
     });
   }
 
   async listWallets(userId: string) {
     const result = await this.db.query(
-      `SELECT w.id, w.user_id AS "ownerId", w.currency, w.status, w.created_at AS "createdAt"
-       FROM wallets w WHERE w.user_id = $1 ORDER BY w.created_at DESC`, [userId],
+      `SELECT w.id, w.user_id AS "ownerId", w.currency, w.status, w.created_at AS "createdAt",
+              COALESCE(SUM(CASE WHEN p.side = 'DEBIT' THEN p.amount_minor
+                                ELSE -p.amount_minor END), 0)::text AS "balanceMinor"
+       FROM wallets w
+       LEFT JOIN ledger_accounts a ON a.wallet_id = w.id AND a.account_type = 'WALLET'
+       LEFT JOIN ledger_postings p ON p.account_id = a.id
+       WHERE w.user_id = $1
+       GROUP BY w.id
+       ORDER BY w.created_at DESC`, [userId],
     );
     return result.rows;
   }
@@ -90,6 +104,8 @@ export class PostgresLedgerService {
     if (!reference) throw new BadRequestException('reference is required');
 
     return this.db.withTransaction(async (client) => {
+      // Serialize concurrent demo credits sharing the same user + reference.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`demo-credit:${userId}:${reference}`]);
       const walletResult = await client.query(
         `SELECT w.id, w.user_id, w.currency, w.status, a.id AS account_id
          FROM wallets w JOIN ledger_accounts a ON a.wallet_id = w.id AND a.account_type = 'WALLET'
@@ -103,9 +119,9 @@ export class PostgresLedgerService {
       const existing = await client.query(
         `SELECT j.id, j.metadata, p.amount_minor::text AS amount_minor
          FROM journal_entries j JOIN ledger_postings p ON p.journal_entry_id = j.id
-         WHERE j.entry_type = 'DEMO_CREDIT' AND j.reference = $1
+         WHERE j.entry_type = 'DEMO_CREDIT' AND j.reference = $1 AND j.owner_user_id = $2
          ORDER BY p.id LIMIT 1`,
-        [reference],
+        [reference, userId],
       );
       if (existing.rowCount) {
         const row = existing.rows[0];
@@ -118,15 +134,23 @@ export class PostgresLedgerService {
       const clearing = await this.ensureSystemAccount(client, `demo-issuance:${wallet.currency}`, 'DEMO_ISSUANCE', wallet.currency);
       const journalId = randomUUID();
       await client.query(
-        `INSERT INTO journal_entries (id, entry_type, reference, description, metadata)
-         VALUES ($1, 'DEMO_CREDIT', $2, 'Simulated demo funding only', $3::jsonb)`,
-        [journalId, reference, JSON.stringify({ walletId, environment: 'demo-only' })],
+        `INSERT INTO journal_entries (id, owner_user_id, entry_type, reference, description, metadata)
+         VALUES ($1, $2, 'DEMO_CREDIT', $3, 'Simulated demo funding only', $4::jsonb)`,
+        [journalId, userId, reference, JSON.stringify({ walletId, environment: 'demo-only' })],
       );
       await client.query(
         `INSERT INTO ledger_postings (journal_entry_id, account_id, side, amount_minor, currency)
          VALUES ($1, $2, 'DEBIT', $3, $4), ($1, $5, 'CREDIT', $3, $4)`,
         [journalId, wallet.account_id, amount, wallet.currency, clearing.id],
       );
+      await this.writeAuditLog(client, {
+        actorRef: userId,
+        action: 'DEMO_CREDIT_POSTED',
+        entityType: 'journal_entry',
+        entityId: journalId,
+        correlationId: reference,
+        details: { walletId, amountMinor: amount, currency: wallet.currency, environment: 'demo-only' },
+      });
       return { journalEntryId: journalId, walletId, amountMinor: amount, replay: false };
     });
   }
@@ -148,11 +172,11 @@ export class PostgresLedgerService {
     ].join('|')).digest('hex');
 
     return this.db.withTransaction(async (client) => {
-      // Serialize requests sharing the same key, including across app instances.
-      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [key]);
+      // Serialize requests sharing the same user + idempotency key using a 64-bit hash.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${input.userId}:${key}`]);
       const prior = await client.query(
-        `SELECT request_hash, response_body FROM idempotency_keys WHERE idempotency_key = $1`,
-        [key],
+        `SELECT request_hash, response_body FROM idempotency_keys WHERE user_id = $1 AND idempotency_key = $2`,
+        [input.userId, key],
       );
       if (prior.rowCount) {
         if (prior.rows[0].request_hash !== fingerprint) {
@@ -199,9 +223,9 @@ export class PostgresLedgerService {
       const journalId = randomUUID();
       const transferId = randomUUID();
       await client.query(
-        `INSERT INTO journal_entries (id, entry_type, reference, description, metadata)
-         VALUES ($1, 'TRANSFER', $2, 'Demo wallet-to-wallet transfer', $3::jsonb)`,
-        [journalId, key, JSON.stringify({ fromWalletId: from.id, toWalletId: to.id, environment: 'demo-only' })],
+        `INSERT INTO journal_entries (id, owner_user_id, entry_type, reference, description, metadata)
+         VALUES ($1, $2, 'TRANSFER', $3, 'Demo wallet-to-wallet transfer', $4::jsonb)`,
+        [journalId, input.userId, key, JSON.stringify({ fromWalletId: from.id, toWalletId: to.id, environment: 'demo-only' })],
       );
       await client.query(
         `INSERT INTO ledger_postings (journal_entry_id, account_id, side, amount_minor, currency)
@@ -220,12 +244,42 @@ export class PostgresLedgerService {
         journalEntryId: journalId, idempotentReplay: false,
       };
       await client.query(
-        `INSERT INTO idempotency_keys (idempotency_key, request_hash, response_status, response_body)
-         VALUES ($1, $2, 201, $3::jsonb)`,
-        [key, fingerprint, JSON.stringify(response)],
+        `INSERT INTO idempotency_keys (user_id, idempotency_key, request_hash, response_status, response_body, expires_at)
+         VALUES ($1, $2, $3, 201, $4::jsonb, now() + interval '7 days')`,
+        [input.userId, key, fingerprint, JSON.stringify(response)],
       );
+      await this.writeAuditLog(client, {
+        actorRef: input.userId,
+        action: 'TRANSFER_COMPLETED',
+        entityType: 'transfer',
+        entityId: transferId,
+        correlationId: key,
+        details: { fromWalletId: from.id, toWalletId: to.id, amountMinor: amount, currency, journalEntryId: journalId },
+      });
       return response;
     });
+  }
+
+  private async writeAuditLog(client: any, entry: {
+    actorRef: string;
+    action: string;
+    entityType: string;
+    entityId: string;
+    correlationId?: string;
+    details: Record<string, string>;
+  }): Promise<void> {
+    await client.query(
+      `INSERT INTO audit_logs (actor_ref, action, entity_type, entity_id, correlation_id, details)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+      [
+        entry.actorRef,
+        entry.action,
+        entry.entityType,
+        entry.entityId,
+        entry.correlationId ?? null,
+        JSON.stringify(entry.details),
+      ],
+    );
   }
 
   private async ensureSystemAccount(client: any, code: string, type: string, currency: string) {
