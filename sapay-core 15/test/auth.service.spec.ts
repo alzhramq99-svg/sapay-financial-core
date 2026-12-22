@@ -105,3 +105,100 @@ describe('AuthService registration and login messages', () => {
     }
   });
 });
+
+describe('AuthService sessions, refresh rotation, and revocation', () => {
+  beforeEach(() => { process.env.AUTH_TOKEN_SECRET = 'unit-test-secret-that-is-long-enough-123456'; });
+  afterAll(() => { delete process.env.AUTH_TOKEN_SECRET; });
+
+  it('rejects access tokens without a session id or with a revoked session', async () => {
+    const query = jest.fn<Promise<any>, [string, unknown[]?]>(async () => ({ rowCount: 0, rows: [] }));
+    const service = new AuthService({ query } as any);
+
+    await expect(service.verifyActiveSession('u1', undefined)).rejects.toMatchObject({
+      status: 401, response: { code: 'SESSION_REQUIRED' },
+    });
+    expect(query).not.toHaveBeenCalled();
+
+    await expect(service.verifyActiveSession('u1', 'revoked-sid')).rejects.toMatchObject({
+      status: 401, response: { code: 'SESSION_REVOKED' },
+    });
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects malformed refresh tokens without touching the database', async () => {
+    const withTransaction = jest.fn();
+    const service = new AuthService({ withTransaction } as any);
+    await expect(service.refresh({ refreshToken: 'short-token' })).rejects.toMatchObject({
+      status: 401, response: { code: 'INVALID_REFRESH_TOKEN' },
+    });
+    expect(withTransaction).not.toHaveBeenCalled();
+  });
+
+  it('commits family revocation and audit log before throwing 401 on rotated token reuse', async () => {
+    const validToken = 'A'.repeat(43);
+    let committed = false;
+    const query = jest.fn<Promise<any>, [string, unknown[]?]>(async (sql) => {
+      if (sql.includes('FROM user_sessions s')) {
+        return {
+          rowCount: 1,
+          rows: [{
+            id: 'old-sid',
+            family_id: 'fam-1',
+            user_id: 'u1',
+            email: 'saad@example.com',
+            user_status: 'ACTIVE',
+            expires_at: new Date(Date.now() + 60_000),
+            revoked_at: new Date(),
+            revoked_reason: 'ROTATED',
+          }],
+        };
+      }
+      return { rowCount: 1, rows: [] };
+    });
+    const service = new AuthService({
+      withTransaction: async (work: (client: any) => Promise<unknown>) => {
+        const res = await work({ query });
+        committed = true;
+        return res;
+      },
+    } as any);
+
+    await expect(service.refresh({ refreshToken: validToken })).rejects.toMatchObject({
+      status: 401, response: { code: 'SESSION_REVOKED' },
+    });
+    expect(committed).toBe(true);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("revoked_reason = 'REUSE_DETECTED'"), ['fam-1']);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("'SESSION_REUSE_DETECTED'"), ['u1', 'fam-1', expect.any(String)]);
+  });
+
+  it('rotates a valid refresh token and issues a new access token carrying the new sid', async () => {
+    const validToken = 'B'.repeat(43);
+    const query = jest.fn<Promise<any>, [string, unknown[]?]>(async (sql) => {
+      if (sql.includes('FROM user_sessions s')) {
+        return {
+          rowCount: 1,
+          rows: [{
+            id: 'old-sid',
+            family_id: 'fam-1',
+            user_id: 'u1',
+            email: 'saad@example.com',
+            user_status: 'ACTIVE',
+            expires_at: new Date(Date.now() + 60_000),
+            revoked_at: null,
+            revoked_reason: null,
+          }],
+        };
+      }
+      if (sql.includes('INSERT INTO user_sessions')) return { rowCount: 1, rows: [{ id: 'new-sid' }] };
+      return { rowCount: 1, rows: [] };
+    });
+    const service = new AuthService({
+      withTransaction: async (work: (client: any) => Promise<unknown>) => work({ query }),
+    } as any);
+
+    const result = await service.refresh({ refreshToken: validToken });
+    expect(result.refreshToken).not.toBe(validToken);
+    expect(service.verifyToken(result.accessToken)).toEqual({ userId: 'u1', sessionId: 'new-sid' });
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("revoked_reason = 'ROTATED'"), ['old-sid', 'new-sid']);
+  });
+});

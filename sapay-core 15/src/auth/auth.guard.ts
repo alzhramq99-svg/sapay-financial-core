@@ -3,11 +3,13 @@ import { AuthService } from './auth.service';
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(private readonly auth: AuthService) {}
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest();
     const header = req.headers.authorization;
     if (typeof header !== 'string' || !header.startsWith('Bearer ')) throw new UnauthorizedException('Bearer access token required');
-    req.user = this.auth.verifyToken(header.slice(7));
+    const claims = this.auth.verifyToken(header.slice(7));
+    await this.auth.verifyActiveSession(claims.userId, claims.sessionId);
+    req.user = claims;
     return true;
   }
 }

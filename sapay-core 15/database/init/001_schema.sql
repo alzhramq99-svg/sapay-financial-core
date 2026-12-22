@@ -139,6 +139,26 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
 );
 CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user ON password_reset_tokens(user_id, created_at DESC);
 
+-- Server-side sessions: stores only SHA-256 hashes of opaque refresh tokens.
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  family_id UUID NOT NULL DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES app_users(id),
+  refresh_token_hash CHAR(64) NOT NULL UNIQUE,
+  replaced_by_id UUID REFERENCES user_sessions(id),
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ,
+  revoked_reason VARCHAR(64),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user_active
+  ON user_sessions (user_id)
+  WHERE revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_user_sessions_family
+  ON user_sessions (family_id);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_expires
+  ON user_sessions (expires_at);
+
 -- Prevent ordinary application roles from updating/deleting posted ledger records.
 -- A production deployment should use a separate migration owner and least-privilege app role.
 CREATE OR REPLACE FUNCTION prevent_posting_mutation()

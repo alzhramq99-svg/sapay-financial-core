@@ -155,6 +155,16 @@ export class PasswordResetService {
         `UPDATE app_users SET password_hash=$2 WHERE id=$1 AND status='ACTIVE' RETURNING id`, [userId, passwordHash]);
       if (updated.rows.length === 0) throw invalidToken();
       await client.query(`UPDATE password_reset_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL`, [userId]);
+      // Revoke every active session immediately so old access/refresh tokens stop working.
+      await client.query(
+        `UPDATE user_sessions SET revoked_at=now(), revoked_reason='PASSWORD_RESET' WHERE user_id=$1 AND revoked_at IS NULL`,
+        [userId],
+      );
+      await client.query(
+        `INSERT INTO audit_logs (actor_ref, action, entity_type, entity_id, details)
+         VALUES ($1, 'PASSWORD_RESET_COMPLETED', 'app_user', $1, '{}'::jsonb)`,
+        [userId],
+      );
     });
     return { reset: true, code: 'PASSWORD_RESET', message: 'Your password was updated. Sign in with your new password.' };
   }

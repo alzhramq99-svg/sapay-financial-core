@@ -4,11 +4,13 @@ import { hashResetToken, PasswordResetService, RESET_REQUEST_ACCEPTED } from '..
 
 type User = { id: string; email: string; status: string; password_hash: string | null };
 type Token = { user_id: string; token_hash: string; expires_at: number; used_at: number | null; created_at: number };
+type Session = { id: string; family_id: string; user_id: string; refresh_token_hash: string; expires_at: number; revoked_at: number | null; revoked_reason: string | null };
 
 /** In-memory stand-in for the SQL used by AuthService/PasswordResetService. */
 class FakeDb {
   users: User[] = [];
   tokens: Token[] = [];
+  sessions: Session[] = [];
   statements: string[] = [];
   now = () => Date.now();
 
@@ -27,6 +29,18 @@ class FakeDb {
     }
     if (sql.startsWith('SELECT id,email,password_hash FROM app_users')) {
       return rows(this.users.filter((u) => u.email === params[0] && u.status === 'ACTIVE'));
+    }
+    if (sql.startsWith('INSERT INTO user_sessions')) {
+      const id = `sess-${this.sessions.length + 1}`;
+      this.sessions.push({ id, family_id: id, user_id: params[0], refresh_token_hash: params[1], expires_at: this.now() + params[2] * 1000, revoked_at: null, revoked_reason: null });
+      return rows([{ id }]);
+    }
+    if (sql.startsWith("UPDATE user_sessions SET revoked_at=now(), revoked_reason='PASSWORD_RESET' WHERE user_id=$1 AND revoked_at IS NULL")) {
+      this.sessions.filter((s) => s.user_id === params[0] && s.revoked_at === null).forEach((s) => { s.revoked_at = this.now(); s.revoked_reason = 'PASSWORD_RESET'; });
+      return rows([]);
+    }
+    if (sql.startsWith('INSERT INTO audit_logs')) {
+      return rows([]);
     }
     if (sql.startsWith('SELECT user_id FROM password_reset_tokens WHERE token_hash=$1')) {
       const token = this.tokens.find((t) => t.token_hash === params[0] && t.used_at === null && t.expires_at > this.now());
@@ -70,13 +84,14 @@ class FakeDb {
     let release!: () => void;
     this.transactionTail = new Promise<void>((resolve) => { release = resolve; });
     await previous;
-    const snapshot = JSON.stringify({ users: this.users, tokens: this.tokens });
+    const snapshot = JSON.stringify({ users: this.users, tokens: this.tokens, sessions: this.sessions });
     try {
       return await work({ query: (sql: string, params?: any[]) => this.query(sql, params) });
     } catch (error) {
       const restored = JSON.parse(snapshot);
       this.users = restored.users;
       this.tokens = restored.tokens;
+      this.sessions = restored.sessions;
       throw error;
     } finally {
       release();
@@ -174,10 +189,15 @@ describe('PasswordResetService', () => {
     await expect(service.confirm({ token: sentToken(), password: 'brand-new-password-1' })).resolves.toMatchObject({ reset: true });
   });
 
-  it('resets the password once; the same code cannot be reused', async () => {
+  it('resets the password once, revokes existing sessions, and prevents code reuse', async () => {
+    await auth.login({ email: 'saad@example.com', password: 'old-password-123' });
+    expect(db.sessions).toHaveLength(1);
+    expect(db.sessions[0]!.revoked_at).toBeNull();
     await service.dispatch('saad@example.com');
     const token = sentToken();
     await expect(service.confirm({ token, password: 'brand-new-password-1' })).resolves.toMatchObject({ reset: true, code: 'PASSWORD_RESET' });
+    expect(db.sessions[0]!.revoked_at).not.toBeNull();
+    expect(db.sessions[0]!.revoked_reason).toBe('PASSWORD_RESET');
     await expect(auth.login({ email: 'saad@example.com', password: 'brand-new-password-1' })).resolves.toMatchObject({ user: { id: 'u1' } });
     await expect(auth.login({ email: 'saad@example.com', password: 'old-password-123' })).rejects.toMatchObject({ response: { code: 'INVALID_CREDENTIALS' } });
     await expect(service.confirm({ token, password: 'another-password-22' }))

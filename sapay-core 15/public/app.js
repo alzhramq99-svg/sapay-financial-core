@@ -1,6 +1,26 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
-const state = { token: sessionStorage.getItem('sapay_access_token') || '', user: null, wallets: [], authMode: 'login' };
+const state = {
+  token: sessionStorage.getItem('sapay_access_token') || '',
+  refreshToken: sessionStorage.getItem('sapay_refresh_token') || '',
+  user: null,
+  wallets: [],
+  authMode: 'login',
+};
+let refreshInFlight = null;
+function saveSession(result) {
+  state.token = result.accessToken || '';
+  if (result.refreshToken) state.refreshToken = result.refreshToken;
+  if (result.user) state.user = result.user;
+  if (state.token) sessionStorage.setItem('sapay_access_token', state.token);
+  if (state.refreshToken) sessionStorage.setItem('sapay_refresh_token', state.refreshToken);
+}
+function clearSessionStorage() {
+  state.token = ''; state.refreshToken = ''; state.user = null; state.wallets = [];
+  sessionStorage.removeItem('sapay_access_token');
+  sessionStorage.removeItem('sapay_refresh_token');
+  sessionStorage.removeItem('sapay_demo_card_ui_v1');
+}
 // Auth screens are bilingual (Arabic default, English optional). Messages are chosen by the
 // stable `code` returned by the API, so server wording never leaks into the UI untranslated.
 const I18N = {
@@ -25,6 +45,9 @@ const I18N = {
     'err.INVALID_CREDENTIALS': 'البريد الإلكتروني أو كلمة المرور غير صحيحة. إن نسيت كلمة المرور فاضغط «نسيت كلمة المرور؟».',
     'err.EMAIL_ALREADY_REGISTERED': 'يوجد حساب بهذا البريد بالفعل، وبياناته ومحافظه محفوظة كما هي. سجّل الدخول، أو استخدم «نسيت كلمة المرور؟» لتعيين كلمة مرور جديدة.',
     'err.RESET_TOKEN_INVALID': 'رمز الاستعادة غير صالح أو منتهي الصلاحية أو استُخدم من قبل. اطلب رمزًا جديدًا.',
+    'err.SESSION_REVOKED': 'انتهت الجلسة أو تم إلغاؤها. سجّل الدخول مرة أخرى.',
+    'err.SESSION_REQUIRED': 'انتهت الجلسة. سجّل الدخول مرة أخرى.',
+    'err.INVALID_REFRESH_TOKEN': 'انتهت الجلسة. سجّل الدخول مرة أخرى.',
     'err.RATE_LIMITED': 'محاولات كثيرة خلال وقت قصير. يمكنك المحاولة مجددًا بعد {s} ثانية.',
     'rate.ready': 'يمكنك المحاولة الآن.', 'err.generic': 'تعذر إكمال الطلب. حاول مرة أخرى.',
     'invalid.form': 'تحقق من البريد الإلكتروني وكلمة المرور ومتطلبات الحقول.',
@@ -50,6 +73,9 @@ const I18N = {
     'err.INVALID_CREDENTIALS': 'Incorrect email or password. If you forgot your password, tap “Forgot password?”.',
     'err.EMAIL_ALREADY_REGISTERED': 'An account with this email already exists; its data and wallets are unchanged. Sign in, or use “Forgot password?” to set a new password.',
     'err.RESET_TOKEN_INVALID': 'This reset code is invalid, expired or already used. Request a new one.',
+    'err.SESSION_REVOKED': 'Your session expired or was revoked. Please sign in again.',
+    'err.SESSION_REQUIRED': 'Your session expired. Please sign in again.',
+    'err.INVALID_REFRESH_TOKEN': 'Your session expired. Please sign in again.',
     'err.RATE_LIMITED': 'Too many attempts in a short time. You can try again in {s} seconds.',
     'rate.ready': 'You can try again now.', 'err.generic': 'The request could not be completed. Please try again.',
     'invalid.form': 'Check the email, the password and the field requirements.',
@@ -80,7 +106,31 @@ function apiOrigin() {
   }
   return url.origin;
 }
-async function api(path, options = {}) {
+async function refreshSession() {
+  if (!state.refreshToken) return false;
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const response = await fetch(apiOrigin() + '/api/auth/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: state.refreshToken }),
+        });
+        if (!response.ok) return false;
+        const data = await response.json().catch(() => null);
+        if (!data?.accessToken || !data?.refreshToken) return false;
+        saveSession(data);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+  }
+  return refreshInFlight;
+}
+async function api(path, options = {}, retried = false) {
   const origin = apiOrigin();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
@@ -92,7 +142,12 @@ async function api(path, options = {}) {
   } finally { clearTimeout(timer); }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 401 && state.token) logout(false);
+    const isAuthRoute = path.startsWith('/auth/');
+    if (response.status === 401 && !isAuthRoute && !retried && state.refreshToken) {
+      const refreshed = await refreshSession();
+      if (refreshed) return api(path, options, true);
+    }
+    if (response.status === 401 && !isAuthRoute && state.token) logout(false, false);
     const retryAfter = response.status === 429
       ? Math.max(1, Math.min(3600, Number(data.retryAfterSeconds) || Number(response.headers.get('Retry-After')) || 60)) : 0;
     const error = new Error(errorText(data, response.status, retryAfter));
@@ -127,8 +182,7 @@ $('faceIdLogin').addEventListener('click',async()=>{
     if(!window.SApayBiometric?.isNative)throw Error('Face ID متاح في تطبيق iOS فقط.');
     const credentials=await window.SApayBiometric.getCredentials(biometricServer);
     const result=await api('/auth/login',{method:'POST',body:JSON.stringify({email:credentials.username,password:credentials.password})});
-    state.token=result.accessToken;state.user=result.user;
-    sessionStorage.setItem('sapay_access_token',state.token);
+    saveSession(result);
     await showDashboard();
   }catch(error){
     if(error.status===429)startCooldown('faceid',error.retryAfter);
@@ -175,17 +229,22 @@ $('authForm').addEventListener('submit', async (event) => {
   button.disabled = true; message('authMessage', t('checking'));
   try {
     const result = await api('/auth/' + (state.authMode === 'login' ? 'login' : 'register'), { method: 'POST', body: JSON.stringify({ email, password }) });
-    state.token = result.accessToken; state.user = result.user; sessionStorage.setItem('sapay_access_token', state.token);
+    saveSession(result);
     clearPasswordField();
     await showDashboard();
     if(state.authMode==='login') await enrollFaceId(email,password);
   } catch (error) { showAuthError('auth', error); }
   finally { if (!cooldownActive('auth')) button.disabled = false; }
 });
-function logout(show = true) {
-  state.token = ''; state.user = null; state.wallets = [];
-  sessionStorage.removeItem('sapay_access_token');
-  sessionStorage.removeItem('sapay_demo_card_ui_v1');
+function logout(show = true, notifyServer = true) {
+  const tokenToRevoke = state.token;
+  if (notifyServer && tokenToRevoke) {
+    fetch(apiOrigin() + '/api/auth/logout', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + tokenToRevoke },
+    }).catch(() => {});
+  }
+  clearSessionStorage();
   clearPasswordField();
   if ($('email')) $('email').value = '';
   $('appView').hidden = true; $('authView').hidden = false; $('logoutBtn').hidden = true;

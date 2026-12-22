@@ -522,4 +522,93 @@ describe('PostgreSQL API integration (isolated test database only)', () => {
     }
   });
 
+  it('rotates refresh tokens, revokes family on reuse, and revokes sessions on logout and password reset', async () => {
+    const runId = randomUUID();
+    const email = `session-${runId}@example.test`;
+    const reg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'initial-password-2026' }),
+    });
+    expect(reg.status).toBe(201);
+    const first = await reg.json() as { user: { id: string }; accessToken: string; refreshToken: string };
+    expect(typeof first.refreshToken).toBe('string');
+
+    // Refresh rotates tokens and immediately invalidates the old access token.
+    const rotatedRes = await fetch(`${baseUrl}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: first.refreshToken }),
+    });
+    expect(rotatedRes.status).toBe(200);
+    const rotated = await rotatedRes.json() as { accessToken: string; refreshToken: string };
+    expect(rotated.refreshToken).not.toBe(first.refreshToken);
+
+    const oldAccess = await fetch(`${baseUrl}/api/demo/wallets`, {
+      headers: { authorization: `Bearer ${first.accessToken}` },
+    });
+    expect(oldAccess.status).toBe(401);
+
+    const newAccess = await fetch(`${baseUrl}/api/demo/wallets`, {
+      headers: { authorization: `Bearer ${rotated.accessToken}` },
+    });
+    expect(newAccess.status).toBe(200);
+
+    // Replaying the old rotated refresh token revokes the entire session family.
+    const replayRes = await fetch(`${baseUrl}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: first.refreshToken }),
+    });
+    expect(replayRes.status).toBe(401);
+    const afterReuse = await fetch(`${baseUrl}/api/demo/wallets`, {
+      headers: { authorization: `Bearer ${rotated.accessToken}` },
+    });
+    expect(afterReuse.status).toBe(401);
+
+    // Logout immediately revokes both access and refresh tokens.
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'initial-password-2026' }),
+    });
+    expect(loginRes.status).toBe(201);
+    const loggedIn = await loginRes.json() as { accessToken: string; refreshToken: string };
+    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${loggedIn.accessToken}` },
+    });
+    expect(logoutRes.status).toBe(200);
+    expect((await fetch(`${baseUrl}/api/demo/wallets`, { headers: { authorization: `Bearer ${loggedIn.accessToken}` } })).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: loggedIn.refreshToken }) })).status).toBe(401);
+
+    // Password reset revokes all active sessions immediately.
+    const login2 = await (await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'initial-password-2026' }),
+    })).json() as { accessToken: string; refreshToken: string };
+    const resetCode = 'R'.repeat(43);
+    const { createHash } = await import('node:crypto');
+    const resetHash = createHash('sha256').update(resetCode, 'utf8').digest('hex');
+    const pg = new Client({ connectionString: integrationDatabaseUrl, connectionTimeoutMillis: 5000 });
+    await pg.connect();
+    try {
+      await pg.query(
+        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '15 minutes')`,
+        [first.user.id, resetHash],
+      );
+    } finally {
+      await pg.end();
+    }
+    const confirmRes = await fetch(`${baseUrl}/api/auth/password-reset/confirm`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: resetCode, password: 'updated-password-2026' }),
+    });
+    expect(confirmRes.status).toBe(200);
+    expect((await fetch(`${baseUrl}/api/demo/wallets`, { headers: { authorization: `Bearer ${login2.accessToken}` } })).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: login2.refreshToken }) })).status).toBe(401);
+  });
+
 });
