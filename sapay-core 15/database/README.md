@@ -38,5 +38,5 @@ docker compose up -d postgres
 - Append-only/immutability triggers block updates/deletes on `ledger_postings` and block deletion or financial-field mutation on `journal_entries` and `transfers`. Database owners can bypass/alter triggers, so this is not tamper-proof audit storage.
 - `idempotency_keys` and `journal_entries` references are scoped per user (`user_id` / `owner_user_id`), while legacy `NULL`-owner rows are safely backfilled where unambiguous and still checked on replay.
 - `idempotency_keys.expires_at` is retention/archival metadata (7 days) — posted transfer keys are never silently re-executed while their immutable `journal_entries` reference exists.
-- Existing databases created before these constraints should apply `database/migrations/004_ledger_hardening.sql` and `database/migrations/005_sessions_and_revocation.sql` (idempotent).
+- Existing databases created before these constraints should apply `database/migrations/004_ledger_hardening.sql`, `database/migrations/005_sessions_and_revocation.sql`, and `database/migrations/006_demo_payments.sql` (idempotent).
 - The schema is a development baseline, not a production financial ledger or compliance certification.

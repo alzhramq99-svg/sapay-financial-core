@@ -43,6 +43,8 @@ export const MESSAGES = {
   generic: 'تعذر تسجيل الدخول باستخدام Face ID. استخدم كلمة المرور.',
 } as const;
 
+export const FACE_ID_REENROLL_REQUIRED = 'FACE_ID_REENROLL_REQUIRED';
+
 export const PROMPT_REASON = 'تأكيد هويتك لتسجيل الدخول إلى SApay';
 
 export type Credentials = { username: string; password: string };
@@ -113,7 +115,7 @@ export function createBiometricBridge(plugin: BiometricPlugin, native: boolean, 
           // invalidated by a Face ID enrollment change: never fall back to an
           // unprotected read; remove what is left and re-enroll via password.
           try { await plugin.deleteCredentials({ server }); } catch { /* best effort */ }
-          throw new Error(MESSAGES.reEnroll);
+          throw Object.assign(new Error(MESSAGES.reEnroll), { code: FACE_ID_REENROLL_REQUIRED });
         default:
           throw new Error(MESSAGES.generic);
       }

@@ -44,8 +44,9 @@ CREATE TABLE IF NOT EXISTS ledger_accounts (
 CREATE TABLE IF NOT EXISTS journal_entries (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_user_id UUID REFERENCES app_users(id),
-  entry_type VARCHAR(24) NOT NULL
-    CHECK (entry_type IN ('DEMO_CREDIT', 'TRANSFER', 'REVERSAL', 'FEE')),
+  entry_type VARCHAR(24) NOT NULL,
+  CONSTRAINT journal_demo_types_v2
+    CHECK (entry_type IN ('DEMO_CREDIT', 'TRANSFER', 'REVERSAL', 'FEE', 'DEMO_BILL', 'DEMO_POS')),
   reference VARCHAR(160) NOT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'POSTED'
     CHECK (status IN ('POSTED', 'REVERSED')),
@@ -53,6 +54,20 @@ CREATE TABLE IF NOT EXISTS journal_entries (
   metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Extend existing demo databases without rewriting journals.
+DO $sapay$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'journal_entries'::regclass AND conname = 'journal_demo_types_v2'
+  ) THEN
+    ALTER TABLE journal_entries DROP CONSTRAINT IF EXISTS journal_entries_entry_type_check;
+    ALTER TABLE journal_entries ADD CONSTRAINT journal_demo_types_v2
+      CHECK (entry_type IN ('DEMO_CREDIT', 'TRANSFER', 'REVERSAL', 'FEE', 'DEMO_BILL', 'DEMO_POS'));
+  END IF;
+END
+$sapay$;
 
 -- Keep additive safety for existing databases if DB_AUTO_MIGRATE re-runs 001_schema.sql.
 ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES app_users(id);

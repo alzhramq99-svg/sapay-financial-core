@@ -20,7 +20,7 @@ export class PostgresLedgerService {
     if (!uuidPattern.test(normalized)) {
       throw new BadRequestException(`${fieldName} must be a valid wallet UUID`);
     }
-    return normalized;
+    return normalized.toLowerCase();
   }
 
   async createWallet(userId: string, currency: string) {
@@ -147,7 +147,7 @@ export class PostgresLedgerService {
       );
       if (existing.rowCount) {
         const row = existing.rows[0];
-        if (row.metadata?.walletId !== walletId || row.amount_minor !== amount) {
+        if (String(row.metadata?.walletId ?? '').toLowerCase() !== walletId || row.amount_minor !== amount) {
           throw new ConflictException('reference already used with different details');
         }
         return { journalEntryId: row.id, walletId, amountMinor: amount, replay: true };
@@ -174,6 +174,146 @@ export class PostgresLedgerService {
         details: { walletId, amountMinor: amount, currency: wallet.currency, environment: 'demo-only' },
       });
       return { journalEntryId: journalId, walletId, amountMinor: amount, replay: false };
+    });
+  }
+
+  async demoPayment(input: {
+    walletId: string;
+    amountMinor: string;
+    kind: string;
+    method?: string;
+    provider?: string;
+    phoneSuffix?: string;
+    userId: string;
+    idempotencyKey: string;
+  }) {
+    const walletId = this.normalizeWalletId(input.walletId, 'walletId');
+    if (typeof input.idempotencyKey !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.idempotencyKey.trim())) {
+      throw new BadRequestException('A demo payment UUID is required');
+    }
+    const key = 'demo-payment:' + input.userId + ':' + input.idempotencyKey.trim().toLowerCase();
+    const amount = this.parseAmount(input.amountMinor);
+    if (BigInt(amount) > 250_000n) {
+      throw new UnprocessableEntityException('Demo payment exceeds transaction limit');
+    }
+    const isPos = input.kind === 'pos';
+    if (!isPos && !['electricity', 'water', 'telecom', 'internet', 'government', 'education'].includes(input.kind)) {
+      throw new BadRequestException('Unknown demo payment kind');
+    }
+    const method = isPos ? input.method : undefined;
+    if (isPos && !['qr', 'nfc', 'number'].includes(method ?? '')) {
+      throw new BadRequestException('Unknown demo POS method');
+    }
+    const provider = isPos ? undefined : typeof input.provider === 'string' ? input.provider.trim() : '';
+    if (!isPos && (!provider || provider.length > 120 || /[\u0000-\u001f\u007f]/.test(provider))) {
+      throw new BadRequestException('Demo bill provider is invalid');
+    }
+    const phoneSuffix = input.kind === 'telecom' ? input.phoneSuffix : undefined;
+    if (input.kind === 'telecom' && (typeof phoneSuffix !== 'string' || !/^\d{4}$/.test(phoneSuffix))) {
+      throw new BadRequestException('Only the four-digit demo phone suffix is expected');
+    }
+
+    const type = isPos ? 'DEMO_POS' : 'DEMO_BILL';
+    const meta = { walletId, kind: input.kind, provider, method, phoneSuffix, environment: 'demo-only' };
+    const fingerprint = createHash('sha256').update(JSON.stringify([type, input.userId, amount, meta])).digest('hex');
+
+    return this.db.withTransaction(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [key]);
+      const prior = await client.query(
+        `SELECT request_hash, response_body
+         FROM idempotency_keys
+         WHERE idempotency_key = $2 AND (user_id = $1 OR user_id IS NULL)
+         ORDER BY (user_id IS NULL) ASC
+         LIMIT 1`,
+        [input.userId, key],
+      );
+      if (prior.rowCount) {
+        if (prior.rows[0].request_hash !== fingerprint) {
+          throw new ConflictException('Demo payment reference is in use');
+        }
+        return { ...prior.rows[0].response_body, idempotentReplay: true };
+      }
+
+      // Serialize daily payment limits across this user's wallets.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`demo-payments:${input.userId}`]);
+      const owned = await client.query(
+        `SELECT w.status, w.currency, a.id AS account_id
+         FROM wallets w
+         JOIN ledger_accounts a ON a.wallet_id = w.id AND a.account_type = 'WALLET'
+         WHERE w.id = $1 AND w.user_id = $2 FOR UPDATE OF w`,
+        [walletId, input.userId],
+      );
+      if (!owned.rowCount) throw new NotFoundException('Wallet not found');
+      const wallet = owned.rows[0];
+      if (wallet.status !== 'ACTIVE' || wallet.currency !== 'SDG') {
+        throw new UnprocessableEntityException('An active SDG wallet is required');
+      }
+
+      const available = await client.query(
+        `SELECT COALESCE(SUM(CASE WHEN side = 'DEBIT' THEN amount_minor ELSE -amount_minor END), 0)::text AS balance
+         FROM ledger_postings WHERE account_id = $1`,
+        [wallet.account_id],
+      );
+      const balance = BigInt(available.rows[0].balance);
+      if (balance < BigInt(amount)) {
+        throw new UnprocessableEntityException('Insufficient balance');
+      }
+
+      const daily = await client.query(
+        `SELECT COALESCE(SUM(p.amount_minor), 0)::text AS total
+         FROM ledger_postings p
+         JOIN journal_entries j ON j.id = p.journal_entry_id
+         JOIN ledger_accounts a ON a.id = p.account_id
+         JOIN wallets w ON w.id = a.wallet_id
+         WHERE w.user_id = $1 AND p.side = 'CREDIT' AND j.status = 'POSTED'
+           AND j.entry_type IN ('DEMO_BILL', 'DEMO_POS')
+           AND (j.created_at AT TIME ZONE 'Africa/Khartoum')::date =
+               (transaction_timestamp() AT TIME ZONE 'Africa/Khartoum')::date`,
+        [input.userId],
+      );
+      if (BigInt(daily.rows[0].total) + BigInt(amount) > 500_000n) {
+        throw new UnprocessableEntityException('Demo daily payment limit exceeded');
+      }
+
+      const clearing = await this.ensureSystemAccount(client, `demo-payment:${type}:${input.userId}`, 'CLEARING', 'SDG');
+      const id = randomUUID();
+      const remainingMinor = (balance - BigInt(amount)).toString();
+      const journal = await client.query(
+        `INSERT INTO journal_entries (id, owner_user_id, entry_type, reference, description, metadata)
+         VALUES ($1, $2, $3, $4, 'Simulated demo payment only', $5::jsonb)
+         RETURNING created_at`,
+        [id, input.userId, type, id, JSON.stringify({ ...meta, remainingMinor })],
+      );
+      await client.query(
+        `INSERT INTO ledger_postings (journal_entry_id, account_id, side, amount_minor, currency)
+         VALUES ($1, $2, 'CREDIT', $3, 'SDG'), ($1, $4, 'DEBIT', $3, 'SDG')`,
+        [id, wallet.account_id, amount, clearing.id],
+      );
+      const createdAt = journal.rows[0].created_at instanceof Date
+        ? journal.rows[0].created_at.toISOString()
+        : journal.rows[0].created_at;
+      const response = {
+        status: 'COMPLETED',
+        journalEntryId: id,
+        createdAt,
+        amountMinor: amount,
+        remainingMinor,
+        idempotentReplay: false,
+      };
+      await client.query(
+        `INSERT INTO idempotency_keys (user_id, idempotency_key, request_hash, response_status, response_body, expires_at)
+         VALUES ($1, $2, $3, 201, $4::jsonb, now() + interval '7 days')`,
+        [input.userId, key, fingerprint, JSON.stringify(response)],
+      );
+      await this.writeAuditLog(client, {
+        actorRef: input.userId,
+        action: isPos ? 'DEMO_POS_POSTED' : 'DEMO_BILL_POSTED',
+        entityType: 'journal_entry',
+        entityId: id,
+        correlationId: input.idempotencyKey.trim().toLowerCase(),
+        details: { walletId, kind: input.kind, amountMinor: amount, currency: 'SDG', ...(method ? { method } : {}), ...(provider ? { provider } : {}) },
+      });
+      return response;
     });
   }
 

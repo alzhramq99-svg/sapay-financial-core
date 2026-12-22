@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { DatabaseService } from '../src/database/database.service';
 import { PostgresLedgerService } from '../src/database/postgres-ledger.service';
 
@@ -168,3 +168,99 @@ describe('PostgresLedgerService audit logging, scoping, and N+1 balance loading'
     expect(auditCall?.[1]?.[3]).toBe(res.transferId);
   });
 });
+
+describe('PostgresLedgerService demoPayment (DEMO_POS & DEMO_BILL)', () => {
+  const walletId = 'bbf20e21-fdea-4053-a0a9-2d03b277e9f9';
+  const key = '11111111-2222-4333-8444-555555555555';
+
+  function mockDb(opts: { balance?: string; daily?: string } = {}) {
+    const query = jest.fn<Promise<any>, [string, unknown[]?]>(async (sql: string) => {
+      if (sql.includes('SELECT request_hash')) return { rowCount: 0, rows: [] };
+      if (sql.includes('FROM wallets w')) return { rowCount: 1, rows: [{ status: 'ACTIVE', currency: 'SDG', account_id: 'acct-w' }] };
+      if (sql.includes('AS balance')) return { rowCount: 1, rows: [{ balance: opts.balance ?? '500000' }] };
+      if (sql.includes('AS total')) return { rowCount: 1, rows: [{ total: opts.daily ?? '0' }] };
+      if (sql.includes('INSERT INTO ledger_accounts')) return { rowCount: 1, rows: [{ id: 'acct-clearing' }] };
+      if (sql.includes('INSERT INTO journal_entries')) return { rowCount: 1, rows: [{ created_at: new Date('2026-12-22T12:00:00Z') }] };
+      return { rowCount: 1, rows: [] };
+    });
+    const service = new PostgresLedgerService({
+      withTransaction: async (work: (c: any) => Promise<unknown>) => work({ query }),
+    } as unknown as DatabaseService);
+    return { service, query };
+  }
+
+  it('posts DEMO_POS with 64-bit locks, expires_at, ISO createdAt, and DEMO_POS_POSTED audit log', async () => {
+    const { service, query } = mockDb();
+    const res = await service.demoPayment({
+      walletId,
+      userId: 'user-1',
+      idempotencyKey: key,
+      kind: 'pos',
+      method: 'qr',
+      amountMinor: '25000',
+    });
+
+    expect(res).toMatchObject({
+      status: 'COMPLETED',
+      amountMinor: '25000',
+      remainingMinor: '475000',
+      createdAt: '2026-12-22T12:00:00.000Z',
+      idempotentReplay: false,
+    });
+    expect(query.mock.calls.some(([sql]) => sql.includes('hashtextextended'))).toBe(true);
+    const idemInsert = query.mock.calls.find(([sql]) => sql.includes('INSERT INTO idempotency_keys'));
+    expect(idemInsert?.[0]).toContain("interval '7 days'");
+    expect(idemInsert?.[1]?.[0]).toBe('user-1');
+    const auditCall = query.mock.calls.find(([sql]) => sql.includes('INSERT INTO audit_logs'));
+    expect(auditCall?.[1]?.[1]).toBe('DEMO_POS_POSTED');
+  });
+
+  it('posts DEMO_BILL for telecom requiring 4-digit phoneSuffix and omits phoneSuffix from audit log', async () => {
+    const { service, query } = mockDb();
+    await expect(service.demoPayment({
+      walletId,
+      userId: 'user-1',
+      idempotencyKey: key,
+      kind: 'telecom',
+      provider: 'زين',
+      amountMinor: '100',
+      phoneSuffix: '0901236789',
+    })).rejects.toBeInstanceOf(BadRequestException);
+
+    const res = await service.demoPayment({
+      walletId,
+      userId: 'user-1',
+      idempotencyKey: key,
+      kind: 'telecom',
+      provider: 'زين',
+      amountMinor: '100',
+      phoneSuffix: '6789',
+    });
+    expect(res.status).toBe('COMPLETED');
+    const auditCall = query.mock.calls.find(([sql]) => sql.includes('INSERT INTO audit_logs'));
+    expect(auditCall?.[1]?.[1]).toBe('DEMO_BILL_POSTED');
+    expect(String(auditCall?.[1]?.[5])).not.toContain('6789');
+  });
+
+  it('enforces 250,000 per-tx and 500,000 daily caps', async () => {
+    const { service } = mockDb({ balance: '900000', daily: '400000' });
+    await expect(service.demoPayment({
+      walletId,
+      userId: 'user-1',
+      idempotencyKey: key,
+      kind: 'pos',
+      method: 'nfc',
+      amountMinor: '250001',
+    })).rejects.toBeInstanceOf(UnprocessableEntityException);
+
+    await expect(service.demoPayment({
+      walletId,
+      userId: 'user-1',
+      idempotencyKey: key,
+      kind: 'pos',
+      method: 'nfc',
+      amountMinor: '100001',
+    })).rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
+});
+

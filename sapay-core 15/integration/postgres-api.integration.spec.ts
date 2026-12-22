@@ -662,4 +662,105 @@ describe('PostgreSQL API integration (isolated test database only)', () => {
     }
   });
 
+  it('posts DEMO_POS and DEMO_BILL payments idempotently with audit logs and daily limits', async () => {
+    const runId = randomUUID();
+    // Register a fresh user so the 500,000 SDG/day counter starts at 0.
+    const posEmail = `pos-${runId}@example.test`;
+    const reg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: posEmail, password: 'pos-integration-password-2026' }),
+    });
+    expect(reg.status).toBe(201);
+    const posToken = ((await reg.json()) as { accessToken: string }).accessToken;
+    const posReq = async (path: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      headers.set('authorization', `Bearer ${posToken}`);
+      headers.set('content-type', 'application/json');
+      const response = await fetch(`${baseUrl}/api${path}`, { ...init, headers });
+      const body = (await response.json()) as Record<string, unknown>;
+      return { response, body };
+    };
+
+    const posWallet = await posReq('/demo/wallets', { method: 'POST', body: JSON.stringify({ currency: 'SDG' }) });
+    expect(posWallet.response.status).toBe(201);
+    const posWalletId = posWallet.body.id as string;
+    const posCredit = await posReq(`/demo/wallets/${posWalletId}/credit`, {
+      method: 'POST',
+      body: JSON.stringify({ amountMinor: '600000', reference: `pos-fund-${runId}` }),
+    });
+    expect(posCredit.response.status).toBe(201);
+
+    const posKey = randomUUID();
+    const posSale = await posReq('/demo/payments', {
+      method: 'POST',
+      headers: { 'idempotency-key': posKey },
+      body: JSON.stringify({ walletId: posWalletId, kind: 'pos', method: 'qr', amountMinor: '250000' }),
+    });
+    expect(posSale.response.status).toBe(201);
+    expect(posSale.body).toMatchObject({
+      status: 'COMPLETED',
+      amountMinor: '250000',
+      remainingMinor: '350000',
+      idempotentReplay: false,
+    });
+    expect(typeof posSale.body.createdAt).toBe('string');
+
+    // Replay returns the original journal without debiting twice.
+    const posReplay = await posReq('/demo/payments', {
+      method: 'POST',
+      headers: { 'idempotency-key': posKey },
+      body: JSON.stringify({ walletId: posWalletId, kind: 'pos', method: 'qr', amountMinor: '250000' }),
+    });
+    expect(posReplay.response.status).toBe(201);
+    expect(posReplay.body).toMatchObject({
+      journalEntryId: posSale.body.journalEntryId,
+      remainingMinor: '350000',
+      idempotentReplay: true,
+    });
+
+    // Second payment (bill) consumes remaining 250,000 of the 500,000 SDG daily cap.
+    const billKey = randomUUID();
+    const billPay = await posReq('/demo/payments', {
+      method: 'POST',
+      headers: { 'idempotency-key': billKey },
+      body: JSON.stringify({
+        walletId: posWalletId,
+        kind: 'electricity',
+        provider: 'فاتورة كهرباء تجريبية',
+        amountMinor: '250000',
+      }),
+    });
+    expect(billPay.response.status).toBe(201);
+    expect(billPay.body.remainingMinor).toBe('100000');
+
+    // Third payment hits the daily 500,000 SDG cap.
+    const overDaily = await posReq('/demo/payments', {
+      method: 'POST',
+      headers: { 'idempotency-key': randomUUID() },
+      body: JSON.stringify({ walletId: posWalletId, kind: 'pos', method: 'nfc', amountMinor: '1' }),
+    });
+    expect(overDaily.response.status).toBe(422);
+
+    // Journals expose both DEMO_POS and DEMO_BILL with caller-owned posting flags.
+    const journals = await posReq('/ledger/journals');
+    expect(journals.response.status).toBe(200);
+    const list = journals.body as unknown as Array<{ type: string; id: string }>;
+    expect(list.some((j) => j.type === 'DEMO_POS' && j.id === posSale.body.journalEntryId)).toBe(true);
+    expect(list.some((j) => j.type === 'DEMO_BILL' && j.id === billPay.body.journalEntryId)).toBe(true);
+
+    // Audit log records DEMO_POS_POSTED and DEMO_BILL_POSTED atomically.
+    const pgAudit = new Client({ connectionString: integrationDatabaseUrl, connectionTimeoutMillis: 5000 });
+    await pgAudit.connect();
+    try {
+      const audits = await pgAudit.query<{ action: string }>(
+        `SELECT action FROM audit_logs WHERE entity_id IN ($1, $2) ORDER BY action`,
+        [posSale.body.journalEntryId, billPay.body.journalEntryId],
+      );
+      expect(audits.rows.map((r) => r.action)).toEqual(['DEMO_BILL_POSTED', 'DEMO_POS_POSTED']);
+    } finally {
+      await pgAudit.end();
+    }
+  });
+
 });

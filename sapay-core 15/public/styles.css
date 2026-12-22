@@ -75,10 +75,10 @@ input::placeholder{color:#777166}input:focus,select:focus{border-color:#d6b66b;b
 .virtual-card-top,.virtual-card-bottom{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .virtual-card-top strong{font-size:23px;letter-spacing:.2px;color:#d4af37}.virtual-card-top span{font-size:13px;color:#f3e6c5}
 .virtual-card-chip{font-size:29px;color:#d4af37;line-height:1}
-.virtual-card-number{font-size:clamp(12px,4vw,23px);letter-spacing:clamp(0px,.35vw,3px);white-space:nowrap;max-width:100%;overflow:hidden}
+.virtual-card-number{font-size:23px;letter-spacing:3px;white-space:nowrap}
 .virtual-card-bottom{font-size:11px;letter-spacing:.5px;color:#ddd}
 .virtual-card-warning{font-size:13px;line-height:1.9;color:var(--muted);border:1px solid var(--line);border-radius:12px;padding:14px}
-@media(max-width:420px){.virtual-payment-card{min-height:190px;padding:18px}.virtual-card-number{font-size:clamp(12px,4.2vw,18px);letter-spacing:clamp(0px,.3vw,1.2px)}}
+@media(max-width:420px){.virtual-payment-card{min-height:190px;padding:18px}.virtual-card-number{font-size:19px}}
 
 
 /* Demo card management: controls never connect to card issuance or payments. */
@@ -95,23 +95,18 @@ input::placeholder{color:#777166}input:focus,select:focus{border-color:#d6b66b;b
 .demo-card-event small{color:var(--muted);font-size:12px}
 @media(max-width:420px){.demo-card-controls{flex-direction:column}.demo-card-event{align-items:flex-start;flex-direction:column;gap:2px}}
 
-/* Auth: language toggle, forgot-password link, rate-limit countdown */
-.auth-lang-row{display:flex;justify-content:flex-end;margin:-8px 0 8px}.link-btn{background:transparent;border:0;color:#e4c77d;font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:8px 2px;text-decoration:underline;text-underline-offset:3px}.forgot-link{display:block;margin:10px auto 0}#forgotForm .link-btn,#resetForm .link-btn{display:block;margin:8px auto 0}.auth-panel[dir="ltr"] .auth-lang-row{justify-content:flex-start}.form-message.waiting{color:#e4c77d}
-
-/* Keep the mobile dashboard inside the viewport and protect account details. */
-@media(max-width:520px){
-  .shell,#appView,.page-view{min-width:0;max-width:100%}
-  .shell{width:100%;padding-inline:14px}
-  .topbar{padding-inline:14px;gap:8px;min-width:0}
-  .top-actions{gap:6px;min-width:0}
-  .welcome-row{align-items:flex-start;flex-wrap:wrap;gap:8px 10px;min-width:0}
-  .welcome-row>div{flex:1 1 100%;min-width:0}
-  .welcome-row h1{max-width:100%;font-size:clamp(21px,6vw,25px);line-height:1.35;overflow-wrap:anywhere}
-  .secure-label{flex:0 0 auto;align-self:flex-start}
-  #userEmail,#accountEmail{direction:ltr;text-align:right;unicode-bidi:plaintext;overflow-wrap:anywhere}
-  .notice,.balance-card,.app-nav,.wallet-card,.shortcut-card{min-width:0;max-width:100%}
-}
-@media(max-width:360px){
-  .topbar{height:auto;min-height:64px;flex-wrap:wrap;padding-block:8px}
-  .top-actions{flex-wrap:wrap}
+/* Beta mobile navigation refinement */
+:root{--muted:#b8b8b8;--green:#d4af37}
+.primary{background:#f5d77b;color:#151515}.primary:hover{background:#ffe39a}
+.wallet-balance,.total-balance{color:#fff;font-variant-numeric:tabular-nums}
+.nav-item.active{background:transparent;border-color:transparent;color:#f5d77b}.nav-item.active span{color:#f5d77b}
+.virtual-card-manager .virtual-payment-card{height:auto}
+@media(max-width:760px){
+.topbar{height:auto;min-height:calc(64px + env(safe-area-inset-top, 0px));padding-top:env(safe-area-inset-top, 0px);gap:8px;flex-wrap:wrap}
+.app-nav{position:fixed;top:auto;bottom:env(safe-area-inset-bottom, 0px);left:0;right:0;margin:0;border-radius:16px 16px 0 0;z-index:5;padding:6px max(8px,env(safe-area-inset-right, 0px)) 6px max(8px,env(safe-area-inset-left, 0px));background:#141516}
+.nav-item{min-width:64px;flex:1 0 auto;font-size:12px;min-height:56px}.nav-item span{font-size:24px}
+.shell{padding-bottom:calc(100px + env(safe-area-inset-bottom, 0px))}
+.toast{bottom:calc(84px + env(safe-area-inset-bottom, 0px))}
+.welcome-row{margin-bottom:12px;gap:8px}.welcome-row h1{font-size:24px}.notice{padding:8px 12px;margin-bottom:12px;font-size:12px}
+.home-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.shortcut-card{min-height:88px;padding:12px}.page-intro{padding:6px 0 12px}.page-intro h2{font-size:22px}
 }
