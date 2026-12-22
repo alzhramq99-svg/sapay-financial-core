@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, OnModuleInit, UnauthorizedException } from '@nestjs/common';
 import { createHmac, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { DatabaseService } from '../database/database.service';
@@ -26,12 +26,28 @@ export function assertValidPassword(password: unknown): asserts password is stri
   }
 }
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
+  private dummyPasswordHash?: Promise<string>;
   constructor(private readonly db: DatabaseService) {}
+  onModuleInit(): void {
+    const raw = process.env.AUTH_TOKEN_SECRET;
+    const requiresSecret =
+      process.env.NODE_ENV === 'production' ||
+      Boolean(process.env.DATABASE_URL?.trim() || process.env.PGHOST?.trim());
+    if (requiresSecret || (raw !== undefined && raw !== '')) {
+      this.secret();
+    }
+  }
   private secret(): string {
     const value = process.env.AUTH_TOKEN_SECRET;
     if (!value || value.length < 32) throw new Error('AUTH_TOKEN_SECRET must be set to at least 32 characters.');
     return value;
+  }
+  private getDummyPasswordHash(): Promise<string> {
+    if (!this.dummyPasswordHash) {
+      this.dummyPasswordHash = this.hashPassword(randomBytes(32).toString('base64url'));
+    }
+    return this.dummyPasswordHash;
   }
   async hashPassword(password: string): Promise<string> {
     const salt = randomBytes(16);
@@ -96,8 +112,10 @@ export class AuthService {
     const password = typeof input?.password === 'string' ? input.password : '';
     const result = await this.db.query(`SELECT id,email,password_hash FROM app_users WHERE email=$1 AND status='ACTIVE'`,[email]);
     const user = result.rows[0];
-    const valid = user?.password_hash ? await this.verifyPassword(password,user.password_hash) : false;
-    if (!valid || !user) {
+    // Run scrypt even when the account does not exist so timing does not leak email registration.
+    const storedHash = user?.password_hash ? String(user.password_hash) : await this.getDummyPasswordHash();
+    const valid = await this.verifyPassword(password, storedHash);
+    if (!valid || !user?.password_hash) {
       throw new UnauthorizedException({ statusCode: 401, ...authError('INVALID_CREDENTIALS', 'Invalid email or password') });
     }
     return { user:{id:user.id,email:user.email}, accessToken:this.issueToken(user.id), tokenType:'Bearer', expiresIn:TTL };

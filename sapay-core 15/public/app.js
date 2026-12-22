@@ -161,20 +161,33 @@ $('togglePassword').addEventListener('click', () => {
   button.setAttribute('aria-pressed', String(visible));
 });
 $('authForm').addEventListener('invalid', () => message('authMessage', t('invalid.form')), true);
+function clearPasswordField() {
+  const field = $('password');
+  const button = $('togglePassword');
+  if (field) { field.value = ''; field.type = 'password'; }
+  if (button) { button.textContent = t('password.show'); button.setAttribute('aria-pressed', 'false'); }
+}
 $('authForm').addEventListener('submit', async (event) => {
   event.preventDefault(); const button = $('authSubmit');
   if (cooldownActive('auth')) return;
+  const email = $('email').value.trim();
+  const password = $('password').value;
   button.disabled = true; message('authMessage', t('checking'));
   try {
-    const result = await api('/auth/' + (state.authMode === 'login' ? 'login' : 'register'), { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
+    const result = await api('/auth/' + (state.authMode === 'login' ? 'login' : 'register'), { method: 'POST', body: JSON.stringify({ email, password }) });
     state.token = result.accessToken; state.user = result.user; sessionStorage.setItem('sapay_access_token', state.token);
+    clearPasswordField();
     await showDashboard();
-    if(state.authMode==='login') await enrollFaceId($('email').value.trim(),$('password').value);
+    if(state.authMode==='login') await enrollFaceId(email,password);
   } catch (error) { showAuthError('auth', error); }
   finally { if (!cooldownActive('auth')) button.disabled = false; }
 });
 function logout(show = true) {
-  state.token = ''; state.user = null; state.wallets = []; sessionStorage.removeItem('sapay_access_token');
+  state.token = ''; state.user = null; state.wallets = [];
+  sessionStorage.removeItem('sapay_access_token');
+  sessionStorage.removeItem('sapay_demo_card_ui_v1');
+  clearPasswordField();
+  if ($('email')) $('email').value = '';
   $('appView').hidden = true; $('authView').hidden = false; $('logoutBtn').hidden = true;
   if (show) toast('تم تسجيل الخروج.');
 }
@@ -233,12 +246,33 @@ async function loadHistory() {
     const rows = await api('/ledger/journals'); const root = $('history');
     if (!rows.length) { root.innerHTML = '<p class="empty">لا توجد عمليات مسجلة حتى الآن.</p>'; return; }
     root.innerHTML = rows.slice(0, 20).map(row => {
-      const credit = row.type === 'DEMO_CREDIT'; const posting = (row.postings || []).find(p => p.side === (credit ? 'CREDIT' : 'CREDIT')) || (row.postings || [])[0];
+      const postings = Array.isArray(row.postings) ? row.postings : [];
+      const isDemoCredit = row.type === 'DEMO_CREDIT';
+      const hasDebit = postings.some(p => p.side === 'DEBIT');
+      const hasCredit = postings.some(p => p.side === 'CREDIT');
+      // Ledger convention: wallet DEBIT increases balance (incoming), wallet CREDIT decreases balance (outgoing).
+      const isSelfTransfer = !isDemoCredit && hasDebit && hasCredit;
+      const isIncoming = isDemoCredit || (!isSelfTransfer && hasDebit && !hasCredit);
+      const posting = postings.find(p => p.side === (isIncoming ? 'DEBIT' : 'CREDIT')) || postings[0];
       const amount = posting?.amountMinor || '—'; const currency = posting?.currency || '';
       const date = row.createdAt ? new Date(row.createdAt).toLocaleString('ar') : '';
-      return `<div class="history-item"><div><div class="history-title">${credit ? 'شحن رصيد تجريبي' : 'تحويل بين محافظ'}</div><div class="history-meta">${escapeHtml(date)} · ${escapeHtml(row.status || 'مكتمل')}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}">${money(amount)} ${escapeHtml(currency)}</div></div>`;
+      const title = isDemoCredit ? 'شحن رصيد تجريبي'
+        : isSelfTransfer ? 'تحويل بين محافظك'
+        : isIncoming ? 'تحويل وارد'
+        : 'تحويل صادر';
+      const amountClass = isSelfTransfer ? '' : (isIncoming ? 'credit' : 'debit');
+      const sign = isSelfTransfer ? '' : (isIncoming ? '+' : '-');
+      return `<div class="history-item"><div><div class="history-title">${title}</div><div class="history-meta">${escapeHtml(date)} · ${escapeHtml(row.status || 'مكتمل')}</div></div><div class="history-amount ${amountClass}" dir="ltr">${sign}${money(amount)} ${escapeHtml(currency)}</div></div>`;
     }).join('');
   } catch (error) { $('history').innerHTML = '<p class="empty">' + escapeHtml(error.message) + '</p>'; }
+}
+const MAX_DEMO_AMOUNT = 9000000000000000000n;
+const pendingAction = { transferFingerprint: '', transferKey: '', creditFingerprint: '', creditRef: '' };
+function resetPendingAction() {
+  pendingAction.transferFingerprint = '';
+  pendingAction.transferKey = '';
+  pendingAction.creditFingerprint = '';
+  pendingAction.creditRef = '';
 }
 $('createWalletBtn').addEventListener('click', () => { message('walletMessage',''); $('walletDialog').showModal(); });
 $('walletForm').addEventListener('submit', async (event) => {
@@ -248,6 +282,7 @@ $('walletForm').addEventListener('submit', async (event) => {
   finally { button.disabled = false; }
 });
 function openAction(type, walletId) {
+  resetPendingAction();
   $('actionForm').reset(); message('actionMessage',''); $('actionType').value = type;
   $('actionTitle').textContent = type === 'credit' ? 'شحن رصيد تجريبي' : 'تحويل تجريبي بين المحافظ';
   $('destinationWrap').hidden = type === 'credit'; $('creditWrap').hidden = type !== 'credit';
@@ -256,12 +291,22 @@ function openAction(type, walletId) {
   $('actionDialog').showModal();
 }
 $('actionForm').addEventListener('submit', async (event) => {
-  event.preventDefault(); const type = $('actionType').value; const walletId = $('sourceWallet').value; const amount = $('actionAmount').value;
+  event.preventDefault(); const type = $('actionType').value; const walletId = $('sourceWallet').value; const amount = $('actionAmount').value.trim();
   if (!/^[1-9][0-9]*$/.test(amount)) { message('actionMessage','أدخل مبلغًا صحيحًا أكبر من صفر.'); return; }
+  if (BigInt(amount) > MAX_DEMO_AMOUNT) { message('actionMessage','المبلغ يتجاوز الحد المسموح للعمليات التجريبية.'); return; }
   const button = $('actionSubmit'); button.disabled = true; message('actionMessage','جارٍ تنفيذ العملية التجريبية…');
   try {
     if (type === 'credit') {
-      const reference = $('creditReference').value.trim() || ('demo-' + crypto.randomUUID());
+      const customRef = $('creditReference').value.trim();
+      const fingerprint = [walletId, amount, customRef].join('|');
+      let reference = customRef;
+      if (!reference) {
+        if (pendingAction.creditFingerprint !== fingerprint || !pendingAction.creditRef) {
+          pendingAction.creditFingerprint = fingerprint;
+          pendingAction.creditRef = 'demo-' + crypto.randomUUID();
+        }
+        reference = pendingAction.creditRef;
+      }
       await api('/demo/wallets/' + encodeURIComponent(walletId) + '/credit', { method:'POST', body:JSON.stringify({ amountMinor:amount, reference }) });
     } else {
       const destination = $('destinationWallet').value.trim().replace(/^ID\s*:\s*/i, '').trim();
@@ -269,8 +314,15 @@ $('actionForm').addEventListener('submit', async (event) => {
       if (!destination) throw new Error('أدخل معرّف محفظة المستلم.');
       if (!uuidPattern.test(destination)) throw new Error('معرّف المحفظة غير صحيح. الصق المعرّف كاملًا أو السطر الذي يبدأ بـ ID:.');
       const source = state.wallets.find(w => w.id === walletId);
-      await api('/transfers', { method:'POST', headers:{'Idempotency-Key':crypto.randomUUID()}, body:JSON.stringify({ fromWalletId:walletId, toWalletId:destination, amountMinor:amount, currency:source.currency }) });
+      if (!source) throw new Error('المحفظة المصدر غير موجودة.');
+      const fingerprint = [walletId, destination, amount, source.currency].join('|');
+      if (pendingAction.transferFingerprint !== fingerprint || !pendingAction.transferKey) {
+        pendingAction.transferFingerprint = fingerprint;
+        pendingAction.transferKey = crypto.randomUUID();
+      }
+      await api('/transfers', { method:'POST', headers:{'Idempotency-Key':pendingAction.transferKey}, body:JSON.stringify({ fromWalletId:walletId, toWalletId:destination, amountMinor:amount, currency:source.currency }) });
     }
+    resetPendingAction();
     $('actionDialog').close(); toast('تم تسجيل العملية في قاعدة البيانات التجريبية.'); await refreshData();
   } catch (error) { message('actionMessage', error.message); }
   finally { button.disabled = false; }

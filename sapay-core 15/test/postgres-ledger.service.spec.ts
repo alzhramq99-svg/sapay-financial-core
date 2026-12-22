@@ -49,3 +49,24 @@ describe('PostgresLedgerService transfer wallet IDs', () => {
     expect(database.withTransaction).not.toHaveBeenCalled();
   });
 });
+
+describe('PostgresLedgerService listJournals pagination', () => {
+  const query = jest.fn(async () => ({ rows: [] }));
+  const database = { query } as unknown as DatabaseService;
+  const service = new PostgresLedgerService(database);
+
+  beforeEach(() => { jest.clearAllMocks(); });
+
+  it.each([
+    [undefined, 50],
+    ['25', 25],
+    [10, 10],
+    ['999', 200],
+    ['0', 50],
+    ['-5', 50],
+    ['not-a-number', 50],
+  ])('applies safe LIMIT for input %p -> %p', async (input, expectedLimit) => {
+    await service.listJournals('user-id', input as any);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('LIMIT $2'), ['user-id', expectedLimit]);
+  });
+});

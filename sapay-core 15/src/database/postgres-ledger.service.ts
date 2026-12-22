@@ -66,7 +66,13 @@ export class PostgresLedgerService {
     return result.rows[0];
   }
 
-  async listJournals(userId: string) {
+  async listJournals(userId: string, limitInput?: number | string) {
+    const parsed = typeof limitInput === 'number'
+      ? limitInput
+      : typeof limitInput === 'string' && /^[0-9]+$/.test(limitInput.trim())
+        ? Number(limitInput.trim())
+        : 50;
+    const limit = Number.isInteger(parsed) && parsed >= 1 ? Math.min(parsed, 200) : 50;
     const result = await this.db.query(
       `SELECT j.id, j.entry_type AS type, j.reference, j.status,
               j.description, j.metadata, j.created_at AS "createdAt",
@@ -75,10 +81,11 @@ export class PostgresLedgerService {
                 'amountMinor', p.amount_minor::text, 'currency', p.currency
               ) ORDER BY p.id) FILTER (WHERE p.id IS NOT NULL), '[]'::json) AS postings
        FROM journal_entries j
-       LEFT JOIN ledger_postings p ON p.journal_entry_id = j.id
+       JOIN ledger_postings p ON p.journal_entry_id = j.id
        WHERE EXISTS (SELECT 1 FROM wallets w JOIN ledger_accounts a ON a.wallet_id = w.id WHERE w.user_id = $1 AND a.id = p.account_id)
        GROUP BY j.id
-       ORDER BY j.created_at DESC`, [userId],
+       ORDER BY j.created_at DESC
+       LIMIT $2`, [userId, limit],
     );
     return result.rows;
   }

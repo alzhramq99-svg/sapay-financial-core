@@ -72,8 +72,36 @@ describe('AuthService registration and login messages', () => {
 
   it('uses one generic message for unknown email and wrong password', async () => {
     const service = new AuthService({ query: jest.fn(async () => ({ rows: [] })) } as any);
+    const verifySpy = jest.spyOn(service as any, 'verifyPassword');
     await expect(service.login({ email: 'nobody@example.com', password: 'whatever-123' })).rejects.toMatchObject({
       status: 401, response: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' },
     });
+    expect(verifySpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails fast in onModuleInit when AUTH_TOKEN_SECRET is too short or missing with DB/prod', () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevDb = process.env.DATABASE_URL;
+    const prevSecret = process.env.AUTH_TOKEN_SECRET;
+    try {
+      const service = new AuthService({ query: jest.fn() } as any);
+      process.env.AUTH_TOKEN_SECRET = 'short';
+      expect(() => service.onModuleInit()).toThrow('AUTH_TOKEN_SECRET must be set to at least 32 characters.');
+
+      delete process.env.AUTH_TOKEN_SECRET;
+      process.env.NODE_ENV = 'production';
+      expect(() => service.onModuleInit()).toThrow('AUTH_TOKEN_SECRET must be set to at least 32 characters.');
+
+      process.env.NODE_ENV = 'test';
+      process.env.DATABASE_URL = 'postgresql://user:pass@127.0.0.1:5432/db';
+      expect(() => service.onModuleInit()).toThrow('AUTH_TOKEN_SECRET must be set to at least 32 characters.');
+
+      delete process.env.DATABASE_URL;
+      expect(() => service.onModuleInit()).not.toThrow();
+    } finally {
+      if (prevEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = prevEnv;
+      if (prevDb === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = prevDb;
+      if (prevSecret === undefined) delete process.env.AUTH_TOKEN_SECRET; else process.env.AUTH_TOKEN_SECRET = prevSecret;
+    }
   });
 });
