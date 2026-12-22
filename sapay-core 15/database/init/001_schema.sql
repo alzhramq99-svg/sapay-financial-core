@@ -143,6 +143,7 @@ CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user ON password_reset_toke
 CREATE TABLE IF NOT EXISTS user_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   family_id UUID NOT NULL DEFAULT gen_random_uuid(),
+  family_created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   user_id UUID NOT NULL REFERENCES app_users(id),
   refresh_token_hash CHAR(64) NOT NULL UNIQUE,
   replaced_by_id UUID REFERENCES user_sessions(id),
@@ -151,6 +152,7 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   revoked_reason VARCHAR(64),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS family_created_at TIMESTAMPTZ NOT NULL DEFAULT now();
 CREATE INDEX IF NOT EXISTS idx_user_sessions_user_active
   ON user_sessions (user_id)
   WHERE revoked_at IS NULL;
@@ -218,6 +220,58 @@ AFTER INSERT ON ledger_postings
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION assert_journal_balanced();
 
+-- Ensure idempotent legacy ownership backfill on existing databases before recreating immutability triggers.
+DROP TRIGGER IF EXISTS journal_entries_immutable ON journal_entries;
+
+UPDATE journal_entries j
+SET owner_user_id = src.user_id
+FROM (
+  SELECT t.journal_entry_id, w.user_id
+  FROM transfers t
+  JOIN wallets w ON w.id = t.from_wallet_id
+) src
+WHERE j.id = src.journal_entry_id
+  AND j.entry_type = 'TRANSFER'
+  AND j.owner_user_id IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM journal_entries j2
+    WHERE j2.owner_user_id = src.user_id
+      AND j2.entry_type = j.entry_type
+      AND j2.reference = j.reference
+  );
+
+UPDATE journal_entries j
+SET owner_user_id = src.user_id
+FROM (
+  SELECT DISTINCT ON (p.journal_entry_id) p.journal_entry_id, w.user_id
+  FROM ledger_postings p
+  JOIN ledger_accounts a ON a.id = p.account_id AND a.account_type = 'WALLET'
+  JOIN wallets w ON w.id = a.wallet_id
+  ORDER BY p.journal_entry_id, p.id
+) src
+WHERE j.id = src.journal_entry_id
+  AND j.entry_type = 'DEMO_CREDIT'
+  AND j.owner_user_id IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM journal_entries j2
+    WHERE j2.owner_user_id = src.user_id
+      AND j2.entry_type = j.entry_type
+      AND j2.reference = j.reference
+  );
+
+UPDATE idempotency_keys ik
+SET user_id = j.owner_user_id
+FROM journal_entries j
+WHERE ik.user_id IS NULL
+  AND j.owner_user_id IS NOT NULL
+  AND j.entry_type = 'TRANSFER'
+  AND j.id::text = ik.response_body->>'journalEntryId'
+  AND NOT EXISTS (
+    SELECT 1 FROM idempotency_keys ik2
+    WHERE ik2.user_id = j.owner_user_id
+      AND ik2.idempotency_key = ik.idempotency_key
+  );
+
 -- Protect journal_entries and transfers from deletion and mutation of immutable fields.
 CREATE OR REPLACE FUNCTION prevent_journal_entry_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -240,7 +294,6 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS journal_entries_immutable ON journal_entries;
 CREATE TRIGGER journal_entries_immutable
 BEFORE UPDATE OR DELETE ON journal_entries
 FOR EACH ROW EXECUTE FUNCTION prevent_journal_entry_mutation();
@@ -260,8 +313,14 @@ BEGIN
      OR NEW.created_at <> OLD.created_at THEN
     RAISE EXCEPTION 'transfer financial fields are immutable';
   END IF;
-  IF OLD.status IN ('COMPLETED', 'REVERSED') AND NEW.status = 'PENDING' THEN
-    RAISE EXCEPTION 'completed or reversed transfer cannot revert to PENDING';
+  IF OLD.status = 'REVERSED' AND NEW.status <> 'REVERSED' THEN
+    RAISE EXCEPTION 'reversed transfer cannot change status';
+  END IF;
+  IF OLD.status = 'COMPLETED' AND NEW.status NOT IN ('COMPLETED', 'REVERSED') THEN
+    RAISE EXCEPTION 'completed transfer can only transition to REVERSED';
+  END IF;
+  IF OLD.status = 'FAILED' AND NEW.status <> 'FAILED' THEN
+    RAISE EXCEPTION 'failed transfer cannot change status';
   END IF;
   RETURN NEW;
 END;

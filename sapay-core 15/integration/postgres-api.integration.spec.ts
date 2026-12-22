@@ -609,6 +609,58 @@ describe('PostgreSQL API integration (isolated test database only)', () => {
     expect(confirmRes.status).toBe(200);
     expect((await fetch(`${baseUrl}/api/demo/wallets`, { headers: { authorization: `Bearer ${login2.accessToken}` } })).status).toBe(401);
     expect((await fetch(`${baseUrl}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: login2.refreshToken }) })).status).toBe(401);
+
+    // Logout using only refreshToken (simulating expired access token) still revokes the session.
+    const login3 = await (await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'updated-password-2026' }),
+    })).json() as { accessToken: string; refreshToken: string };
+    const logoutByRefresh = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: login3.refreshToken }),
+    });
+    expect(logoutByRefresh.status).toBe(200);
+    expect((await fetch(`${baseUrl}/api/demo/wallets`, { headers: { authorization: `Bearer ${login3.accessToken}` } })).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: login3.refreshToken }) })).status).toBe(401);
+
+    // Session family past 90-day absolute cap cannot refresh.
+    const login4 = await (await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'updated-password-2026' }),
+    })).json() as { accessToken: string; refreshToken: string };
+    const pgCheck = new Client({ connectionString: integrationDatabaseUrl, connectionTimeoutMillis: 5000 });
+    await pgCheck.connect();
+    try {
+      const hash4 = createHash('sha256').update(login4.refreshToken, 'utf8').digest('hex');
+      await pgCheck.query(
+        `UPDATE user_sessions SET family_created_at = now() - interval '91 days' WHERE refresh_token_hash = $1`,
+        [hash4],
+      );
+      const expiredFamilyRefresh = await fetch(`${baseUrl}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refreshToken: login4.refreshToken }),
+      });
+      expect(expiredFamilyRefresh.status).toBe(401);
+      const reasonRow = await pgCheck.query<{ revoked_reason: string }>(
+        `SELECT revoked_reason FROM user_sessions WHERE refresh_token_hash = $1`,
+        [hash4],
+      );
+      expect(reasonRow.rows[0]?.revoked_reason).toBe('MAX_LIFETIME_EXCEEDED');
+
+      // COMPLETED transfer must not transition to FAILED.
+      const anyTransfer = await pgCheck.query<{ id: string }>(`SELECT id FROM transfers WHERE status = 'COMPLETED' LIMIT 1`);
+      if (anyTransfer.rows[0]) {
+        await expect(
+          pgCheck.query(`UPDATE transfers SET status = 'FAILED' WHERE id = $1`, [anyTransfer.rows[0].id]),
+        ).rejects.toThrow(/completed transfer can only transition to REVERSED/i);
+      }
+    } finally {
+      await pgCheck.end();
+    }
   });
 
 });

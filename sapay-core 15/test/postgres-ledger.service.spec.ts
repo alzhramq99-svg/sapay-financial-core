@@ -35,7 +35,7 @@ describe('PostgresLedgerService transfer wallet IDs', () => {
     expect(walletQuery.mock.calls[0][0]).toContain('ANY($1::uuid[])');
     expect(query).toHaveBeenCalledWith(expect.stringContaining('pg_advisory_xact_lock(hashtextextended($1, 0))'), ['user-id:uuid-normalization-test']);
     expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('WHERE user_id = $1 AND idempotency_key = $2'),
+      expect.stringContaining('user_id IS NULL'),
       ['user-id', 'uuid-normalization-test'],
     );
   });

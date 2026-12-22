@@ -126,7 +126,17 @@ export class PostgresLedgerService {
       const existing = await client.query(
         `SELECT j.id, j.metadata, p.amount_minor::text AS amount_minor
          FROM journal_entries j JOIN ledger_postings p ON p.journal_entry_id = j.id
-         WHERE j.entry_type = 'DEMO_CREDIT' AND j.reference = $1 AND j.owner_user_id = $2
+         WHERE j.entry_type = 'DEMO_CREDIT' AND j.reference = $1
+           AND (
+             j.owner_user_id = $2
+             OR (
+               j.owner_user_id IS NULL
+               AND EXISTS (
+                 SELECT 1 FROM wallets w
+                 WHERE w.id::text = j.metadata->>'walletId' AND w.user_id = $2
+               )
+             )
+           )
          ORDER BY p.id LIMIT 1`,
         [reference, userId],
       );
@@ -181,8 +191,25 @@ export class PostgresLedgerService {
     return this.db.withTransaction(async (client) => {
       // Serialize requests sharing the same user + idempotency key using a 64-bit hash.
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${input.userId}:${key}`]);
+      // Match owned keys and any unbackfilled legacy NULL-owner rows belonging to this user.
+      // expires_at is retention/archival metadata only: posted keys never silently re-execute
+      // while their journal_entries reference remains in the immutable ledger.
       const prior = await client.query(
-        `SELECT request_hash, response_body FROM idempotency_keys WHERE user_id = $1 AND idempotency_key = $2`,
+        `SELECT request_hash, response_body
+         FROM idempotency_keys
+         WHERE idempotency_key = $2
+           AND (
+             user_id = $1
+             OR (
+               user_id IS NULL
+               AND EXISTS (
+                 SELECT 1 FROM wallets w
+                 WHERE w.id::text = idempotency_keys.response_body->>'fromWalletId' AND w.user_id = $1
+               )
+             )
+           )
+         ORDER BY (user_id IS NULL) ASC
+         LIMIT 1`,
         [input.userId, key],
       );
       if (prior.rowCount) {
@@ -250,6 +277,7 @@ export class PostgresLedgerService {
         amountMinor: amount, currency, status: 'COMPLETED',
         journalEntryId: journalId, idempotentReplay: false,
       };
+      // expires_at marks retention/archival eligibility (pruning only, never silent re-execution).
       await client.query(
         `INSERT INTO idempotency_keys (user_id, idempotency_key, request_hash, response_status, response_body, expires_at)
          VALUES ($1, $2, $3, 201, $4::jsonb, now() + interval '7 days')`,

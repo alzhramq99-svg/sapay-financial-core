@@ -5,6 +5,7 @@ BEGIN;
 CREATE TABLE IF NOT EXISTS user_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   family_id UUID NOT NULL DEFAULT gen_random_uuid(),
+  family_created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   user_id UUID NOT NULL REFERENCES app_users(id),
   refresh_token_hash CHAR(64) NOT NULL UNIQUE,
   replaced_by_id UUID REFERENCES user_sessions(id),
@@ -13,6 +14,8 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   revoked_reason VARCHAR(64),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS family_created_at TIMESTAMPTZ NOT NULL DEFAULT now();
 
 CREATE INDEX IF NOT EXISTS idx_user_sessions_user_active
   ON user_sessions (user_id)

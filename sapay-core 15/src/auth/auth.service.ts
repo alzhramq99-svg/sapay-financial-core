@@ -5,6 +5,7 @@ import { DatabaseService } from '../database/database.service';
 const scrypt = promisify(scryptCallback);
 const TTL = 900;
 export const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
+export const SESSION_MAX_LIFETIME_SECONDS = 90 * 24 * 60 * 60;
 const REFRESH_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const TOKEN_ISSUER = 'sapay-api';
 const TOKEN_AUDIENCE = 'sapay-client';
@@ -185,6 +186,7 @@ export class AuthService implements OnModuleInit {
       const found = await client.query<{
         id: string;
         family_id: string;
+        family_created_at: Date;
         user_id: string;
         email: string;
         user_status: string;
@@ -192,7 +194,7 @@ export class AuthService implements OnModuleInit {
         revoked_at: Date | null;
         revoked_reason: string | null;
       }>(
-        `SELECT s.id, s.family_id, s.user_id, u.email, u.status AS user_status,
+        `SELECT s.id, s.family_id, s.family_created_at, s.user_id, u.email, u.status AS user_status,
                 s.expires_at, s.revoked_at, s.revoked_reason
            FROM user_sessions s
            JOIN app_users u ON u.id = s.user_id
@@ -220,7 +222,17 @@ export class AuthService implements OnModuleInit {
         }
         return { status: 'revoked' as const };
       }
-      if (new Date(session.expires_at).getTime() <= Date.now() || session.user_status !== 'ACTIVE') {
+      const nowMs = Date.now();
+      const familyCreatedAt = session.family_created_at ? new Date(session.family_created_at) : new Date(nowMs);
+      const absoluteDeadlineMs = familyCreatedAt.getTime() + SESSION_MAX_LIFETIME_SECONDS * 1000;
+      if (absoluteDeadlineMs <= nowMs) {
+        await client.query(
+          `UPDATE user_sessions SET revoked_at = now(), revoked_reason = 'MAX_LIFETIME_EXCEEDED' WHERE family_id = $1 AND revoked_at IS NULL`,
+          [session.family_id],
+        );
+        return { status: 'invalid' as const };
+      }
+      if (new Date(session.expires_at).getTime() <= nowMs || session.user_status !== 'ACTIVE') {
         await client.query(
           `UPDATE user_sessions SET revoked_at = now(), revoked_reason = 'EXPIRED_OR_INACTIVE' WHERE id = $1 AND revoked_at IS NULL`,
           [session.id],
@@ -230,11 +242,12 @@ export class AuthService implements OnModuleInit {
 
       const nextRefreshToken = randomBytes(32).toString('base64url');
       const nextHash = hashRefreshToken(nextRefreshToken);
+      const remainingSeconds = Math.max(1, Math.min(REFRESH_TTL_SECONDS, Math.floor((absoluteDeadlineMs - nowMs) / 1000)));
       const inserted = await client.query<{ id: string }>(
-        `INSERT INTO user_sessions (family_id, user_id, refresh_token_hash, expires_at)
-         VALUES ($1, $2, $3, now() + make_interval(secs => $4))
+        `INSERT INTO user_sessions (family_id, family_created_at, user_id, refresh_token_hash, expires_at)
+         VALUES ($1, $2, $3, $4, LEAST(now() + make_interval(secs => $5), $6::timestamptz))
          RETURNING id`,
-        [session.family_id, session.user_id, nextHash, REFRESH_TTL_SECONDS],
+        [session.family_id, familyCreatedAt.toISOString(), session.user_id, nextHash, REFRESH_TTL_SECONDS, new Date(absoluteDeadlineMs).toISOString()],
       );
       const nextSessionId = inserted.rows[0]?.id;
       if (!nextSessionId) throw new Error('Session rotation did not return an id');
@@ -249,6 +262,7 @@ export class AuthService implements OnModuleInit {
         user: { id: session.user_id, email: session.email },
         sessionId: nextSessionId,
         refreshToken: nextRefreshToken,
+        refreshExpiresIn: remainingSeconds,
       };
     });
 
@@ -264,26 +278,53 @@ export class AuthService implements OnModuleInit {
       refreshToken: outcome.refreshToken,
       tokenType: 'Bearer',
       expiresIn: TTL,
-      refreshExpiresIn: REFRESH_TTL_SECONDS,
+      refreshExpiresIn: outcome.refreshExpiresIn,
     };
   }
-  async logout(userId: string, sessionId?: string): Promise<{ loggedOut: true }> {
-    if (!sessionId) return { loggedOut: true };
+  async logout(input: { userId?: string; sessionId?: string; refreshToken?: unknown }): Promise<{ loggedOut: true }> {
+    const refreshToken = typeof input.refreshToken === 'string' ? input.refreshToken.trim() : '';
+    const hasRefresh = REFRESH_TOKEN_PATTERN.test(refreshToken);
+    const hasSession = Boolean(input.userId && input.sessionId);
+    if (!hasSession && !hasRefresh) return { loggedOut: true };
+
     await this.db.withTransaction(async (client) => {
+      let targetFamilyId: string | undefined;
+      let targetUserId: string | undefined;
+      if (hasRefresh) {
+        const found = await client.query<{ family_id: string; user_id: string }>(
+          `SELECT family_id, user_id FROM user_sessions WHERE refresh_token_hash = $1 LIMIT 1`,
+          [hashRefreshToken(refreshToken)],
+        );
+        const row = found.rows[0];
+        if (row && (!hasSession || row.user_id === input.userId)) {
+          targetFamilyId = row.family_id;
+          targetUserId = row.user_id;
+        }
+      }
+      if (!targetFamilyId && hasSession) {
+        const found = await client.query<{ family_id: string; user_id: string }>(
+          `SELECT family_id, user_id FROM user_sessions WHERE id = $1 AND user_id = $2 LIMIT 1`,
+          [input.sessionId, input.userId],
+        );
+        if (found.rows[0]) {
+          targetFamilyId = found.rows[0].family_id;
+          targetUserId = found.rows[0].user_id;
+        }
+      }
+      if (!targetFamilyId || !targetUserId) return;
+
       const updated = await client.query<{ family_id: string }>(
         `UPDATE user_sessions
             SET revoked_at = now(), revoked_reason = 'LOGOUT'
-          WHERE user_id = $1
-            AND revoked_at IS NULL
-            AND family_id = (SELECT family_id FROM user_sessions WHERE id = $2 AND user_id = $1)
+          WHERE user_id = $1 AND family_id = $2 AND revoked_at IS NULL
           RETURNING family_id`,
-        [userId, sessionId],
+        [targetUserId, targetFamilyId],
       );
       if (updated.rowCount) {
         await client.query(
           `INSERT INTO audit_logs (actor_ref, action, entity_type, entity_id, details)
            VALUES ($1, 'LOGOUT', 'user_session_family', $2, '{}'::jsonb)`,
-          [userId, updated.rows[0]!.family_id],
+          [targetUserId, targetFamilyId],
         );
       }
     });

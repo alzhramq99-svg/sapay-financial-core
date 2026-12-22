@@ -173,6 +173,7 @@ describe('AuthService sessions, refresh rotation, and revocation', () => {
 
   it('rotates a valid refresh token and issues a new access token carrying the new sid', async () => {
     const validToken = 'B'.repeat(43);
+    const familyCreatedAt = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
     const query = jest.fn<Promise<any>, [string, unknown[]?]>(async (sql) => {
       if (sql.includes('FROM user_sessions s')) {
         return {
@@ -180,6 +181,7 @@ describe('AuthService sessions, refresh rotation, and revocation', () => {
           rows: [{
             id: 'old-sid',
             family_id: 'fam-1',
+            family_created_at: familyCreatedAt,
             user_id: 'u1',
             email: 'saad@example.com',
             user_status: 'ACTIVE',
@@ -199,6 +201,57 @@ describe('AuthService sessions, refresh rotation, and revocation', () => {
     const result = await service.refresh({ refreshToken: validToken });
     expect(result.refreshToken).not.toBe(validToken);
     expect(service.verifyToken(result.accessToken)).toEqual({ userId: 'u1', sessionId: 'new-sid' });
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('LEAST(now()'), expect.arrayContaining(['fam-1', familyCreatedAt.toISOString(), 'u1']));
     expect(query).toHaveBeenCalledWith(expect.stringContaining("revoked_reason = 'ROTATED'"), ['old-sid', 'new-sid']);
+  });
+
+  it('rejects and revokes a session family past its 90-day absolute lifetime', async () => {
+    const validToken = 'C'.repeat(43);
+    const query = jest.fn<Promise<any>, [string, unknown[]?]>(async (sql) => {
+      if (sql.includes('FROM user_sessions s')) {
+        return {
+          rowCount: 1,
+          rows: [{
+            id: 'old-sid',
+            family_id: 'fam-expired',
+            family_created_at: new Date(Date.now() - 91 * 24 * 60 * 60 * 1000),
+            user_id: 'u1',
+            email: 'saad@example.com',
+            user_status: 'ACTIVE',
+            expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            revoked_at: null,
+            revoked_reason: null,
+          }],
+        };
+      }
+      return { rowCount: 1, rows: [] };
+    });
+    const service = new AuthService({
+      withTransaction: async (work: (client: any) => Promise<unknown>) => work({ query }),
+    } as any);
+
+    await expect(service.refresh({ refreshToken: validToken })).rejects.toMatchObject({
+      status: 401, response: { code: 'INVALID_REFRESH_TOKEN' },
+    });
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("revoked_reason = 'MAX_LIFETIME_EXCEEDED'"), ['fam-expired']);
+  });
+
+  it('revokes session family on logout using only a refresh token', async () => {
+    const validToken = 'D'.repeat(43);
+    const query = jest.fn<Promise<any>, [string, unknown[]?]>(async (sql) => {
+      if (sql.includes('SELECT family_id, user_id FROM user_sessions WHERE refresh_token_hash')) {
+        return { rowCount: 1, rows: [{ family_id: 'fam-logout', user_id: 'u1' }] };
+      }
+      if (sql.includes('UPDATE user_sessions')) {
+        return { rowCount: 1, rows: [{ family_id: 'fam-logout' }] };
+      }
+      return { rowCount: 1, rows: [] };
+    });
+    const service = new AuthService({
+      withTransaction: async (work: (client: any) => Promise<unknown>) => work({ query }),
+    } as any);
+
+    await expect(service.logout({ refreshToken: validToken })).resolves.toEqual({ loggedOut: true });
+    expect(query).toHaveBeenCalledWith(expect.stringContaining("revoked_reason = 'LOGOUT'"), ['u1', 'fam-logout']);
   });
 });

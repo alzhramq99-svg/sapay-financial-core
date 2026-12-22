@@ -8,6 +8,19 @@ const state = {
   authMode: 'login',
 };
 let refreshInFlight = null;
+let sessionGeneration = 0;
+const authChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('sapay_auth_channel') : null;
+if (authChannel) {
+  authChannel.addEventListener('message', (event) => {
+    const msg = event?.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'rotated' && msg.fromRefreshToken && state.refreshToken === msg.fromRefreshToken && msg.accessToken && msg.refreshToken) {
+      saveSession({ accessToken: msg.accessToken, refreshToken: msg.refreshToken });
+    } else if (msg.type === 'logout' && msg.refreshToken && state.refreshToken === msg.refreshToken) {
+      logout(false, false, false);
+    }
+  });
+}
 function saveSession(result) {
   state.token = result.accessToken || '';
   if (result.refreshToken) state.refreshToken = result.refreshToken;
@@ -16,6 +29,7 @@ function saveSession(result) {
   if (state.refreshToken) sessionStorage.setItem('sapay_refresh_token', state.refreshToken);
 }
 function clearSessionStorage() {
+  sessionGeneration += 1;
   state.token = ''; state.refreshToken = ''; state.user = null; state.wallets = [];
   sessionStorage.removeItem('sapay_access_token');
   sessionStorage.removeItem('sapay_refresh_token');
@@ -49,6 +63,12 @@ const I18N = {
     'err.SESSION_REQUIRED': 'انتهت الجلسة. سجّل الدخول مرة أخرى.',
     'err.INVALID_REFRESH_TOKEN': 'انتهت الجلسة. سجّل الدخول مرة أخرى.',
     'err.RATE_LIMITED': 'محاولات كثيرة خلال وقت قصير. يمكنك المحاولة مجددًا بعد {s} ثانية.',
+    'err.MAX_DEMO_AMOUNT': 'المبلغ يتجاوز الحد المسموح للعمليات التجريبية.',
+    'err.MISSING_SOURCE_WALLET': 'المحفظة المصدر غير موجودة.',
+    'history.demoCredit': 'شحن رصيد تجريبي',
+    'history.selfTransfer': 'تحويل بين محافظك',
+    'history.incoming': 'تحويل وارد',
+    'history.outgoing': 'تحويل صادر',
     'rate.ready': 'يمكنك المحاولة الآن.', 'err.generic': 'تعذر إكمال الطلب. حاول مرة أخرى.',
     'invalid.form': 'تحقق من البريد الإلكتروني وكلمة المرور ومتطلبات الحقول.',
   },
@@ -77,6 +97,12 @@ const I18N = {
     'err.SESSION_REQUIRED': 'Your session expired. Please sign in again.',
     'err.INVALID_REFRESH_TOKEN': 'Your session expired. Please sign in again.',
     'err.RATE_LIMITED': 'Too many attempts in a short time. You can try again in {s} seconds.',
+    'err.MAX_DEMO_AMOUNT': 'Amount exceeds the allowed limit for demo operations.',
+    'err.MISSING_SOURCE_WALLET': 'Source wallet was not found.',
+    'history.demoCredit': 'Demo balance credit',
+    'history.selfTransfer': 'Transfer between your wallets',
+    'history.incoming': 'Incoming transfer',
+    'history.outgoing': 'Outgoing transfer',
     'rate.ready': 'You can try again now.', 'err.generic': 'The request could not be completed. Please try again.',
     'invalid.form': 'Check the email, the password and the field requirements.',
   },
@@ -106,23 +132,59 @@ function apiOrigin() {
   }
   return url.origin;
 }
-async function refreshSession() {
+function sendServerLogout(accessToken, refreshToken) {
+  if (!accessToken && !refreshToken) return;
+  const reqHeaders = { 'Content-Type': 'application/json' };
+  if (accessToken) reqHeaders.Authorization = 'Bearer ' + accessToken;
+  fetch(apiOrigin() + '/api/auth/logout', {
+    method: 'POST',
+    headers: reqHeaders,
+    body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+  }).catch(() => {});
+}
+async function executeRefresh(generation, usedRefreshToken) {
+  try {
+    const response = await fetch(apiOrigin() + '/api/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: usedRefreshToken }),
+    });
+    if (!response.ok) return false;
+    const data = await response.json().catch(() => null);
+    if (!data?.accessToken || !data?.refreshToken) return false;
+    // Discard stale refresh results if the user logged out while rotation was in flight.
+    if (generation !== sessionGeneration) {
+      sendServerLogout(data.accessToken, data.refreshToken);
+      return false;
+    }
+    saveSession(data);
+    authChannel?.postMessage({
+      type: 'rotated',
+      fromRefreshToken: usedRefreshToken,
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function refreshSession(failedAccessToken) {
   if (!state.refreshToken) return false;
+  const generation = sessionGeneration;
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       try {
-        const response = await fetch(apiOrigin() + '/api/auth/refresh', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken: state.refreshToken }),
-        });
-        if (!response.ok) return false;
-        const data = await response.json().catch(() => null);
-        if (!data?.accessToken || !data?.refreshToken) return false;
-        saveSession(data);
-        return true;
-      } catch {
-        return false;
+        const run = async () => {
+          if (generation !== sessionGeneration || !state.refreshToken) return false;
+          // Another tab may have already rotated while waiting on the lock.
+          if (failedAccessToken && state.token && state.token !== failedAccessToken) return true;
+          return executeRefresh(generation, state.refreshToken);
+        };
+        if (navigator.locks?.request) {
+          return await navigator.locks.request('sapay_refresh_lock', run);
+        }
+        return await run();
       } finally {
         refreshInFlight = null;
       }
@@ -132,6 +194,8 @@ async function refreshSession() {
 }
 async function api(path, options = {}, retried = false) {
   const origin = apiOrigin();
+  const requestGeneration = sessionGeneration;
+  const sentToken = state.token;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   let response;
@@ -143,11 +207,13 @@ async function api(path, options = {}, retried = false) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const isAuthRoute = path.startsWith('/auth/');
-    if (response.status === 401 && !isAuthRoute && !retried && state.refreshToken) {
-      const refreshed = await refreshSession();
-      if (refreshed) return api(path, options, true);
+    if (response.status === 401 && !isAuthRoute && !retried && requestGeneration === sessionGeneration && state.refreshToken) {
+      const refreshed = await refreshSession(sentToken);
+      if (refreshed && requestGeneration === sessionGeneration) return api(path, options, true);
     }
-    if (response.status === 401 && !isAuthRoute && state.token) logout(false, false);
+    if (response.status === 401 && !isAuthRoute && requestGeneration === sessionGeneration && state.token) {
+      logout(false, true, true);
+    }
     const retryAfter = response.status === 429
       ? Math.max(1, Math.min(3600, Number(data.retryAfterSeconds) || Number(response.headers.get('Retry-After')) || 60)) : 0;
     const error = new Error(errorText(data, response.status, retryAfter));
@@ -236,13 +302,14 @@ $('authForm').addEventListener('submit', async (event) => {
   } catch (error) { showAuthError('auth', error); }
   finally { if (!cooldownActive('auth')) button.disabled = false; }
 });
-function logout(show = true, notifyServer = true) {
+function logout(show = true, notifyServer = true, broadcast = true) {
   const tokenToRevoke = state.token;
-  if (notifyServer && tokenToRevoke) {
-    fetch(apiOrigin() + '/api/auth/logout', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + tokenToRevoke },
-    }).catch(() => {});
+  const refreshToRevoke = state.refreshToken;
+  if (notifyServer && (tokenToRevoke || refreshToRevoke)) {
+    sendServerLogout(tokenToRevoke, refreshToRevoke);
+  }
+  if (broadcast && refreshToRevoke) {
+    authChannel?.postMessage({ type: 'logout', refreshToken: refreshToRevoke });
   }
   clearSessionStorage();
   clearPasswordField();
@@ -316,13 +383,13 @@ async function loadHistory() {
       const posting = postings.find(p => p.side === (isIncoming ? 'DEBIT' : 'CREDIT')) || postings[0];
       const amount = posting?.amountMinor || '—'; const currency = posting?.currency || '';
       const date = row.createdAt ? new Date(row.createdAt).toLocaleString('ar') : '';
-      const title = isDemoCredit ? 'شحن رصيد تجريبي'
-        : isSelfTransfer ? 'تحويل بين محافظك'
-        : isIncoming ? 'تحويل وارد'
-        : 'تحويل صادر';
+      const title = isDemoCredit ? t('history.demoCredit')
+        : isSelfTransfer ? t('history.selfTransfer')
+        : isIncoming ? t('history.incoming')
+        : t('history.outgoing');
       const amountClass = isSelfTransfer ? '' : (isIncoming ? 'credit' : 'debit');
       const sign = isSelfTransfer ? '' : (isIncoming ? '+' : '-');
-      return `<div class="history-item"><div><div class="history-title">${title}</div><div class="history-meta">${escapeHtml(date)} · ${escapeHtml(row.status || 'مكتمل')}</div></div><div class="history-amount ${amountClass}" dir="ltr">${sign}${money(amount)} ${escapeHtml(currency)}</div></div>`;
+      return `<div class="history-item"><div><div class="history-title">${escapeHtml(title)}</div><div class="history-meta">${escapeHtml(date)} · ${escapeHtml(row.status || 'مكتمل')}</div></div><div class="history-amount ${amountClass}" dir="ltr">${sign}${money(amount)} ${escapeHtml(currency)}</div></div>`;
     }).join('');
   } catch (error) { $('history').innerHTML = '<p class="empty">' + escapeHtml(error.message) + '</p>'; }
 }
@@ -353,7 +420,7 @@ function openAction(type, walletId) {
 $('actionForm').addEventListener('submit', async (event) => {
   event.preventDefault(); const type = $('actionType').value; const walletId = $('sourceWallet').value; const amount = $('actionAmount').value.trim();
   if (!/^[1-9][0-9]*$/.test(amount)) { message('actionMessage','أدخل مبلغًا صحيحًا أكبر من صفر.'); return; }
-  if (BigInt(amount) > MAX_DEMO_AMOUNT) { message('actionMessage','المبلغ يتجاوز الحد المسموح للعمليات التجريبية.'); return; }
+  if (BigInt(amount) > MAX_DEMO_AMOUNT) { message('actionMessage', t('err.MAX_DEMO_AMOUNT')); return; }
   const button = $('actionSubmit'); button.disabled = true; message('actionMessage','جارٍ تنفيذ العملية التجريبية…');
   try {
     if (type === 'credit') {
@@ -374,7 +441,7 @@ $('actionForm').addEventListener('submit', async (event) => {
       if (!destination) throw new Error('أدخل معرّف محفظة المستلم.');
       if (!uuidPattern.test(destination)) throw new Error('معرّف المحفظة غير صحيح. الصق المعرّف كاملًا أو السطر الذي يبدأ بـ ID:.');
       const source = state.wallets.find(w => w.id === walletId);
-      if (!source) throw new Error('المحفظة المصدر غير موجودة.');
+      if (!source) throw new Error(t('err.MISSING_SOURCE_WALLET'));
       const fingerprint = [walletId, destination, amount, source.currency].join('|');
       if (pendingAction.transferFingerprint !== fingerprint || !pendingAction.transferKey) {
         pendingAction.transferFingerprint = fingerprint;

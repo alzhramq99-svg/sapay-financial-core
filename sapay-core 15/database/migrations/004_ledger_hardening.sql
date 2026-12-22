@@ -18,6 +18,61 @@ CREATE INDEX IF NOT EXISTS idx_idempotency_keys_expires
 -- 2. Scope journal references per owner user (legacy NULL owner_user_id rows keep global uniqueness).
 ALTER TABLE journal_entries ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES app_users(id);
 ALTER TABLE journal_entries DROP CONSTRAINT IF EXISTS journal_entries_entry_type_reference_key;
+
+-- Drop immutability trigger before backfilling legacy NULL owner columns so re-runs stay idempotent.
+DROP TRIGGER IF EXISTS journal_entries_immutable ON journal_entries;
+
+-- Backfill journal_entries.owner_user_id for pre-migration rows when unambiguously derivable.
+UPDATE journal_entries j
+SET owner_user_id = src.user_id
+FROM (
+  SELECT t.journal_entry_id, w.user_id
+  FROM transfers t
+  JOIN wallets w ON w.id = t.from_wallet_id
+) src
+WHERE j.id = src.journal_entry_id
+  AND j.entry_type = 'TRANSFER'
+  AND j.owner_user_id IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM journal_entries j2
+    WHERE j2.owner_user_id = src.user_id
+      AND j2.entry_type = j.entry_type
+      AND j2.reference = j.reference
+  );
+
+UPDATE journal_entries j
+SET owner_user_id = src.user_id
+FROM (
+  SELECT DISTINCT ON (p.journal_entry_id) p.journal_entry_id, w.user_id
+  FROM ledger_postings p
+  JOIN ledger_accounts a ON a.id = p.account_id AND a.account_type = 'WALLET'
+  JOIN wallets w ON w.id = a.wallet_id
+  ORDER BY p.journal_entry_id, p.id
+) src
+WHERE j.id = src.journal_entry_id
+  AND j.entry_type = 'DEMO_CREDIT'
+  AND j.owner_user_id IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM journal_entries j2
+    WHERE j2.owner_user_id = src.user_id
+      AND j2.entry_type = j.entry_type
+      AND j2.reference = j.reference
+  );
+
+-- Backfill idempotency_keys.user_id from matching journal_entries / source wallets.
+UPDATE idempotency_keys ik
+SET user_id = j.owner_user_id
+FROM journal_entries j
+WHERE ik.user_id IS NULL
+  AND j.owner_user_id IS NOT NULL
+  AND j.entry_type = 'TRANSFER'
+  AND j.id::text = ik.response_body->>'journalEntryId'
+  AND NOT EXISTS (
+    SELECT 1 FROM idempotency_keys ik2
+    WHERE ik2.user_id = j.owner_user_id
+      AND ik2.idempotency_key = ik.idempotency_key
+  );
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_journal_entries_user_type_ref
   ON journal_entries (owner_user_id, entry_type, reference)
   WHERE owner_user_id IS NOT NULL;
@@ -96,7 +151,6 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER IF EXISTS journal_entries_immutable ON journal_entries;
 CREATE TRIGGER journal_entries_immutable
 BEFORE UPDATE OR DELETE ON journal_entries
 FOR EACH ROW EXECUTE FUNCTION prevent_journal_entry_mutation();
@@ -116,8 +170,14 @@ BEGIN
      OR NEW.created_at <> OLD.created_at THEN
     RAISE EXCEPTION 'transfer financial fields are immutable';
   END IF;
-  IF OLD.status IN ('COMPLETED', 'REVERSED') AND NEW.status = 'PENDING' THEN
-    RAISE EXCEPTION 'completed or reversed transfer cannot revert to PENDING';
+  IF OLD.status = 'REVERSED' AND NEW.status <> 'REVERSED' THEN
+    RAISE EXCEPTION 'reversed transfer cannot change status';
+  END IF;
+  IF OLD.status = 'COMPLETED' AND NEW.status NOT IN ('COMPLETED', 'REVERSED') THEN
+    RAISE EXCEPTION 'completed transfer can only transition to REVERSED';
+  END IF;
+  IF OLD.status = 'FAILED' AND NEW.status <> 'FAILED' THEN
+    RAISE EXCEPTION 'failed transfer cannot change status';
   END IF;
   RETURN NEW;
 END;
