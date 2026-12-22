@@ -374,13 +374,16 @@ async function loadHistory() {
     if (!rows.length) { root.innerHTML = '<p class="empty">لا توجد عمليات مسجلة حتى الآن.</p>'; return; }
     root.innerHTML = rows.slice(0, 20).map(row => {
       const postings = Array.isArray(row.postings) ? row.postings : [];
+      const ownPostings = postings.some(p => typeof p.isMine === 'boolean')
+        ? postings.filter(p => p.isMine)
+        : postings;
       const isDemoCredit = row.type === 'DEMO_CREDIT';
-      const hasDebit = postings.some(p => p.side === 'DEBIT');
-      const hasCredit = postings.some(p => p.side === 'CREDIT');
+      const hasDebit = ownPostings.some(p => p.side === 'DEBIT');
+      const hasCredit = ownPostings.some(p => p.side === 'CREDIT');
       // Ledger convention: wallet DEBIT increases balance (incoming), wallet CREDIT decreases balance (outgoing).
       const isSelfTransfer = !isDemoCredit && hasDebit && hasCredit;
       const isIncoming = isDemoCredit || (!isSelfTransfer && hasDebit && !hasCredit);
-      const posting = postings.find(p => p.side === (isIncoming ? 'DEBIT' : 'CREDIT')) || postings[0];
+      const posting = ownPostings.find(p => p.side === (isIncoming ? 'DEBIT' : 'CREDIT')) || ownPostings[0] || postings[0];
       const amount = posting?.amountMinor || '—'; const currency = posting?.currency || '';
       const date = row.createdAt ? new Date(row.createdAt).toLocaleString('ar') : '';
       const title = isDemoCredit ? t('history.demoCredit')

@@ -92,11 +92,16 @@ export class PostgresLedgerService {
               j.description, j.metadata, j.created_at AS "createdAt",
               COALESCE(json_agg(json_build_object(
                 'accountId', p.account_id, 'side', p.side,
-                'amountMinor', p.amount_minor::text, 'currency', p.currency
+                'amountMinor', p.amount_minor::text, 'currency', p.currency,
+                'isMine', EXISTS (
+                  SELECT 1 FROM wallets mw
+                  WHERE mw.id = a.wallet_id AND mw.user_id = $1
+                )
               ) ORDER BY p.id) FILTER (WHERE p.id IS NOT NULL), '[]'::json) AS postings
        FROM journal_entries j
        JOIN ledger_postings p ON p.journal_entry_id = j.id
-       WHERE EXISTS (SELECT 1 FROM wallets w JOIN ledger_accounts a ON a.wallet_id = w.id WHERE w.user_id = $1 AND a.id = p.account_id)
+       LEFT JOIN ledger_accounts a ON a.id = p.account_id
+       WHERE EXISTS (SELECT 1 FROM wallets w JOIN ledger_accounts wa ON wa.wallet_id = w.id WHERE w.user_id = $1 AND wa.id = p.account_id)
        GROUP BY j.id
        ORDER BY j.created_at DESC
        LIMIT $2`, [userId, limit],

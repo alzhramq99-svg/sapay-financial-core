@@ -653,11 +653,10 @@ describe('PostgreSQL API integration (isolated test database only)', () => {
 
       // COMPLETED transfer must not transition to FAILED.
       const anyTransfer = await pgCheck.query<{ id: string }>(`SELECT id FROM transfers WHERE status = 'COMPLETED' LIMIT 1`);
-      if (anyTransfer.rows[0]) {
-        await expect(
-          pgCheck.query(`UPDATE transfers SET status = 'FAILED' WHERE id = $1`, [anyTransfer.rows[0].id]),
-        ).rejects.toThrow(/completed transfer can only transition to REVERSED/i);
-      }
+      expect(anyTransfer.rows[0]).toBeDefined();
+      await expect(
+        pgCheck.query(`UPDATE transfers SET status = 'FAILED' WHERE id = $1`, [anyTransfer.rows[0]!.id]),
+      ).rejects.toThrow(/completed transfer can only transition to REVERSED/i);
     } finally {
       await pgCheck.end();
     }
