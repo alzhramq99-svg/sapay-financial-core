@@ -6,13 +6,6 @@ workflows:
     working_directory: "sapay-core 15/mobile"
     integrations:
       app_store_connect: SApay Codemagic
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: review/sapay-handoff-light-dark
-          include: true
-          source: true
     environment:
       xcode: '26.5'
       ios_signing:
