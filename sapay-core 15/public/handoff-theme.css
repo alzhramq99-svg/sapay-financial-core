@@ -886,3 +886,221 @@ html[data-sapay-handoff] .sa-home-recipients .outline-btn { width: auto; min-hei
 .sa-statement-totals { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 16px 0 4px; }
 .sa-statement-totals dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .sa-statement-empty { display: grid; justify-items: center; padding: 12px 0 4px; text-align: center; }
+
+/* Screen 18 welcomes first; credentials stay on the existing sign-in form. */
+html[data-sapay-handoff] #authView[data-entry="welcome"] {
+  gap: 12px; max-width: 390px;
+}
+html[data-sapay-handoff] #authView[data-entry="welcome"] .sa-login-intro {
+  padding-block: clamp(28px, 9vh, 82px) 12px;
+  margin: 0; border: 1px solid var(--sa-card-border); border-radius: var(--sa-card-radius);
+  background: var(--sa-card); padding-inline: 16px;
+}
+html[data-sapay-handoff] #authView[data-entry="welcome"] .sa-logo--login {
+  --sa-logo-size: clamp(132px, 46vw, 182px);
+}
+html[data-sapay-handoff] #authView[data-entry="welcome"] .sa-login-intro h1 {
+  font-size: var(--sa-type-display); line-height: var(--sa-leading-display);
+  margin: 16px 0 8px;
+}
+html[data-sapay-handoff] #authView[data-entry="welcome"] .sa-login-intro p { margin-block-end: 24px; }
+html[data-sapay-handoff] #authView[data-entry="form"] .sa-logo--login { --sa-logo-size: 64px; }
+html[data-sapay-handoff] .sa-login-start button { min-height: 48px; }
+html[data-sapay-handoff] .sa-login-face:has(button[hidden]):has(p:empty) { display: none; }
+html[data-sapay-handoff] .sa-login-face button { min-height: 48px; }
+html[data-sapay-handoff] .sa-login-face .form-message:empty { display: none; }
+html[data-sapay-handoff] .sa-login-back { min-height: 48px; margin-block-end: 8px; }
+html[data-sapay-handoff] .sa-auth-links {
+  display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 16px;
+}
+html[data-sapay-handoff] .sa-auth-links a { display: inline-flex; min-height: 44px; align-items: center; }
+
+
+/* Matched card faces: shared proportions, brand placement and masked data. */
+html[data-sapay-handoff] [data-view="cards"] .sa-card-design{
+  --card-face-ink:#0A1633;--card-face-edge:#ad8c43;--card-face-accent:#806922;--card-face-line:rgb(108 79 20 / .18);
+  display:block;width:100%;aspect-ratio:1.586/1;height:auto;min-height:0;max-height:none;padding:0;
+  overflow:hidden;border:1px solid var(--card-face-edge);border-radius:16px;color:var(--card-face-ink);
+  background:radial-gradient(ellipse at 12% 0%,#fff 0%,transparent 58%),linear-gradient(130deg,#e8ecf2 0%,#f6f5ee 54%,#dbe2ed 100%);
+  box-shadow:0 8px 20px rgb(10 22 51 / .15),inset 0 0 0 1px rgb(255 255 255 / .35);
+}
+html[data-sapay-handoff] [data-view="cards"] .sa-card-design[data-card-network="mastercard"]{
+  --card-face-ink:#f9f4e5;--card-face-edge:#a38444;--card-face-accent:#e5c573;--card-face-line:rgb(234 203 128 / .17);
+  background:radial-gradient(ellipse at 16% 0%,#354467 0%,transparent 55%),linear-gradient(135deg,#0A1633,#192133 55%,#161b27);
+}
+html[data-sapay-handoff][data-theme="dark"] [data-view="cards"] .sa-card-design[data-card-network="visa"]{
+  --card-face-ink:#f9f5e6;--card-face-edge:#a98b47;--card-face-accent:#e6c376;--card-face-line:rgb(239 211 138 / .15);
+  background:radial-gradient(ellipse at 12% 0%,#354e81 0%,transparent 60%),linear-gradient(135deg,#0A1633,#12204A 61%,#101931);
+}
+html[data-sapay-handoff] [data-view="cards"] .sa-card-design::before{display:none}
+html[data-sapay-handoff] .sa-payment-face{
+  box-sizing:border-box;position:relative;isolation:isolate;display:grid;align-content:space-between;
+  width:100%;max-width:none;margin:0;height:100%;padding:clamp(10px,4.3vw,22px);gap:5px;direction:ltr;
+}
+html[data-sapay-handoff] .sa-payment-face::before{
+  content:"";position:absolute;z-index:-1;inset:5px;border:1px solid var(--card-face-line);border-radius:11px;pointer-events:none;
+}
+html[data-sapay-handoff] .sa-payment-face::after{
+  content:"";position:absolute;z-index:-1;width:52%;aspect-ratio:1;right:-24%;top:10%;
+  border-radius:50%;border:1px solid var(--card-face-line);
+  box-shadow:0 0 0 12px var(--card-face-line),0 0 0 24px var(--card-face-line);opacity:.42;pointer-events:none;
+}
+html[data-sapay-handoff] :is(.sa-card-design-top,.sa-card-design-middle,.sa-card-design-bottom,.sa-card-design-brand){display:flex;align-items:center;min-width:0;gap:8px}
+html[data-sapay-handoff] :is(.sa-card-design-top,.sa-card-design-middle,.sa-card-design-bottom){justify-content:space-between}
+html[data-sapay-handoff] .sa-card-design-brand b{font-size:clamp(17px,5.2vw,26px);line-height:1;font-weight:800;letter-spacing:-.035em}
+html[data-sapay-handoff] .sa-card-design-brand .sa-logo{width:clamp(27px,8vw,36px);height:clamp(27px,8vw,36px);flex:none}
+html[data-sapay-handoff] .sa-card-design-flag{position:relative;display:block;width:27px;height:16px;border:1px solid var(--card-face-edge);border-radius:3px;overflow:hidden;background:linear-gradient(to bottom,#d8232a 0 33.33%,#fff 33.33% 66.66%,#171717 66.66% 100%)}
+html[data-sapay-handoff] .sa-card-design-flag::after{content:"";position:absolute;inset:0;background:#058342;clip-path:polygon(0 0,46% 50%,0 100%)}
+html[data-sapay-handoff] .sa-card-design-chip{display:grid;place-items:center;width:clamp(30px,10vw,43px);aspect-ratio:4/3;flex:none;border:1px solid #a8873d;border-radius:6px;background:linear-gradient(135deg,#fff0b3,#c6973d 59%,#fceab1);color:#72521c;overflow:hidden}
+html[data-sapay-handoff] .sa-card-design-chip svg{width:100%;height:100%}
+html[data-sapay-handoff] .sa-card-design-type{font-size:clamp(12px,3.7vw,15px);line-height:1.2;color:var(--card-face-ink);font-weight:700}
+html[data-sapay-handoff] .sa-card-design-mask{color:var(--card-face-accent);word-spacing:.1em;letter-spacing:.07em;font:700 clamp(11px,3.5vw,15px)/1.2 monospace}
+html[data-sapay-handoff] .sa-card-design-visa{font:italic 900 clamp(18px,5.2vw,25px)/1 system-ui,sans-serif;letter-spacing:.015em}
+html[data-sapay-handoff] .sa-card-design-master{display:grid;justify-items:center;gap:2px;flex:none;font:650 10px/1 system-ui,sans-serif}
+html[data-sapay-handoff] .sa-card-design-circles{display:block;position:relative;width:34px;height:20px}
+html[data-sapay-handoff] .sa-card-design-circles::before,html[data-sapay-handoff] .sa-card-design-circles::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;top:0}
+html[data-sapay-handoff] .sa-card-design-circles::before{left:0;background:#e83a39}
+html[data-sapay-handoff] .sa-card-design-circles::after{right:0;background:#ffae35;opacity:.9}
+
+html[data-sapay-handoff] .sa-card-design-meta{display:flex;align-items:end;justify-content:space-between;gap:8px;min-width:0}
+html[data-sapay-handoff] .sa-card-design-meta > span{display:grid;gap:2px;line-height:1.1}
+html[data-sapay-handoff] .sa-card-design-meta > span:last-child{text-align:right}
+html[data-sapay-handoff] .sa-card-design-meta small{color:var(--card-face-ink);opacity:.84;font-size:10px;line-height:1.13;white-space:nowrap}
+html[data-sapay-handoff] .sa-card-design-meta bdi{color:var(--card-face-ink);font-size:clamp(11px,3.4vw,13px);font-weight:750;white-space:nowrap}
+html[data-sapay-handoff] .sa-card-design-holder{letter-spacing:.06em}
+@media(max-width:340px){
+  html[data-sapay-handoff] .sa-payment-face{padding:10px;gap:4px}
+  html[data-sapay-handoff] .sa-card-design-type{font-size:11px}
+}
+
+
+
+html[data-sapay-handoff] .sa-provider-mark {
+  display:inline-block; inline-size:32px; block-size:32px; object-fit:contain;
+  border-radius:6px; padding:3px; background:#fff; flex:none; vertical-align:middle;
+}
+html[data-sapay-handoff] .sa-service-tile .sa-provider-mark+svg {display:none}
+html[data-sapay-handoff] .institution-chip:has(img) {display:inline-flex;align-items:center;gap:6px}
+html[data-sapay-handoff] .sa-selected-provider {display:flex;align-items:center;gap:8px;color:var(--sa-secondary)}
+html[data-sapay-handoff] .sa-selected-provider[hidden] {display:none}
+html[data-sapay-handoff] .sa-demo-bill-result>.sa-provider-mark {margin-block:6px}
+
+
+
+/* Home-only transaction list: one horizontal separator, no outlined tiles. */
+html[data-sapay-handoff] [data-view="home"] #homeHistory {
+  padding:0;gap:0;background:transparent;border:0;border-radius:0;box-shadow:none;
+}
+html[data-sapay-handoff] [data-view="home"] #homeHistory > :is(.sa-bill-history-row,.history-item) {
+  background:transparent;border:0;border-block-end:1px solid var(--sa-card-border);
+  border-radius:0;box-shadow:none;min-block-size:54px;padding:8px 4px;
+}
+html[data-sapay-handoff] [data-view="home"] #homeHistory > :is(.sa-bill-history-row,.history-item):last-child {
+  border-block-end:0;
+}
+html[data-sapay-handoff] [data-view="home"] #homeHistory > button:focus-visible {
+  outline:2px solid var(--sa-gold-accent,#C9A227);outline-offset:-2px;box-shadow:none;
+}
+
+
+
+html[data-sapay-handoff] .sa-home-card{
+  display:flex;justify-content:center;gap:12px;
+  min-height:68px;max-height:none;aspect-ratio:auto;padding:8px 16px;
+}
+html[data-sapay-handoff] .sa-logo--card-art{--sa-logo-size:44px}
+
+
+html[data-sapay-handoff] .sa-movement-amount {border:0;padding-inline-end:0;gap:2px}
+html[data-sapay-handoff] .sa-movement-amount bdi {
+  font-size:.9375rem;line-height:1.25rem;font-weight:750;font-variant-numeric:tabular-nums;
+  color:var(--sa-delta-tone,var(--sa-text));
+}
+html[data-sapay-handoff] .sa-movement-debit {--sa-delta-tone:#B91C1C}
+html[data-sapay-handoff] .sa-movement-credit {--sa-delta-tone:#166534}
+html[data-sapay-handoff][data-theme="dark"] .sa-movement-debit {--sa-delta-tone:#FCA5A5}
+html[data-sapay-handoff][data-theme="dark"] .sa-movement-credit {--sa-delta-tone:#86EFAC}
+html[data-sapay-handoff] .sa-movement-amount span {color:var(--sa-secondary)}
+
+
+/* Shared mobile hierarchy for Settings, Support and Monthly Statistics. */
+html[data-sapay-handoff] .sa-spec-settings { overflow: hidden; }
+html[data-sapay-handoff] .sa-setting-status > span { color: var(--sa-secondary); font-size: var(--sa-type-caption); text-align: end; }
+html[data-sapay-handoff] .sa-setting-disclosure { border-block-end: 1px solid var(--sa-card-border); }
+html[data-sapay-handoff] .sa-setting-disclosure summary { list-style: none; cursor: pointer; }
+html[data-sapay-handoff] .sa-setting-disclosure summary::-webkit-details-marker { display: none; }
+html[data-sapay-handoff] .sa-setting-disclosure p { margin: 0; padding: 0 14px 12px; color: var(--sa-secondary); }
+html[data-sapay-handoff] .sa-support-faq { border: 1px solid var(--sa-card-border); padding: 16px; }
+html[data-sapay-handoff] .sa-support-faq h3 { margin-block: 0 8px; }
+html[data-sapay-handoff] .sa-support-faq .faq-list { margin: 0; display: block; }
+html[data-sapay-handoff] .sa-support-faq .faq-item {
+  background: transparent; border: 0; border-radius: 0; padding: 0;
+  border-block-end: 1px solid var(--sa-card-border);
+}
+html[data-sapay-handoff] .sa-support-faq .faq-item:last-child { border-block-end: 0; }
+html[data-sapay-handoff] .sa-support-faq summary {
+  list-style: none; cursor: pointer; display: flex; justify-content: space-between;
+  align-items: center; gap: 8px; min-height: 48px; font-size: var(--sa-type-body);
+}
+html[data-sapay-handoff] .sa-support-faq summary::-webkit-details-marker { display: none; }
+html[data-sapay-handoff] .sa-support-faq summary svg { flex: none; }
+html[data-sapay-handoff][dir="ltr"] .sa-support-faq summary svg { transform: scaleX(-1); }
+html[data-sapay-handoff] .sa-support-faq .faq-item p { padding-block-end: 10px; }
+html[data-sapay-handoff] [data-view="support"] .support-contact { margin-block-start: 16px; }
+html[data-sapay-handoff] .sa-monthly-report .sa-month-donut { width: min(172px, 100%); }
+html[data-sapay-handoff] .sa-monthly-report .sa-month-donut strong {
+  font-size: var(--sa-type-display); line-height: var(--sa-leading-display);
+}
+html[data-sapay-handoff] .sa-monthly-report .sa-month-row { border-block-start: 1px solid var(--sa-card-border); min-height: 44px; }
+html[data-sapay-handoff] .sa-monthly-report .sa-month-row b { display: flex; gap: 10px; align-items: baseline; }
+html[data-sapay-handoff] .sa-monthly-report .sa-month-row small,
+html[data-sapay-handoff] .sa-month-caption { font-size: var(--sa-type-caption); color: var(--sa-secondary); }
+
+/* Match the reference's QR and document frames without generating a code or identity. */
+html[data-sapay-handoff] .sa-identity-scan {
+  display: grid; justify-items: center; align-content: center; gap: 8px; margin: 0;
+  text-align: center; color: var(--sa-secondary);
+  font-size: var(--sa-type-caption); line-height: var(--sa-leading-caption);
+}
+html[data-sapay-handoff] .sa-identity-scan > span {
+  display: grid; place-items: center; width: 112px; aspect-ratio: 1;
+  border-radius: 12px; border: 1px solid var(--sa-card-border);
+  background: var(--sa-background); color: var(--sa-gold-accent);
+}
+html[data-sapay-handoff] .sa-customer-pass > h3 { text-align: center; margin: 12px 0; }
+html[data-sapay-handoff] :is(.sa-customer-pass,.sa-identity-doc) .sa-reference-details { margin: 0; padding: 0; }
+html[data-sapay-handoff] :is(.sa-customer-pass,.sa-identity-doc) .sa-reference-details dd {
+  min-width: 0; overflow-wrap: anywhere; text-align: end;
+}
+html[data-sapay-handoff] .sa-id-visual { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: start; }
+html[data-sapay-handoff] .sa-id-portrait {
+  display: grid; justify-items: center; text-align: center; gap: 8px; color: var(--sa-secondary);
+  font-size: var(--sa-type-caption); line-height: var(--sa-leading-caption);
+}
+html[data-sapay-handoff] .sa-id-portrait .sa-empty-icon {
+  width: 112px; height: 112px; border-radius: 12px; background: var(--sa-background);
+  border: 1px solid var(--sa-card-border);
+}
+html[data-sapay-handoff] .sa-identity-doc > .sa-detail { margin-block: 16px; }
+html[data-sapay-handoff] .sa-identity-actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+html[data-sapay-handoff] .sa-stat-grid {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--sa-card-gap); margin: 12px 0 16px;
+}
+html[data-sapay-handoff] .sa-stat-grid > div {
+  padding: 12px; border: 1px solid var(--sa-card-border); min-height: 78px; border-radius: var(--sa-card-radius);
+}
+html[data-sapay-handoff] .sa-stat-tile dt { font-size: var(--sa-type-caption); color: var(--sa-secondary); }
+html[data-sapay-handoff] .sa-stat-tile dd { margin: 4px 0 0; font-weight: 700; color: var(--sa-text); }
+html[data-sapay-handoff] .sa-stat-loading { grid-column: 1 / -1; }
+
+
+
+html[data-sapay-handoff] .sa-profile-group{display:block}
+html[data-sapay-handoff] .sa-profile-group summary{cursor:pointer;font-weight:700;padding-block:5px}
+html[data-sapay-handoff] .sa-profile-group .account-links{margin:4px 0 0;padding-inline-start:10px}
+
+/* Use the already defined debit/credit states, without vertical strips. */
+html[data-sapay-handoff] .history-amount.credit{border:0;padding-inline-start:0;color:#166534}
+html[data-sapay-handoff] .history-amount.debit{border:0;padding-inline-start:0;color:#B91C1C}
+html[data-sapay-handoff][data-theme="dark"] .history-amount.credit{color:#86EFAC}
+html[data-sapay-handoff][data-theme="dark"] .history-amount.debit{color:#FCA5A5}

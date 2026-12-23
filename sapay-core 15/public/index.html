@@ -29,13 +29,17 @@
   </header>
 
   <main class="shell">
-    <section id="authView" class="auth-layout">
+    <section id="authView" class="auth-layout" data-entry="welcome">
       <div class="intro sa-login-intro">
         <span class="sa-logo sa-logo--login"><img src="/icons/sapay-handoff-circular.jpg" width="112" height="112" alt=""></span>
         <h1>مرحبًا بك في SApay</h1>
         <p>محفظتك الرقمية السودانية التجريبية.</p>
       </div>
-      <section class="panel auth-panel">
+      <div class="sa-login-start" id="loginStart">
+        <button class="primary full" id="startAuth" type="button" aria-controls="authPanel" aria-expanded="false">ابدأ الآن</button>
+      </div>
+      <section class="panel auth-panel" id="authPanel" hidden>
+        <button class="text-btn sa-login-back" id="backToWelcome" type="button">رجوع</button>
         <div class="tabs" role="tablist" id="authTabs"><button class="tab active" id="loginTab" type="button">تسجيل الدخول</button><button class="tab" id="registerTab" type="button">حساب جديد</button></div>
         <form id="authForm">
           <h2 id="authTitle">مرحبًا بعودتك</h2>

@@ -126,6 +126,22 @@ function setAuthMode(mode) {
 $('loginTab').addEventListener('click', () => setAuthMode('login'));
 $('registerTab').addEventListener('click', () => setAuthMode('register'));
 $('password').minLength = 1;
+function setWelcomeEntry(entry, focus = true) {
+  const formOpen = entry === 'form';
+  $('authView').dataset.entry = formOpen ? 'form' : 'welcome';
+  $('loginStart').hidden = formOpen;
+  $('authPanel').hidden = !formOpen;
+  $('startAuth').setAttribute('aria-expanded', String(formOpen));
+  if (focus) $(formOpen ? 'email' : 'startAuth').focus();
+}
+$('startAuth').addEventListener('click', () => setWelcomeEntry('form'));
+$('backToWelcome').addEventListener('click', () => {
+  if ($('authSubmit').disabled || $('faceIdLogin').disabled) return;
+  $('password').value = '';
+  setAuthMode('login');
+  showRecoveryScreen('login', false);
+  setWelcomeEntry('welcome');
+});
 $('togglePassword').addEventListener('click', () => {
   const field = $('password'); const button = $('togglePassword');
   const visible = field.type === 'password';
@@ -275,6 +291,7 @@ function logout(show = true) {
   $('transferReviewSummary').hidden=true;
   $('transferReviewRecipient').textContent=''; $('transferReviewAmount').textContent='';
   $('appView').hidden = true; $('authView').hidden = false; $('logoutBtn').hidden = true;
+  setWelcomeEntry('welcome', false);
   if (show && !nativeSignOut) toast('تم تسجيل الخروج.');
 }
 $('logoutBtn').addEventListener('click', () => logout());
@@ -838,7 +855,7 @@ if (state.token) {
   cardPreview.className='sa-home-card';
   cardPreview.dataset.go='cards';
   cardPreview.setAttribute('aria-label','فتح معاينة بطاقة SApay التجريبية');
-  cardPreview.innerHTML='<span class="sa-logo sa-logo--card-art"><img src="/icons/sapay-handoff-circular.jpg" alt="" width="112" height="112"></span><span class="sa-home-card-label">بطاقة تجريبية</span>';
+  cardPreview.innerHTML='<span class="sa-logo sa-logo--card-art"><img src="/icons/sapay-handoff-circular.jpg" alt="" width="48" height="48"></span><span class="sa-home-card-label">بطاقة تجريبية</span>';
   const quick=document.createElement('section');
   quick.className='sa-home-quick';
   quick.innerHTML='<h2 class="sa-title">تحويل سريع</h2><button type="button" class="primary" data-go="transfers">'+
@@ -887,7 +904,11 @@ if (state.token) {
   const cardNames={visa:'Visa',mastercard:'Mastercard'};
   let selectedDemoCard=null;
   let visibleDemoCard='visa';
-  const demoLogo='<span class="sa-logo sa-logo--card-art"><img src="/icons/sapay-handoff-circular.jpg" width="112" height="112" alt=""></span>';
+  // Illustrative values only: no card PAN, security code, or real name is captured.
+  const demoCardFields={
+    visa:{holder:'حساب تجريبي',last4:'4242',expiry:'12/29'},
+    mastercard:{holder:'حساب تجريبي',last4:'7788',expiry:'09/29'}
+  };
   const unavailableEye='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>';
   const renderCardDetails=()=>{
     const target=pages.cards.querySelector('#demoCardDetails');
@@ -926,14 +947,32 @@ if (state.token) {
       });
     }
   };
+  const cardFace=key=>`<div class="sa-payment-face" role="img" aria-label="بطاقة SApay الافتراضية، نموذج ${cardNames[key]} تجريبي">
+    <div class="sa-card-design-top" aria-hidden="true">
+      <span class="sa-card-design-brand"><span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" width="36" height="36" alt=""></span><b>SApay</b></span>
+      <span class="sa-card-design-flag"></span>
+    </div>
+    <div class="sa-card-design-middle" aria-hidden="true">
+      <span class="sa-card-design-chip"><svg viewBox="0 0 40 30" fill="none" aria-hidden="true"><path d="M0 9h12l5 5v16M0 21h12l5-5m23-7H28l-5 5v16m17-9H28l-5-5M17 0v8m6-8v8" stroke="currentColor" stroke-width="1.15"/></svg></span>
+      <span class="sa-card-design-type" dir="auto">بطاقة افتراضية</span>
+    </div>
+    <div class="sa-card-design-meta" aria-hidden="true">
+      <span><small>حامل البطاقة</small><bdi class="sa-card-design-holder">${demoCardFields[key].holder}</bdi></span>
+      <span><small>تاريخ الانتهاء</small><bdi>${demoCardFields[key].expiry}</bdi></span>
+    </div>
+    <div class="sa-card-design-bottom" aria-hidden="true">
+      <span class="sa-card-design-mask" dir="ltr">•••• <wbr>•••• <wbr>•••• <wbr>${demoCardFields[key].last4}</span>
+      ${key==='visa'?'<span class="sa-card-design-visa">VISA</span>':
+        '<span class="sa-card-design-master"><span class="sa-card-design-circles"></span><span>Mastercard</span></span>'}
+    </div>
+  </div>`;
   const cardTemplate=(key)=>`<article class="virtual-card-manager" data-demo-card="${key}">
     <div class="sa-card-lock">
       <span data-card-status>نموذج غير صادر</span>
       <button type="button" class="outline-btn demo-card-button" data-card-toggle="${key}" aria-pressed="false">قفل النموذج</button>
     </div>
-    <div class="virtual-payment-card sa-centered-card">
-      ${demoLogo}
-      <span class="sa-card-network" dir="ltr">${cardNames[key]}</span>
+    <div class="virtual-payment-card sa-centered-card sa-card-design" data-card-network="${key}">
+      ${cardFace(key)}
     </div>
     <div class="demo-card-controls">
       <button type="button" class="outline-btn demo-card-button" data-card-details="${key}" aria-controls="demoCardDetails" aria-expanded="false">تفاصيل البطاقة</button>
@@ -1030,7 +1069,16 @@ if (state.token) {
   const serviceIcon=(name)=>'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">'+serviceIcons[name]+'</svg>';
   const billTiles=[['water','المياه'],['electricity','الكهرباء'],['internet','الإنترنت'],['telecom','الاتصالات'],['government','خدمات حكومية'],['education','الجامعات']];
   const govtTiles=[['customs','الجمارك'],['passports','الجوازات'],['tax','الضرائب'],['civil','الأحوال المدنية'],['insurance','التأمينات'],['education','التعليم'],['traffic','المرور'],['health','الصحة'],['inquiry','الاستعلامات']];
-  const serviceTile=(attrs,icon,label)=>'<button type="button" class="service-card sa-service-tile" '+attrs+'>'+serviceIcon(icon)+'<strong>'+label+'</strong></button>';
+  // Only marks identified on the exact institution's official site are listed.
+  const providerMarks=new Map([
+    ['جامعة الخرطوم','khartoum.ico'],['جامعة الجزيرة','gezira.png'],
+    ['جامعة السودان للعلوم والتكنولوجيا','sust.png'],['جامعة أم درمان الإسلامية','omdurman-islamic.png'],
+    ['جامعة الأحفاد للبنات','ahfad.png'],['جامعة أم درمان الأهلية','omdurman-ahlia.png'],
+    ['الجمارك','customs.png'],['الضرائب','taxation.jpg'],
+    ['الجوازات','passports.jpg'],['المرور','traffic.png']
+  ]);
+  const markHtml=(file)=>file?'<img class="sa-provider-mark" src="/icons/providers/'+file+'" alt="" width="32" height="32">':'';
+  const serviceTile=(attrs,icon,label)=>'<button type="button" class="service-card sa-service-tile" '+attrs+'>'+markHtml(providerMarks.get(label))+serviceIcon(icon)+'<strong>'+label+'</strong></button>';
   pages.services.innerHTML=screenTitle('دفع الفواتير','home')+
     '<div class="service-grid sa-service-grid" aria-label="فئات الفواتير">'+
       billTiles.map(([key,label])=>serviceTile(key==='government'?'data-go="government"':'data-bill="'+key+'"',key,label)).join('')+'</div>'+
@@ -1261,7 +1309,7 @@ if (state.token) {
   root.addEventListener('sapay:logout',()=>{setTransferMode('internal');paintSimulation('electricity');go('home');});
   const publicInstitutions=['جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا','جامعة النيلين','جامعة بحري','جامعة أم درمان الإسلامية','جامعة الجزيرة','جامعة وادي النيل','جامعة شندي','جامعة كسلا','جامعة القضارف','جامعة البحر الأحمر','جامعة دنقلا','جامعة سنار','جامعة النيل الأزرق','جامعة كردفان','جامعة الفاشر','جامعة زالنجي','جامعة نيالا','جامعة بخت الرضا','جامعة القرآن الكريم والعلوم الإسلامية','جامعة الإمام المهدي','جامعة غرب كردفان','جامعة الدلنج','جامعة شرق كردفان','جامعة الجنينة','جامعة الضعين','جامعة المناقل','جامعة مروي التكنولوجية','جامعة السودان المفتوحة'];
   const privateInstitutions=['جامعة الأحفاد للبنات','جامعة السودان العالمية','جامعة أم درمان الأهلية','جامعة العلوم والتقانة','جامعة العلوم الطبية والتكنولوجيا','جامعة المستقبل','جامعة المغتربين','جامعة ود مدني الأهلية','الجامعة الوطنية','جامعة المشرق','جامعة الرازي','الجامعة العربية المفتوحة','جامعة قاردن سيتي','جامعة ابن سينا','جامعة الشيخ عبدالله البدري','جامعة النيل','جامعة البيان','جامعة النصر','جامعة الشرق للعلوم والتكنولوجيا','جامعة بورتسودان الأهلية','كلية شرق النيل','كلية المدار','كلية السودان الجامعية للبنات','أكاديمية السودان للعلوم المصرفية والمالية','كلية كمبوني للعلوم والتكنولوجيا','كلية الإمام الهادي','كلية غرب النيل','كلية بحري الأهلية','كلية أم درمان للعلوم والتكنولوجيا','كلية اليرموك','كلية الكاملين للعلوم والتقانة','كلية النور للعلوم والتكنولوجيا','كلية ستارز للعلوم الطبية والتقنية','كلية الحكمة للعلوم والتكنولوجيا','كلية النهضة','كلية الصفوة','كلية السلامة للعلوم والتكنولوجيا','كلية الريادة','كلية الأفق للعلوم والتكنولوجيا','كلية مكة التقنية لطب العيون','كلية نبتة','كلية الجزيرة للعلوم الطبية والتكنولوجيا','كلية الفجر للعلوم والتكنولوجيا','كلية فكتوريا للعلوم والتكنولوجيا','كلية القضارف للعلوم والتكنولوجيا','كلية المعرفة للعلوم والتكنولوجيا','كلية رويال للعلوم والتكنولوجيا','كلية شمال كردفان','كلية دار العلوم والتكنولوجيا','كلية المدائن للعلوم الطبية والتكنولوجيا'];
-  const renderInstitutions=(items,root)=>{root.innerHTML=items.map(name=>'<button type="button" class="institution-chip" data-institution="'+escapeHtml(name)+'">'+escapeHtml(name)+'</button>').join('');};
+  const renderInstitutions=(items,root)=>{root.innerHTML=items.map(name=>'<button type="button" class="institution-chip" data-institution="'+escapeHtml(name)+'">'+markHtml(providerMarks.get(name))+'<span>'+escapeHtml(name)+'</span></button>').join('');};
   const publicRoot=billDetail.querySelector('#publicInstitutions');
   const privateRoot=billDetail.querySelector('#privateInstitutions');
   const institutionSearch=billDetail.querySelector('#institutionSearch');
@@ -1592,7 +1640,7 @@ if (state.token) {
     '</nav><button id="accountLogout" type="button" class="outline-btn sa-signout">تسجيل الخروج</button>'+
     '<div class="notice">لا تشارك كلمة المرور أو رموز الدخول. لا تستخدم بيانات مصرفية حقيقية داخل النسخة التجريبية.</div>';
   pages.support.innerHTML=screenTitle('دعم العملاء والمساعدة','account')+
-    '<div class="faq-list">'+
+    '<section class="sa-card sa-support-faq"><h3 class="sa-title">الأسئلة الشائعة</h3><div class="faq-list">'+
     '<details class="faq-item"><summary>هل يمكنني إرسال أموال حقيقية؟</summary><p>لا. SApay في هذه المرحلة نموذج تجريبي فقط، وجميع الأرصدة والتحويلات افتراضية.</p></details>'+
     '<details class="faq-item"><summary>كيف أنشئ محفظة؟</summary><p>افتح صفحة محافظي، ثم اضغط إنشاء محفظة واختر العملة المتاحة.</p></details>'+
     '<details class="faq-item"><summary>كيف أحوّل إلى مستخدم آخر؟</summary><p>من صفحة التحويل التجريبي، اختر محفظة المصدر وأدخل معرّف محفظة المستلم الصحيح والمبلغ. يجب أن تتطابق العملة.</p></details>'+
@@ -1600,18 +1648,23 @@ if (state.token) {
     '<details class="faq-item"><summary>كيف أضيف بطاقة؟</summary><p>قسم البطاقات للمعاينة فقط. لا تُصدر هذه النسخة بطاقات ولا تربط بطاقات حقيقية.</p></details>'+
     '<details class="faq-item"><summary>ما حدود التحويل اليومية؟</summary><p>لا تعرض المعاينة حدًا مصرفيًا معتمدًا، ولا تنفذ تحويلات فعلية.</p></details>'+
     '<details class="faq-item"><summary>هل التحويل إلى البنوك أو شركات الاتصالات متاح؟</summary><p>لا. تظهر هذه الخدمات ضمن خارطة الطريق فقط، ولا توجد تكاملات مصرفية أو حكومية فعالة.</p></details>'+
-    '<div class="support-contact panel"><h3>تحتاج إلى مساعدة إضافية؟</h3><p>راجع صفحة الدعم لمعرفة حالة قنوات التواصل الرسمية.</p><a class="primary support-link" href="/support.html">فتح صفحة الدعم</a></div></div>';
+    '</div></section><div class="support-contact panel"><h3>تحتاج إلى مساعدة إضافية؟</h3><p>راجع صفحة الدعم لمعرفة حالة قنوات التواصل الرسمية.</p><a class="primary support-link" href="/support.html">فتح صفحة الدعم</a></div>';
+  const settingLink=(label,route)=>'<button class="setting-row" type="button" data-go="'+route+'"><b>'+label+'</b>'+rowIcon+'</button>';
+  const settingInfo=(label,value)=>'<div class="setting-row sa-setting-status"><b>'+label+'</b><span>'+value+'</span></div>';
   pages.settings.innerHTML=screenTitle('الإعدادات','account')+
-    '<div class="settings-list" aria-label="تفضيلات العرض">'+
-    '<div class="setting-row"><div><label for="appLanguage">اللغة</label><small>لغة واجهة التطبيق الحالية</small></div><select id="appLanguage" data-sapay-locale><option lang="ar" value="ar" data-i18n-raw>العربية</option><option lang="en" value="en" data-i18n-raw>English</option></select></div>'+
-    '<div class="setting-row"><div><b>اتجاه العرض</b></div><strong dir="ltr"><span class="sa-direction-ar">RTL</span><span class="sa-direction-en">LTR</span></strong></div>'+
-    '<div class="setting-row"><div><b>مظهر الواجهة</b><small>يتبع إعدادات جهازك</small></div><strong id="settingsAppearance">—</strong></div></div>'+
-    '<div class="settings-list" aria-label="الحساب والمساعدة">'+
-    '<button class="setting-row" type="button" data-go="account"><div><b>الملف الشخصي</b></div>'+rowIcon+'</button>'+
-    '<a class="setting-row" href="/privacy.html"><div><b>سياسة الخصوصية</b></div>'+rowIcon+'</a>'+
-    '<button class="setting-row" type="button" data-go="support"><div><b>الدعم والمساعدة</b></div>'+rowIcon+'</button>'+
-    '</div><button id="settingsLogout" type="button" class="outline-btn sa-signout">تسجيل الخروج</button>'+
-    '<div class="notice">لا توجد أموال حقيقية أو ربط مصرفي. لا تدخل معلومات مالية أو شخصية حساسة.</div>';
+    '<div class="settings-list sa-spec-settings" aria-label="الحساب والمساعدة">'+
+    settingLink('الملف الشخصي','account')+
+    '<div class="setting-row"><label for="appLanguage">اللغة</label><select id="appLanguage" data-sapay-locale><option lang="ar" value="ar" data-i18n-raw>العربية</option><option lang="en" value="en" data-i18n-raw>English</option></select></div>'+
+    settingLink('الإشعارات','notifications')+
+    '<a class="setting-row" href="/privacy.html"><b>سياسة الخصوصية</b>'+rowIcon+'</a>'+
+    '<details class="sa-setting-disclosure"><summary class="setting-row"><b>الأمان</b>'+rowIcon+'</summary><p>لا تشارك كلمة المرور أو رموز الدخول.</p></details>'+
+    settingInfo('الدفع التلقائي','غير متاح')+
+    settingInfo('حدود التحويل','غير محدد في المعاينة')+
+    settingLink('الدعم والمساعدة','support')+
+    '<details class="sa-setting-disclosure"><summary class="setting-row"><b>عن التطبيق</b>'+rowIcon+'</summary>'+
+    '<p>معاينة SApay التجريبية. لا توجد أموال حقيقية.</p><div class="setting-row"><b>مظهر الواجهة</b><strong id="settingsAppearance">—</strong></div></details>'+
+    settingInfo('الشروط والأحكام','غير منشورة')+
+    '</div><button id="settingsLogout" type="button" class="outline-btn sa-signout">تسجيل الخروج</button>';
   // Remaining handoff pages. Do not infer rates, KYC, payment availability, or private
   // identities from mockup art. Use only existing, authenticated demo data.
   const emptyIcon=(icon)=>'<span class="sa-empty-icon" aria-hidden="true">'+icon+'</span>';
@@ -1642,32 +1695,40 @@ if (state.token) {
       '<section class="'+cls+' sa-offer-card">'+emptyIcon(gift)+'<div><h3 class="sa-title">'+title+'</h3><p>'+copy+'</p></div></section>').join('')+
     '</div>');
   pg('monthly-stats','الإحصاءات الشهرية','statistics',
-    '<section class="'+cls+'"><h3 class="sa-title">عمليات هذا الشهر</h3><div id="monthlyStatsBody"></div></section>'+
+    '<section class="'+cls+' sa-monthly-report"><h3 class="sa-title">عمليات هذا الشهر</h3><div id="monthlyStatsBody"></div></section>'+
     '<div class="sa-reference-actions">'+goBtn('statistics','نظرة عامة')+'</div>');
+  const identityScan='<svg viewBox="0 0 80 80" width="74" height="74" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+    '<path d="M7 24V7h17m32 0h17v17m0 32v17H56m-32 0H7V56"/><rect x="29" y="37" width="22" height="18" rx="4"/><path d="M33 37v-5a7 7 0 0 1 14 0v5m-7 8v3"/></svg>';
+  const scanSlot=(label)=>'<figure class="sa-identity-scan"><span aria-hidden="true">'+identityScan+'</span><figcaption>'+label+'</figcaption></figure>';
   pg('customer-card','بطاقة العميل','account',
-    '<section class="'+cls+' sa-reference-person">'+emptyIcon(profileIcon)+'<h3 class="sa-title">بطاقة العميل التجريبية</h3>'+
-    '<span class="sa-unavailable-qr" aria-hidden="true">'+shield+'</span><p>رمز QR غير متاح في النسخة التجريبية.</p></section>'+
-    '<dl class="sa-card sa-reference-details"><div><dt>الحساب</dt><dd id="customerCardEmail" dir="ltr">—</dd></div>'+
-    '<div><dt>المحافظ المتاحة</dt><dd id="customerWalletCount">—</dd></div><div><dt>الرصيد التجريبي</dt><dd id="customerCardBalance">—</dd></div>'+
-    '<div><dt>رقم البطاقة وIBAN</dt><dd>غير صادرين</dd></div></dl>'+
-    '<div class="sa-reference-actions">'+goBtn('wallets','محافظي')+goBtn('digital-id','الهوية الرقمية')+'</div>');
+    '<section class="'+cls+' sa-customer-pass">'+scanSlot('رمز QR غير متاح في النسخة التجريبية.')+
+    '<h3 class="sa-title">بطاقة العميل التجريبية</h3><dl class="sa-reference-details">'+
+    '<div><dt>الحساب</dt><dd id="customerCardEmail" dir="ltr">—</dd></div>'+
+    '<div><dt>رقم البطاقة وIBAN</dt><dd>غير صادرين</dd></div>'+
+    '<div><dt>المحافظ المتاحة</dt><dd id="customerWalletCount">—</dd></div>'+
+    '<div><dt>الرصيد التجريبي</dt><dd id="customerCardBalance">—</dd></div></dl></section>'+
+    '<div class="sa-reference-actions sa-identity-actions"><button type="button" class="primary" data-go="wallets">محافظي</button>'+goBtn('digital-id','الهوية الرقمية')+'</div>');
   pg('digital-id','الهوية الرقمية','account',
-    '<section class="'+cls+' sa-reference-person">'+emptyIcon(profileIcon)+'<h3 class="sa-title">الهوية الرقمية</h3>'+
-    '<span class="sa-unavailable-qr" aria-hidden="true">'+shield+'</span><p>لم تُصدر هوية رقمية. لا تعرض هذه النسخة وثائق أو بيانات تحقق رسمية.</p></section>'+
-    '<dl class="sa-card sa-reference-details"><div><dt>رقم الهوية</dt><dd>غير متاح</dd></div><div><dt>تاريخ الإصدار</dt><dd>—</dd></div><div><dt>الانتهاء</dt><dd>—</dd></div></dl>'+
+    '<section class="'+cls+' sa-identity-doc"><div class="sa-id-visual">'+
+    '<div class="sa-id-portrait">'+emptyIcon(profileIcon)+'<span>صورة الهوية غير متاحة</span></div>'+
+    scanSlot('رمز QR غير متاح في النسخة التجريبية.')+'</div>'+
+    '<p class="sa-detail">لم تُصدر هوية رقمية. لا تعرض هذه النسخة وثائق أو بيانات تحقق رسمية.</p>'+
+    '<dl class="sa-reference-details"><div><dt>رقم الهوية</dt><dd>غير متاح</dd></div>'+
+    '<div><dt>تاريخ الإصدار</dt><dd>—</dd></div><div><dt>الانتهاء</dt><dd>—</dd></div></dl></section>'+
     '<div class="sa-reference-actions">'+goBtn('customer-card','بطاقة العميل')+'</div>');
   pg('statistics','الإحصاءات','account',
     '<section class="'+cls+' sa-stats-balance"><h3 class="sa-title">الرصيد الحالي</h3><div id="statisticsBalance" class="sa-balance">—</div></section>'+
-    '<dl class="sa-card sa-reference-details" id="statisticsCounts"></dl>'+
-    '<div class="sa-reference-actions">'+goBtn('monthly-stats','التقرير الشهري')+'</div>');
+    '<dl class="sa-stat-grid" id="statisticsCounts" aria-live="polite"></dl>'+
+    '<div class="sa-reference-actions"><button type="button" class="primary sa-reference-button" data-go="monthly-stats">التقرير الشهري</button></div>');
 
   pages.account.querySelector('.account-links').insertAdjacentHTML('beforeend',
-    sectionLink('notifications','الإشعارات')+sectionLink('profile-stats','الملف والإحصاءات')+
-    sectionLink('customer-card','بطاقة العميل')+sectionLink('digital-id','الهوية الرقمية')+
-    sectionLink('market','ملخص السوق')+sectionLink('offers','العروض المميزة')+sectionLink('statistics','الإحصاءات'));
-  Array.from(pages.settings.querySelectorAll('.settings-list')).at(-1)?.insertAdjacentHTML('beforeend',
-    '<button class="setting-row" type="button" data-go="notifications"><div><b>الإشعارات</b></div>'+rowIcon+'</button>');
-
+    sectionLink('notifications','الإشعارات')+
+    '<details class="sa-profile-group"><summary>البطاقة والهوية</summary><div class="account-links">'+
+    sectionLink('customer-card','بطاقة العميل')+sectionLink('digital-id','الهوية الرقمية')+'</div></details>'+
+    '<details class="sa-profile-group"><summary>الإحصاءات والتقارير</summary><div class="account-links">'+
+    sectionLink('profile-stats','ملخص الحساب')+sectionLink('statistics','تفاصيل الإحصاءات')+'</div></details>'+
+    '<details class="sa-profile-group"><summary>السوق والعروض</summary><div class="account-links">'+
+    sectionLink('market','ملخص السوق')+sectionLink('offers','العروض المميزة')+'</div></details>');
   const notify=document.createElement('button');
   notify.type='button'; notify.className='sa-home-notifications'; notify.dataset.go='notifications';
   notify.setAttribute('aria-label','فتح الإشعارات'); notify.innerHTML=bell;
@@ -1763,13 +1824,13 @@ if (state.token) {
     if(key==='statistics'){
       $('statisticsBalance').textContent=balanceText;
       if(journalPending){
-        $('statisticsCounts').innerHTML='<div><dt>'+journalSkeleton('جارٍ تحميل الإحصاءات…')+'</dt></div>';
+        $('statisticsCounts').innerHTML='<div class="sa-stat-loading"><dt>'+journalSkeleton('جارٍ تحميل الإحصاءات…')+'</dt></div>';
         return;
       }
       const details=[['إجمالي العمليات المسجّلة',journalError?'—':current.length],['التحويلات المسجّلة',journalError?'—':count.TRANSFER],
         ['المحافظ التجريبية',state.wallets.length],['حد التحويل اليومي','غير محدد في المعاينة'],
         ['بطاقات صادرة','لا توجد'],['خدمات حكومية مفعّلة','لا توجد']];
-      $('statisticsCounts').innerHTML=details.map(([name,value])=>'<div><dt>'+name+'</dt><dd>'+value+'</dd></div>').join('');
+      $('statisticsCounts').innerHTML=details.map(([name,value])=>'<div class="sa-stat-tile"><dt>'+name+'</dt><dd>'+value+'</dd></div>').join('');
     }
   }
   const dynamicPages=['notifications','profile-stats','monthly-stats','customer-card','statistics'];
