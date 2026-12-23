@@ -48,11 +48,13 @@ describe('AuthService registration and login messages', () => {
 
   it('reports an existing email with a stable code and does not touch the existing account', async () => {
     const statements: string[] = [];
+    const query = jest.fn(async (sql: string) => {
+      statements.push(sql);
+      throw Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' });
+    });
     const db = {
-      query: jest.fn(async (sql: string) => {
-        statements.push(sql);
-        throw Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' });
-      }),
+      query,
+      withTransaction: jest.fn(async (work: (client: any) => Promise<unknown>) => work({ query })),
     };
     const service = new AuthService(db as any);
     await expect(service.register({ email: ' Saad@Example.com ', password: 'a-long-password-1' })).rejects.toMatchObject({
@@ -82,6 +84,7 @@ describe('AuthService registration and login messages', () => {
   it('fails fast in onModuleInit when AUTH_TOKEN_SECRET is too short or missing with DB/prod', () => {
     const prevEnv = process.env.NODE_ENV;
     const prevDb = process.env.DATABASE_URL;
+    const prevPgHost = process.env.PGHOST;
     const prevSecret = process.env.AUTH_TOKEN_SECRET;
     try {
       const service = new AuthService({ query: jest.fn() } as any);
@@ -97,10 +100,12 @@ describe('AuthService registration and login messages', () => {
       expect(() => service.onModuleInit()).toThrow('AUTH_TOKEN_SECRET must be set to at least 32 characters.');
 
       delete process.env.DATABASE_URL;
+      delete process.env.PGHOST;
       expect(() => service.onModuleInit()).not.toThrow();
     } finally {
       if (prevEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = prevEnv;
       if (prevDb === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = prevDb;
+      if (prevPgHost === undefined) delete process.env.PGHOST; else process.env.PGHOST = prevPgHost;
       if (prevSecret === undefined) delete process.env.AUTH_TOKEN_SECRET; else process.env.AUTH_TOKEN_SECRET = prevSecret;
     }
   });

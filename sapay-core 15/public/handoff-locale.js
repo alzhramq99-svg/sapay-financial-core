@@ -194,7 +194,6 @@ const english = Object.freeze({
   "الرصيد غير متاح حاليًا": "Balance temporarily unavailable",
   "تعذّر تحديث أحدث المعاملات.": "Could not refresh recent transactions.",
   "لا توجد محافظ حتى الآن. أنشئ محفظتك الأولى للبدء.": "No wallets yet. Create your first wallet to get started.",
-  "${escapeHtml(w.currency)} · محفظة تجريبية": "Wallet",
   "نسخ المعرّف": "Copy ID",
   "شحن تجريبي": "Demo top-up",
   "تحويل تجريبي": "Demo transfer",

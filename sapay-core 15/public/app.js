@@ -724,7 +724,9 @@ function renderHistory() {
   if(journalPending){root.innerHTML=journalSkeleton();return;}
   if(!journalError&&!journalRows.length&&journalFilter==='all'){root.innerHTML=journalEmpty('لا توجد عمليات مسجلة حتى الآن.');return;}
   const results = journalFilter==='all' ? journalRows : journalRows.filter(row=>
-    journalFilter==='transfer' ? ['TRANSFER','EXTERNAL_TRANSFER'].includes(row.type) : journalFilter==='credit' && row.type==='DEMO_CREDIT'
+    journalFilter==='transfer' ? ['TRANSFER','EXTERNAL_TRANSFER'].includes(row.type)
+      : journalFilter==='bill' ? row.type==='DEMO_BILL'
+      : journalFilter==='credit' && row.type==='DEMO_CREDIT'
   );
   paintHistory($('history'),results.slice(0,20),journalError || (journalFilter==='all'?'لا توجد عمليات مسجلة حتى الآن.':'لا توجد عمليات من هذا النوع.'));
 }

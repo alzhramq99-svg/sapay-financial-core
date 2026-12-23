@@ -114,10 +114,11 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException({ statusCode: 401, ...authError('SESSION_REVOKED', 'Session expired or revoked. Sign in again.') });
     }
   }
-  private async createSession(userId: string): Promise<{ sessionId: string; accessToken: string; refreshToken: string }> {
+  private async createSession(userId: string, client?: { query: DatabaseService['query'] }): Promise<{ sessionId: string; accessToken: string; refreshToken: string }> {
     const refreshToken = randomBytes(32).toString('base64url');
     const tokenHash = hashRefreshToken(refreshToken);
-    const result = await this.db.query<{ id: string }>(
+    const runner = client ?? this.db;
+    const result = await runner.query<{ id: string }>(
       `INSERT INTO user_sessions (user_id, refresh_token_hash, expires_at)
        VALUES ($1, $2, now() + make_interval(secs => $3))
        RETURNING id`,
@@ -134,18 +135,20 @@ export class AuthService implements OnModuleInit {
     assertValidPassword(password);
     const passwordHash = await this.hashPassword(password);
     try {
-      const result = await this.db.query(`INSERT INTO app_users (external_ref,email,password_hash) VALUES ($1,$1,$2) RETURNING id,email`,[email,passwordHash]);
-      const user = result.rows[0];
-      if (!user) throw new Error('User registration did not return a record');
-      const session = await this.createSession(user.id);
-      return {
-        user: { id: user.id, email: user.email },
-        accessToken: session.accessToken,
-        refreshToken: session.refreshToken,
-        tokenType: 'Bearer',
-        expiresIn: TTL,
-        refreshExpiresIn: REFRESH_TTL_SECONDS,
-      };
+      return await this.db.withTransaction(async (client) => {
+        const result = await client.query(`INSERT INTO app_users (external_ref,email,password_hash) VALUES ($1,$1,$2) RETURNING id,email`,[email,passwordHash]);
+        const user = result.rows[0];
+        if (!user) throw new Error('User registration did not return a record');
+        const session = await this.createSession(user.id, client);
+        return {
+          user: { id: user.id, email: user.email },
+          accessToken: session.accessToken,
+          refreshToken: session.refreshToken,
+          tokenType: 'Bearer',
+          expiresIn: TTL,
+          refreshExpiresIn: REFRESH_TTL_SECONDS,
+        };
+      });
     } catch (error: any) {
       // The existing account is left untouched (no update, no deletion of its wallets).
       if (error?.code === '23505') {

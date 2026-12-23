@@ -21,7 +21,7 @@ The committed lockfile makes dependency installation reproducible. `cap:sync` co
 
 ## Cloud build and TestFlight
 
-The app has two cloud build paths. **Codemagic** uses the App Store Connect integration for automatic signing and produces a signed IPA artifact; its `codemagic.yaml` keeps TestFlight and App Store submission disabled. **GitHub Actions** runs `.github/workflows/ios-testflight.yml` manually, generates the same Capacitor iOS project, and produces a signed IPA artifact. Its `upload_to_testflight` input defaults to false; only an explicit true enables the separate TestFlight upload step. Both paths use Node.js 22 and `npm ci`, Bundle ID `Com.saadaligroup.sapay`, marketing version 1.0, and unique build numbers.
+The app has two cloud build paths. **Codemagic** uses the App Store Connect integration for automatic signing and produces a signed IPA artifact; its `codemagic.yaml` keeps TestFlight and App Store submission disabled. **GitHub Actions** runs `.github/workflows/ios-testflight.yml` manually, generates the same Capacitor iOS project, and produces a signed IPA artifact. Its `upload_to_testflight` input defaults to false; only an explicit true enables the separate TestFlight upload step. Both paths use Node.js 22 and `npm ci`, Bundle ID `Com.saadaligroup.sapay`, and unique build numbers; GitHub Actions passes `MARKETING_VERSION=0.1.0` to `xcodebuild` (while App Store Connect marketing version is tracked separately).
 
 For GitHub Actions, configure the four signing secrets below to create the signed IPA artifact. The three App Store Connect API secrets are required only when `upload_to_testflight` is explicitly enabled. Codemagic uses its separate App Store Connect integration and does not read these GitHub secrets:
 
@@ -46,7 +46,7 @@ Do not commit certificates, private keys, provisioning profiles, passwords, or A
 5. Create an App Store Connect API key with the required app upload access and configure the secrets above.
 6. Confirm the app's privacy disclosures, support URL, privacy policy URL, screenshots, review notes, and other metadata before App Store submission.
 
-The GitHub workflow first checks that the Capacitor Bundle ID matches the registered app, then validates the four signing secrets, the usable Apple Distribution identity, and an unexpired provisioning profile matching both the Bundle ID and Team ID. It checks and parses the App Store Connect API credentials only when TestFlight upload is explicitly enabled. These credentials are not shared between GitHub Actions and Codemagic. Apple enrollment and signing requirements still apply.
+The GitHub workflow validates the four signing secrets, the usable Apple Distribution identity, and an unexpired provisioning profile whose `application-identifier` equals `TEAM_ID.<registered_bundle_id input, falling back to capacitor appId when blank>`. It checks and parses the App Store Connect API credentials only when TestFlight upload is explicitly enabled. These credentials are not shared between GitHub Actions and Codemagic. Apple enrollment and signing requirements still apply.
 
 ## App identity
 

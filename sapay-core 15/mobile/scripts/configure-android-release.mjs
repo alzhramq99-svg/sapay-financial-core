@@ -23,7 +23,9 @@ const signing = `    signingConfigs {
     }
 `;
 if (!gradle.includes('    buildTypes {')) throw new Error('Expected buildTypes section not found');
+if (!gradle.includes('signingConfig signingConfigs.debug')) throw new Error('Expected debug signingConfig line not found');
 gradle = gradle.replace('    buildTypes {', () => signing + '    buildTypes {');
 gradle = gradle.replace('signingConfig signingConfigs.debug', () => 'signingConfig signingConfigs.release');
+if (!gradle.includes('signingConfig signingConfigs.release')) throw new Error('Failed to apply release signingConfig');
 fs.writeFileSync(gradleFile, gradle, { mode: 0o600 });
 console.log('Configured ephemeral release signing; credentials are not committed.');
