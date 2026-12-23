@@ -4,7 +4,7 @@ Status: prepared draft only. Do not submit for review until Apple Developer memb
 
 ## App identity
 - App name: SApay
-- Bundle ID (project value; verify exact registered casing with Apple before signing): `Com.saadaligroup.sapay`
+- Bundle ID: `Com.saadaligroup.sapay` (Apple bundle IDs are case-sensitive; verify exact casing matches App Store Connect before submission)
 - SKU: SAPAY-IOS-001
 - Platform: iOS
 - Primary language: Arabic

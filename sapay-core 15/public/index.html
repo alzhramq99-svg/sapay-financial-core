@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-sapay-handoff>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,70 +14,68 @@
   <meta name="description" content="SApay — نموذج محفظة رقمية تجريبي للسودان">
   <title>SApay | محفظتك الرقمية التجريبية</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/handoff-theme.css?v=14">
   <script src="/runtime-config.js"></script>
   <script src="/biometric-bridge.js"></script>
-  <script src="/app.js" defer></script>
+  <script src="/handoff-locale.js?v=15" defer></script>
+  <script src="/pos-qrcode.js" defer></script>
+  <script src="/app.js?v=15" defer></script>
   <script src="/sw-register.js" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="SApay الصفحة الرئيسية"><span class="brand-mark">SA</span><span>SA<span class="brand-green">pay</span></span></a>
+    <a class="brand" href="/" aria-label="SApay الصفحة الرئيسية"><span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" alt="" width="32" height="32"></span><span>SApay</span></a>
     <div class="top-actions"><span class="demo-pill"><i></i> وضع تجريبي</span><button id="logoutBtn" class="text-btn" hidden>تسجيل الخروج</button></div>
   </header>
 
   <main class="shell">
     <section id="authView" class="auth-layout">
-      <div class="intro">
-        <div class="eyebrow">من السودان، إلى العالم</div>
-        <h1>هوية سودانية<br><span>بمعايير عالمية.</span></h1>
-        <p>اكتشف تجربة SApay الرقمية التجريبية: واجهة مالية عصرية مستوحاة من السودان، صُممت للهاتف أولًا. جميع الأرصدة والتحويلات افتراضية ولا تتضمن أموالًا حقيقية.</p>
-        <div class="feature-line"><span>✓</span> حساب شخصي ومحافظ مرتبطة بك</div>
-        <div class="feature-line"><span>✓</span> سجل عمليات محفوظ في قاعدة البيانات</div>
-        <div class="feature-line"><span>✓</span> تجربة مصممة للهاتف أولًا</div>
+      <div class="intro sa-login-intro">
+        <span class="sa-logo sa-logo--login"><img src="/icons/sapay-handoff-circular.jpg" width="112" height="112" alt=""></span>
+        <h1>مرحبًا بك في SApay</h1>
+        <p>محفظتك الرقمية السودانية التجريبية.</p>
       </div>
       <section class="panel auth-panel">
-        <div class="auth-lang-row"><button type="button" class="link-btn" id="authLangToggle" lang="en">English</button></div>
-        <div class="tabs" role="tablist"><button class="tab active" id="loginTab" type="button" data-i18n="tab.login">تسجيل الدخول</button><button class="tab" id="registerTab" type="button" data-i18n="tab.register">حساب جديد</button></div>
+        <div class="tabs" role="tablist" id="authTabs"><button class="tab active" id="loginTab" type="button">تسجيل الدخول</button><button class="tab" id="registerTab" type="button">حساب جديد</button></div>
         <form id="authForm">
           <h2 id="authTitle">مرحبًا بعودتك</h2>
           <p id="authHint" class="muted">سجّل الدخول للوصول إلى محفظتك التجريبية.</p>
-          <label for="email" data-i18n="field.email">البريد الإلكتروني</label><input id="email" type="email" autocomplete="email" required maxlength="254" placeholder="name@example.com">
-          <label for="password" data-i18n="field.password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="كلمة المرور"><button type="button" class="outline-btn" id="togglePassword" aria-controls="password" aria-pressed="false">إظهار كلمة المرور</button>
+          <label for="email">البريد الإلكتروني</label><input id="email" type="email" autocomplete="email" required maxlength="254" placeholder="name@example.com">
+          <label for="password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" placeholder="كلمة المرور"><button type="button" class="outline-btn" id="togglePassword" aria-controls="password" aria-pressed="false">إظهار كلمة المرور</button>
           <button class="primary full" id="authSubmit" type="submit">دخول آمن</button>
-          <button type="button" class="link-btn forgot-link" id="forgotLink" data-i18n="forgot.link">نسيت كلمة المرور؟</button>
-          <button class="biometric-login" id="faceIdLogin" type="button" hidden data-i18n="faceid.button">◉ تسجيل الدخول باستخدام Face ID</button>
+          <button class="biometric-login" id="faceIdLogin" type="button" hidden>◉ تسجيل الدخول باستخدام Face ID</button>
+          <button class="text-btn" id="forgotPasswordButton" type="button">نسيت كلمة المرور؟</button>
           <p id="biometricMessage" class="form-message" role="status" aria-live="polite"></p>
           <p id="authMessage" class="form-message" role="status" aria-live="polite"></p>
         </form>
-        <form id="forgotForm" hidden novalidate>
-          <h2 data-i18n="forgot.title">نسيت كلمة المرور؟</h2>
-          <p class="muted" data-i18n="forgot.hint">أدخل بريدك وسنرسل إليه رابطًا ورمزًا لإعادة تعيين كلمة المرور إذا كان مسجلًا لدينا.</p>
-          <label for="forgotEmail" data-i18n="field.email">البريد الإلكتروني</label><input id="forgotEmail" type="email" autocomplete="email" required maxlength="254" placeholder="name@example.com" dir="ltr">
-          <button class="primary full" id="forgotSubmit" type="submit" data-i18n="forgot.submit">أرسل تعليمات الاستعادة</button>
-          <button type="button" class="link-btn" id="haveCodeLink" data-i18n="forgot.haveCode">لديّ رمز بالفعل</button>
-          <button type="button" class="link-btn" data-back-to-login data-i18n="back.login">العودة إلى تسجيل الدخول</button>
-          <p id="forgotMessage" class="form-message" role="status" aria-live="polite"></p>
+        <form id="forgotPasswordForm" hidden>
+          <h2>إعادة تعيين كلمة المرور</h2>
+          <label for="recoveryEmail">البريد الإلكتروني</label><input id="recoveryEmail" type="email" autocomplete="email" dir="ltr" maxlength="254" required>
+          <button id="forgotPasswordSubmit" class="primary full" type="submit">طلب تعليمات الاستعادة</button>
+          <button id="recoveryHasCode" class="text-btn" type="button">لديّ رمز الاستعادة</button>
+          <button id="forgotPasswordBack" class="text-btn" type="button">العودة لتسجيل الدخول</button>
+          <p id="forgotPasswordStatus" class="form-message" role="status" aria-label="حالة طلب استعادة كلمة المرور"></p>
         </form>
-        <form id="resetForm" hidden novalidate>
-          <h2 data-i18n="reset.title">تعيين كلمة مرور جديدة</h2>
-          <p class="muted" data-i18n="reset.hint">الصق الرمز الذي وصلك في البريد، ثم اختر كلمة مرور جديدة من 12 حرفًا على الأقل.</p>
-          <label for="resetCode" data-i18n="field.code">رمز الاستعادة</label><input id="resetCode" type="text" required autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="64" dir="ltr">
-          <label for="resetPassword" data-i18n="field.newPassword">كلمة المرور الجديدة</label><input id="resetPassword" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
-          <label for="resetPasswordConfirm" data-i18n="field.confirmPassword">تأكيد كلمة المرور</label><input id="resetPasswordConfirm" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
-          <button class="primary full" id="resetSubmit" type="submit" data-i18n="reset.submit">حفظ كلمة المرور</button>
-          <button type="button" class="link-btn" data-back-to-login data-i18n="back.login">العودة إلى تسجيل الدخول</button>
-          <p id="resetMessage" class="form-message" role="status" aria-live="polite"></p>
+        <form id="resetPasswordForm" hidden>
+          <h2>تعيين كلمة مرور جديدة</h2>
+          <label for="recoveryCode">رمز الاستعادة</label><input id="recoveryCode" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" dir="ltr" maxlength="43" required>
+          <label for="newRecoveryPassword">كلمة المرور الجديدة</label><input id="newRecoveryPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <label for="confirmRecoveryPassword">تأكيد كلمة المرور الجديدة</label><input id="confirmRecoveryPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <button id="resetPasswordSubmit" class="primary full" type="submit">تعيين كلمة المرور</button>
+          <button id="resetPasswordBack" class="text-btn" type="button">العودة لتسجيل الدخول</button>
+          <p id="resetPasswordStatus" class="form-message" role="status" aria-label="حالة تعيين كلمة المرور الجديدة"></p>
         </form>
       </section>
+      <div class="sa-auth-options"><label for="loginLanguage">اللغة</label><select id="loginLanguage" data-sapay-locale><option lang="ar" value="ar" data-i18n-raw>العربية</option><option lang="en" value="en" data-i18n-raw>English</option></select>
+        <p class="sa-auth-links sa-detail"><a href="/privacy.html">سياسة الخصوصية</a> · <a href="/support.html">الدعم والمساعدة</a></p></div>
     </section>
 
     <section id="appView" hidden>
-      <div class="welcome-row"><div><div class="eyebrow">لوحة المحفظة</div><h1>أهلًا بك في SApay</h1><p id="userEmail" class="muted"></p></div><span class="secure-label">● حساب تجريبي</span></div>
-      <div class="notice"><strong>تنبيه:</strong> هذه بيئة اختبار فقط. الأرصدة والتحويلات افتراضية، ولا توجد تحويلات بنكية أو أموال حقيقية.</div>
-      <section class="balance-card">
-        <div class="balance-top"><span>إجمالي الأرصدة التجريبية</span><span class="balance-icon">◈</span></div>
-        <div id="totalBalance" class="total-balance">—</div>
-        <div class="balance-foot">أرصدة تجريبية محفوظة لحساب الاختبار</div>
+      <div class="welcome-row sa-home-greeting"><h1>مرحبًا بك</h1><p id="userEmail" hidden></p></div>
+      <p class="notice sa-home-notice">نسخة تجريبية. لا تستخدم أموالًا حقيقية.</p>
+      <section class="balance-card sa-home-balance" aria-label="الرصيد التجريبي">
+        <div class="balance-top"><span>الرصيد التجريبي المتاح</span><button id="toggleBalance" class="sa-balance-visibility" type="button" aria-controls="totalBalance" aria-pressed="false" aria-label="إخفاء الرصيد"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/><path class="sa-eye-slash" d="m4 4 16 16"/></svg></button></div>
+        <div id="totalBalance" class="total-balance sa-balance">—</div><p id="maskedBalance" hidden aria-label="الرصيد مخفي">••••••</p>
       </section>
       <div class="section-heading"><div><div class="eyebrow">إدارة أموالك</div><h2>محافظك</h2></div><button id="createWalletBtn" class="primary">＋ إنشاء محفظة</button></div>
       <div id="wallets" class="wallet-grid"><div class="panel loading">جارٍ تحميل المحافظ…</div></div>
@@ -94,16 +92,57 @@
   </dialog>
 
   <dialog id="actionDialog" class="dialog">
-    <form method="dialog" class="dialog-head"><h2 id="actionTitle">عملية تجريبية</h2><button class="close-btn" aria-label="إغلاق">×</button></form>
+    <form method="dialog" class="dialog-head sa-dialog-header"><span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" width="32" height="32" alt=""></span><h2 id="actionTitle">عملية تجريبية</h2><button class="close-btn" aria-label="إغلاق">×</button></form>
     <form id="actionForm">
       <input id="actionType" type="hidden">
+      <dl id="transferReviewSummary" class="sa-card sa-reference-details" hidden>
+        <div><dt>المستلم</dt><dd id="transferReviewRecipient" dir="ltr">—</dd></div>
+        <div><dt>المبلغ</dt><dd id="transferReviewAmount" dir="ltr">—</dd></div>
+      </dl>
       <label for="sourceWallet">المحفظة المصدر</label><select id="sourceWallet" required></select>
-      <div id="destinationWrap"><label for="destinationWallet">معرّف محفظة المستلم</label><input id="destinationWallet" autocomplete="off" placeholder="الصق ID: ... أو المعرّف مباشرة" aria-describedby="destinationHelp"><p id="destinationHelp" class="muted small">يمكنك نسخ السطر كاملًا من بطاقة المحفظة، بما في ذلك ID:.</p></div>
+      <div id="destinationWrap"><label for="destinationWallet">معرّف محفظة المستلم</label><input id="destinationWallet" autocomplete="off" placeholder="الصق ID: ... أو المعرّف مباشرة" aria-describedby="destinationHelp"><p id="destinationHelp" class="muted small">انسخ المعرّف من بطاقة المحفظة باستخدام زر النسخ.</p></div>
+      <div id="transferSenderWrap"><label for="transferSenderName">اسم صاحب الحساب التجريبي (اختياري)</label><input id="transferSenderName" maxlength="64" dir="auto" autocomplete="off" aria-describedby="transferSenderHint"><p id="transferSenderHint" class="muted small">استخدم اسمًا تجريبيًا. يظهر على إيصال هذا التحويل فقط.</p></div>
       <div id="creditWrap" hidden><label for="creditReference">مرجع الشحن التجريبي</label><input id="creditReference" maxlength="100" placeholder="demo-credit-001"></div>
       <label for="actionAmount">المبلغ (وحدات صحيحة تجريبية)</label><input id="actionAmount" type="number" inputmode="numeric" min="1" step="1" required placeholder="مثال: 500">
       <p class="muted small" id="actionHint">لا تستخدم بيانات أو أموالًا حقيقية.</p>
       <button class="primary full" id="actionSubmit" type="submit">تأكيد العملية التجريبية</button><p id="actionMessage" class="form-message" role="status"></p>
     </form>
+  </dialog>
+  <dialog id="receiptDialog" class="dialog sa-receipt" aria-labelledby="receiptTitle">
+    <form method="dialog" class="dialog-head sa-dialog-header"><span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" width="32" height="32" alt=""></span><h2 id="receiptTitle">تم التحويل التجريبي</h2><button class="close-btn" aria-label="إغلاق">×</button></form>
+    <span class="sa-receipt-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg></span>
+    <output id="receiptAmount" class="sa-balance sa-receipt-amount" dir="ltr">—</output>
+    <p class="muted small">إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.</p>
+    <dl class="sa-card sa-receipt-details">
+      <div><dt>من حساب</dt><dd id="receiptSource" dir="ltr">—</dd></div>
+      <div><dt>اسم صاحب الحساب المُرسِل</dt><dd id="receiptSender" dir="auto" data-i18n-raw></dd></div>
+      <div><dt>محفظة المستلم</dt><dd id="receiptDestination" dir="ltr">—</dd></div>
+      <div><dt>مرجع العملية</dt><dd id="receiptReference" dir="ltr">—</dd></div>
+      <div><dt>وقت تسجيل العملية</dt><dd id="receiptDate">—</dd></div>
+    </dl>
+    <details id="transferPaper" class="sa-pos-paper-panel">
+      <summary>معاينة A4</summary>
+      <section class="sa-pos-paper" aria-label="إيصال تحويل تجريبي">
+        <img src="/icons/sapay-handoff-circular.jpg" width="48" height="48" alt="SApay">
+        <h4>إيصال تحويل تجريبي</h4>
+        <dl class="sa-facts">
+          <div><dt>المبلغ</dt><dd id="transferPaperAmount" dir="ltr"></dd></div>
+          <div><dt>من حساب</dt><dd id="transferPaperSource" dir="ltr"></dd></div>
+      <div><dt>اسم صاحب الحساب المُرسِل</dt><dd id="transferPaperSender" dir="auto" data-i18n-raw></dd></div>
+          <div><dt>محفظة المستلم</dt><dd id="transferPaperDestination" dir="ltr"></dd></div>
+          <div><dt>مرجع العملية</dt><dd id="transferPaperReference" dir="ltr"></dd></div>
+          <div><dt>وقت تسجيل العملية</dt><dd id="transferPaperDate" dir="ltr"></dd></div>
+        </dl><p>إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.</p>
+      </section>
+      <button id="transferPrint" class="outline-btn" type="button">طباعة A4</button>
+      <p id="transferPrintStatus" role="status" aria-label="حالة طباعة الإيصال"></p>
+    </details>
+    <div class="sa-receipt-actions">
+      <button id="shareReceiptBtn" class="primary full" type="button">مشاركة الإيصال</button>
+      <button id="receiptNewTransfer" class="outline-btn" type="button">تحويل جديد</button>
+      <button id="receiptHome" class="outline-btn" type="button">العودة للرئيسية</button>
+    </div>
+    <p id="receiptMessage" class="form-message" role="status" aria-label="حالة مشاركة الإيصال"></p>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>

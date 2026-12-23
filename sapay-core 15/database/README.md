@@ -33,6 +33,10 @@ docker compose up -d postgres
 - Wallet balances are intended to be derived from posted ledger entries, not directly edited.
 - Transfer writes must insert transfer, journal entry, postings, and idempotency response in **one database transaction**.
 - Lock affected wallet/account rows in a stable order (`SELECT ... FOR UPDATE`) before checking funds and posting.
-- PostgreSQL constraints alone cannot ensure every journal is balanced across multiple rows. Add a deferred constraint trigger or enforce balanced journal creation in a single trusted service transaction, and test it.
-- The append-only trigger blocks updates/deletes on ledger postings. Database owners can bypass/alter triggers, so this is not tamper-proof audit storage.
+- PostgreSQL enforces balanced double-entry journals per currency at `COMMIT` via the deferred constraint trigger `ledger_journal_balanced_check` on `ledger_postings`.
+- Posting currencies must match their target ledger account currency (`ledger_postings_currency_match`).
+- Append-only/immutability triggers block updates/deletes on `ledger_postings` and block deletion or financial-field mutation on `journal_entries` and `transfers`. Database owners can bypass/alter triggers, so this is not tamper-proof audit storage.
+- `idempotency_keys` and `journal_entries` references are scoped per user (`user_id` / `owner_user_id`), while legacy `NULL`-owner rows are safely backfilled where unambiguous and still checked on replay.
+- `idempotency_keys.expires_at` is retention/archival metadata (7 days) — posted transfer keys are never silently re-executed while their immutable `journal_entries` reference exists.
+- Existing databases created before these constraints should apply `database/migrations/004_ledger_hardening.sql`, `database/migrations/005_sessions_and_revocation.sql`, and `database/migrations/006_demo_payments.sql` (idempotent).
 - The schema is a development baseline, not a production financial ledger or compliance certification.

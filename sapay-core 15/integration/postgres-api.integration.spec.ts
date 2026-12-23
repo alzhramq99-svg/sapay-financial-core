@@ -434,4 +434,333 @@ describe('PostgreSQL API integration (isolated test database only)', () => {
     expect(register.status).toBe(201);
   });
 
+  it('isolates demoCredit references and transfer idempotency keys per user and writes audit logs', async () => {
+    const runId = randomUUID();
+    const sharedRef = `shared-demo-credit-${runId}`;
+    const sharedKey = `shared-transfer-key-${runId}`;
+
+    const otherReg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: `iso-${runId}@example.test`, password: 'isolated-password-2026' }),
+    });
+    expect(otherReg.status).toBe(201);
+    const otherToken = (await otherReg.json() as { accessToken: string }).accessToken;
+
+    const w1a = await createWallet(`iso-1a-${runId}`);
+    const w1b = await createWallet(`iso-1b-${runId}`);
+    const w2aRes = await fetch(`${baseUrl}/api/demo/wallets`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${otherToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ currency: 'SDG' }),
+    });
+    const w2bRes = await fetch(`${baseUrl}/api/demo/wallets`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${otherToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ currency: 'SDG' }),
+    });
+    const w2a = (await w2aRes.json() as { id: string }).id;
+    const w2b = (await w2bRes.json() as { id: string }).id;
+
+    // Both users can use the exact same demoCredit reference without colliding.
+    const c1 = await requestJson(`/demo/wallets/${w1a}/credit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ amountMinor: '500', reference: sharedRef }),
+    });
+    const c2Res = await fetch(`${baseUrl}/api/demo/wallets/${w2a}/credit`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${otherToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ amountMinor: '700', reference: sharedRef }),
+    });
+    expect(c1.response.status).toBe(201);
+    expect(c2Res.status).toBe(201);
+
+    // Both users can use the exact same Idempotency-Key without colliding.
+    const t1 = await submitTransfer({ fromWalletId: w1a, toWalletId: w1b, amountMinor: '100', idempotencyKey: sharedKey });
+    const t2Res = await fetch(`${baseUrl}/api/transfers`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${otherToken}`, 'content-type': 'application/json', 'idempotency-key': sharedKey },
+      body: JSON.stringify({ fromWalletId: w2a, toWalletId: w2b, amountMinor: '200', currency: 'SDG' }),
+    });
+    expect(t1.response.status).toBe(201);
+    expect(t2Res.status).toBe(201);
+
+    // listWallets returns balanceMinor directly without N+1 calls.
+    const list = await requestJson('/demo/wallets');
+    expect(list.response.status).toBe(200);
+    const listedWallets = list.body as unknown as Array<{ id: string; balanceMinor: string }>;
+    expect(listedWallets.find((w) => w.id === w1a)?.balanceMinor).toBe('400');
+    expect(listedWallets.find((w) => w.id === w1b)?.balanceMinor).toBe('100');
+
+    // Verify DB-level triggers and audit logs directly.
+    const pg = new Client({ connectionString: integrationDatabaseUrl, connectionTimeoutMillis: 5000 });
+    await pg.connect();
+    try {
+      const audits = await pg.query<{ action: string }>(
+        `SELECT action FROM audit_logs WHERE entity_id = ANY($1::text[])`,
+        [[w1a, t1.body.transferId as string]],
+      );
+      expect(audits.rows.map((r) => r.action)).toEqual(expect.arrayContaining(['WALLET_CREATED', 'TRANSFER_COMPLETED']));
+
+      // Unbalanced journal must be rejected at COMMIT by ledger_journal_balanced_check.
+      await pg.query('BEGIN');
+      const acctRow = await pg.query<{ id: string }>(`SELECT id FROM ledger_accounts WHERE wallet_id = $1`, [w1a]);
+      const badJournalId = randomUUID();
+      await pg.query(
+        `INSERT INTO journal_entries (id, entry_type, reference) VALUES ($1, 'TRANSFER', $2)`,
+        [badJournalId, `unbalanced-${runId}`],
+      );
+      await pg.query(
+        `INSERT INTO ledger_postings (journal_entry_id, account_id, side, amount_minor, currency) VALUES ($1, $2, 'DEBIT', 50, 'SDG')`,
+        [badJournalId, acctRow.rows[0]!.id],
+      );
+      await expect(pg.query('COMMIT')).rejects.toThrow(/unbalanced/i);
+      await pg.query('ROLLBACK');
+    } finally {
+      await pg.end();
+    }
+  });
+
+  it('rotates refresh tokens, revokes family on reuse, and revokes sessions on logout and password reset', async () => {
+    const runId = randomUUID();
+    const email = `session-${runId}@example.test`;
+    const reg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'initial-password-2026' }),
+    });
+    expect(reg.status).toBe(201);
+    const first = await reg.json() as { user: { id: string }; accessToken: string; refreshToken: string };
+    expect(typeof first.refreshToken).toBe('string');
+
+    // Refresh rotates tokens and immediately invalidates the old access token.
+    const rotatedRes = await fetch(`${baseUrl}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: first.refreshToken }),
+    });
+    expect(rotatedRes.status).toBe(200);
+    const rotated = await rotatedRes.json() as { accessToken: string; refreshToken: string };
+    expect(rotated.refreshToken).not.toBe(first.refreshToken);
+
+    const oldAccess = await fetch(`${baseUrl}/api/demo/wallets`, {
+      headers: { authorization: `Bearer ${first.accessToken}` },
+    });
+    expect(oldAccess.status).toBe(401);
+
+    const newAccess = await fetch(`${baseUrl}/api/demo/wallets`, {
+      headers: { authorization: `Bearer ${rotated.accessToken}` },
+    });
+    expect(newAccess.status).toBe(200);
+
+    // Replaying the old rotated refresh token revokes the entire session family.
+    const replayRes = await fetch(`${baseUrl}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: first.refreshToken }),
+    });
+    expect(replayRes.status).toBe(401);
+    const afterReuse = await fetch(`${baseUrl}/api/demo/wallets`, {
+      headers: { authorization: `Bearer ${rotated.accessToken}` },
+    });
+    expect(afterReuse.status).toBe(401);
+
+    // Logout immediately revokes both access and refresh tokens.
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'initial-password-2026' }),
+    });
+    expect(loginRes.status).toBe(201);
+    const loggedIn = await loginRes.json() as { accessToken: string; refreshToken: string };
+    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${loggedIn.accessToken}` },
+    });
+    expect(logoutRes.status).toBe(200);
+    expect((await fetch(`${baseUrl}/api/demo/wallets`, { headers: { authorization: `Bearer ${loggedIn.accessToken}` } })).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: loggedIn.refreshToken }) })).status).toBe(401);
+
+    // Password reset revokes all active sessions immediately.
+    const login2 = await (await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'initial-password-2026' }),
+    })).json() as { accessToken: string; refreshToken: string };
+    const resetCode = 'R'.repeat(43);
+    const { createHash } = await import('node:crypto');
+    const resetHash = createHash('sha256').update(resetCode, 'utf8').digest('hex');
+    const pg = new Client({ connectionString: integrationDatabaseUrl, connectionTimeoutMillis: 5000 });
+    await pg.connect();
+    try {
+      await pg.query(
+        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '15 minutes')`,
+        [first.user.id, resetHash],
+      );
+    } finally {
+      await pg.end();
+    }
+    const confirmRes = await fetch(`${baseUrl}/api/auth/password-reset/confirm`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: resetCode, password: 'updated-password-2026' }),
+    });
+    expect(confirmRes.status).toBe(200);
+    expect((await fetch(`${baseUrl}/api/demo/wallets`, { headers: { authorization: `Bearer ${login2.accessToken}` } })).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: login2.refreshToken }) })).status).toBe(401);
+
+    // Logout using only refreshToken (simulating expired access token) still revokes the session.
+    const login3 = await (await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'updated-password-2026' }),
+    })).json() as { accessToken: string; refreshToken: string };
+    const logoutByRefresh = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refreshToken: login3.refreshToken }),
+    });
+    expect(logoutByRefresh.status).toBe(200);
+    expect((await fetch(`${baseUrl}/api/demo/wallets`, { headers: { authorization: `Bearer ${login3.accessToken}` } })).status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/auth/refresh`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: login3.refreshToken }) })).status).toBe(401);
+
+    // Session family past 90-day absolute cap cannot refresh.
+    const login4 = await (await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'updated-password-2026' }),
+    })).json() as { accessToken: string; refreshToken: string };
+    const pgCheck = new Client({ connectionString: integrationDatabaseUrl, connectionTimeoutMillis: 5000 });
+    await pgCheck.connect();
+    try {
+      const hash4 = createHash('sha256').update(login4.refreshToken, 'utf8').digest('hex');
+      await pgCheck.query(
+        `UPDATE user_sessions SET family_created_at = now() - interval '91 days' WHERE refresh_token_hash = $1`,
+        [hash4],
+      );
+      const expiredFamilyRefresh = await fetch(`${baseUrl}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refreshToken: login4.refreshToken }),
+      });
+      expect(expiredFamilyRefresh.status).toBe(401);
+      const reasonRow = await pgCheck.query<{ revoked_reason: string }>(
+        `SELECT revoked_reason FROM user_sessions WHERE refresh_token_hash = $1`,
+        [hash4],
+      );
+      expect(reasonRow.rows[0]?.revoked_reason).toBe('MAX_LIFETIME_EXCEEDED');
+
+      // COMPLETED transfer must not transition to FAILED.
+      const anyTransfer = await pgCheck.query<{ id: string }>(`SELECT id FROM transfers WHERE status = 'COMPLETED' LIMIT 1`);
+      expect(anyTransfer.rows[0]).toBeDefined();
+      await expect(
+        pgCheck.query(`UPDATE transfers SET status = 'FAILED' WHERE id = $1`, [anyTransfer.rows[0]!.id]),
+      ).rejects.toThrow(/completed transfer can only transition to REVERSED/i);
+    } finally {
+      await pgCheck.end();
+    }
+  });
+
+  it('posts DEMO_POS and DEMO_BILL payments idempotently with audit logs and daily limits', async () => {
+    const runId = randomUUID();
+    // Register a fresh user so the 500,000 SDG/day counter starts at 0.
+    const posEmail = `pos-${runId}@example.test`;
+    const reg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: posEmail, password: 'pos-integration-password-2026' }),
+    });
+    expect(reg.status).toBe(201);
+    const posToken = ((await reg.json()) as { accessToken: string }).accessToken;
+    const posReq = async (path: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      headers.set('authorization', `Bearer ${posToken}`);
+      headers.set('content-type', 'application/json');
+      const response = await fetch(`${baseUrl}/api${path}`, { ...init, headers });
+      const body = (await response.json()) as Record<string, unknown>;
+      return { response, body };
+    };
+
+    const posWallet = await posReq('/demo/wallets', { method: 'POST', body: JSON.stringify({ currency: 'SDG' }) });
+    expect(posWallet.response.status).toBe(201);
+    const posWalletId = posWallet.body.id as string;
+    const posCredit = await posReq(`/demo/wallets/${posWalletId}/credit`, {
+      method: 'POST',
+      body: JSON.stringify({ amountMinor: '600000', reference: `pos-fund-${runId}` }),
+    });
+    expect(posCredit.response.status).toBe(201);
+
+    const posKey = randomUUID();
+    const posSale = await posReq('/demo/payments', {
+      method: 'POST',
+      headers: { 'idempotency-key': posKey },
+      body: JSON.stringify({ walletId: posWalletId, kind: 'pos', method: 'qr', amountMinor: '250000' }),
+    });
+    expect(posSale.response.status).toBe(201);
+    expect(posSale.body).toMatchObject({
+      status: 'COMPLETED',
+      amountMinor: '250000',
+      remainingMinor: '350000',
+      idempotentReplay: false,
+    });
+    expect(typeof posSale.body.createdAt).toBe('string');
+
+    // Replay returns the original journal without debiting twice.
+    const posReplay = await posReq('/demo/payments', {
+      method: 'POST',
+      headers: { 'idempotency-key': posKey },
+      body: JSON.stringify({ walletId: posWalletId, kind: 'pos', method: 'qr', amountMinor: '250000' }),
+    });
+    expect(posReplay.response.status).toBe(201);
+    expect(posReplay.body).toMatchObject({
+      journalEntryId: posSale.body.journalEntryId,
+      remainingMinor: '350000',
+      idempotentReplay: true,
+    });
+
+    // Second payment (bill) consumes remaining 250,000 of the 500,000 SDG daily cap.
+    const billKey = randomUUID();
+    const billPay = await posReq('/demo/payments', {
+      method: 'POST',
+      headers: { 'idempotency-key': billKey },
+      body: JSON.stringify({
+        walletId: posWalletId,
+        kind: 'electricity',
+        provider: 'فاتورة كهرباء تجريبية',
+        amountMinor: '250000',
+      }),
+    });
+    expect(billPay.response.status).toBe(201);
+    expect(billPay.body.remainingMinor).toBe('100000');
+
+    // Third payment hits the daily 500,000 SDG cap.
+    const overDaily = await posReq('/demo/payments', {
+      method: 'POST',
+      headers: { 'idempotency-key': randomUUID() },
+      body: JSON.stringify({ walletId: posWalletId, kind: 'pos', method: 'nfc', amountMinor: '1' }),
+    });
+    expect(overDaily.response.status).toBe(422);
+
+    // Journals expose both DEMO_POS and DEMO_BILL with caller-owned posting flags.
+    const journals = await posReq('/ledger/journals');
+    expect(journals.response.status).toBe(200);
+    const list = journals.body as unknown as Array<{ type: string; id: string }>;
+    expect(list.some((j) => j.type === 'DEMO_POS' && j.id === posSale.body.journalEntryId)).toBe(true);
+    expect(list.some((j) => j.type === 'DEMO_BILL' && j.id === billPay.body.journalEntryId)).toBe(true);
+
+    // Audit log records DEMO_POS_POSTED and DEMO_BILL_POSTED atomically.
+    const pgAudit = new Client({ connectionString: integrationDatabaseUrl, connectionTimeoutMillis: 5000 });
+    await pgAudit.connect();
+    try {
+      const audits = await pgAudit.query<{ action: string }>(
+        `SELECT action FROM audit_logs WHERE entity_id IN ($1, $2) ORDER BY action`,
+        [posSale.body.journalEntryId, billPay.body.journalEntryId],
+      );
+      expect(audits.rows.map((r) => r.action)).toEqual(['DEMO_BILL_POSTED', 'DEMO_POS_POSTED']);
+    } finally {
+      await pgAudit.end();
+    }
+  });
+
 });

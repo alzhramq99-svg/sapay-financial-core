@@ -1,0 +1,50 @@
+workflows:
+  sapay-ios-beta:
+    name: SApay iOS IPA (Build Only)
+    max_build_duration: 15
+    instance_type: mac_mini_m2
+    working_directory: "sapay-core 15/mobile"
+    integrations:
+      app_store_connect: SApay Codemagic
+    environment:
+      xcode: '26.5'
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: Com.saadaligroup.sapay
+      vars:
+        APP_STORE_APPLE_ID: "6840018069"
+        XCODE_PROJECT: "ios/App/App.xcodeproj"
+        XCODE_SCHEME: "App"
+      node: 22
+    scripts:
+      - name: Verify iOS SDK and pick a candidate build number
+        script: |
+          set -eu
+          xcodebuild -version
+          SDK_VERSION="$(xcrun --sdk iphoneos --show-sdk-version)"
+          [ "${SDK_VERSION%%.*}" -ge 26 ]
+          LATEST_BUILD="$(app-store-connect get-latest-testflight-build-number --platform IOS --all-versions "$APP_STORE_APPLE_ID")"
+          case "$LATEST_BUILD" in
+            ''|*[!0-9]*) echo 'Expected a numeric TestFlight build number' >&2; exit 1 ;;
+          esac
+          [ "$LATEST_BUILD" -ge 28 ] || { echo 'Apple lookup did not find known SApay build 28 or later' >&2; exit 1; }
+          printf 'SAPAY_IOS_BUILD_NUMBER=%s\n' "$((LATEST_BUILD + 1))" >> "$CM_ENV"
+      - name: Install dependencies and generate Capacitor iOS project
+        script: |
+          npm ci
+          npm run cap:add:ios
+          npm run cap:sync
+      - name: Set unique iOS build number
+        script: |
+          set -eu
+          cd "$CM_BUILD_DIR/sapay-core 15/mobile/ios/App"
+          agvtool new-version -all "$SAPAY_IOS_BUILD_NUMBER"
+      - name: Configure automatic signing
+        script: |
+          xcode-project use-profiles --custom-export-options='{"testFlightInternalTestingOnly": true}'
+      - name: Build signed App Store IPA
+        script: |
+          xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME" --config Release
+    artifacts:
+      - "build/ios/ipa/*.ipa"
+      - "/tmp/xcodebuild_logs/*.log"

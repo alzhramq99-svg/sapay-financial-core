@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { AuthGuard } from '../auth/auth.guard';
 import { PostgresLedgerService } from '../database/postgres-ledger.service';
@@ -16,5 +16,5 @@ export class LedgerController {
   }
   @UseGuards(AuthGuard)
   @Get('ledger/journals')
-  journals(@Req() req: AuthRequest) { return this.ledger.listJournals(req.user.userId); }
+  journals(@Req() req: AuthRequest, @Query('limit') limit?: string) { return this.ledger.listJournals(req.user.userId, limit); }
 }
