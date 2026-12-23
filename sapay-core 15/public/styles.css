@@ -110,3 +110,20 @@ input::placeholder{color:#777166}input:focus,select:focus{border-color:#d6b66b;b
 .welcome-row{margin-bottom:12px;gap:8px}.welcome-row h1{font-size:24px}.notice{padding:8px 12px;margin-bottom:12px;font-size:12px}
 .home-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.shortcut-card{min-height:88px;padding:12px}.page-intro{padding:6px 0 12px}.page-intro h2{font-size:22px}
 }
+/* Keep the mobile dashboard inside the viewport and protect account details. */
+@media(max-width:520px){
+  .shell,#appView,.page-view{min-width:0;max-width:100%}
+  .shell{width:100%;padding-inline:14px}
+  .topbar{padding-inline:14px;gap:8px;min-width:0}
+  .top-actions{gap:6px;min-width:0}
+  .welcome-row{align-items:flex-start;flex-wrap:wrap;gap:8px 10px;min-width:0}
+  .welcome-row>div{flex:1 1 100%;min-width:0}
+  .welcome-row h1{max-width:100%;font-size:clamp(21px,6vw,25px);line-height:1.35;overflow-wrap:anywhere}
+  .secure-label{flex:0 0 auto;align-self:flex-start}
+  #userEmail,#accountEmail{direction:ltr;text-align:right;unicode-bidi:plaintext;overflow-wrap:anywhere}
+  .notice,.balance-card,.app-nav,.wallet-card,.shortcut-card{min-width:0;max-width:100%}
+}
+@media(max-width:360px){
+  .topbar{height:auto;min-height:64px;flex-wrap:wrap;padding-block:8px}
+  .top-actions{flex-wrap:wrap}
+}

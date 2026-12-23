@@ -153,8 +153,10 @@ export function loadApp(options: { biometric?: unknown } = {}) {
 
   /** Takes the oldest pending request whose path and bearer token match. */
   const take = (path: string, token?: string): FetchCall => {
-    const index = pending.findIndex((c) => c.url.endsWith('/api' + path) &&
-      (token === undefined || c.init?.headers?.Authorization === 'Bearer ' + token));
+    const index = pending.findIndex((c) => {
+      const matched = path.includes('?') ? c.url.endsWith('/api' + path) : new URL(c.url).pathname === '/api' + path;
+      return matched && (token === undefined || c.init?.headers?.Authorization === 'Bearer ' + token);
+    });
     if (index < 0) {
       throw new Error(`No pending request for ${path} (${token ?? 'any token'}); pending: ` +
         pending.map((c) => `${c.url} ${c.init?.headers?.Authorization ?? '-'}`).join(', '));

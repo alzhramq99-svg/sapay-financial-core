@@ -21,7 +21,7 @@ describe('public/app.js session isolation (issue #58)', () => {
     const late = app.pending.find((c) => c.url.includes(WALLET_A));
     late?.resolve({ status: 200, body: { id: WALLET_A, currency: 'SDG', balanceMinor: '5000' } });
     await app.flush();
-    app.pending.find((c) => c.url.endsWith('/ledger/journals'))?.resolve({ status: 200, body: [] });
+    app.pending.find((c) => c.url.includes('/ledger/journals'))?.resolve({ status: 200, body: [] });
     await app.flush();
 
     expect(app.byId('wallets').innerHTML).not.toContain(WALLET_A);
@@ -44,7 +44,7 @@ describe('public/app.js session isolation (issue #58)', () => {
     app.pending.find((c) => c.url.includes(WALLET_A))
       ?.resolve({ status: 200, body: { id: WALLET_A, currency: 'SDG', balanceMinor: '5000' } });
     await app.flush();
-    app.pending.find((c) => c.url.endsWith('/ledger/journals'))?.resolve({ status: 200, body: [] });
+    app.pending.find((c) => c.url.includes('/ledger/journals'))?.resolve({ status: 200, body: [] });
     await app.flush();
 
     expect(app.byId('wallets').innerHTML).not.toContain(WALLET_A);

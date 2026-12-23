@@ -54,7 +54,7 @@
           <button id="forgotPasswordSubmit" class="primary full" type="submit">طلب تعليمات الاستعادة</button>
           <button id="recoveryHasCode" class="text-btn" type="button">لديّ رمز الاستعادة</button>
           <button id="forgotPasswordBack" class="text-btn" type="button">العودة لتسجيل الدخول</button>
-          <p id="forgotPasswordStatus" class="form-message" role="status"></p>
+          <p id="forgotPasswordStatus" class="form-message" role="status" aria-label="حالة طلب استعادة كلمة المرور"></p>
         </form>
         <form id="resetPasswordForm" hidden>
           <h2>تعيين كلمة مرور جديدة</h2>
@@ -63,7 +63,7 @@
           <label for="confirmRecoveryPassword">تأكيد كلمة المرور الجديدة</label><input id="confirmRecoveryPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
           <button id="resetPasswordSubmit" class="primary full" type="submit">تعيين كلمة المرور</button>
           <button id="resetPasswordBack" class="text-btn" type="button">العودة لتسجيل الدخول</button>
-          <p id="resetPasswordStatus" class="form-message" role="status"></p>
+          <p id="resetPasswordStatus" class="form-message" role="status" aria-label="حالة تعيين كلمة المرور الجديدة"></p>
         </form>
       </section>
       <div class="sa-auth-options"><label for="loginLanguage">اللغة</label><select id="loginLanguage" data-sapay-locale><option lang="ar" value="ar" data-i18n-raw>العربية</option><option lang="en" value="en" data-i18n-raw>English</option></select>
@@ -135,14 +135,14 @@
         </dl><p>إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.</p>
       </section>
       <button id="transferPrint" class="outline-btn" type="button">طباعة A4</button>
-      <p id="transferPrintStatus" role="status"></p>
+      <p id="transferPrintStatus" role="status" aria-label="حالة طباعة الإيصال"></p>
     </details>
     <div class="sa-receipt-actions">
       <button id="shareReceiptBtn" class="primary full" type="button">مشاركة الإيصال</button>
       <button id="receiptNewTransfer" class="outline-btn" type="button">تحويل جديد</button>
       <button id="receiptHome" class="outline-btn" type="button">العودة للرئيسية</button>
     </div>
-    <p id="receiptMessage" class="form-message" role="status"></p>
+    <p id="receiptMessage" class="form-message" role="status" aria-label="حالة مشاركة الإيصال"></p>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>

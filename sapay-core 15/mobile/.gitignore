@@ -2,4 +2,6 @@ node_modules/
 www/
 ios/
 build/
+android/app/*.jks
+*.keystore
 .DS_Store

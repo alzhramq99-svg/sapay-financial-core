@@ -10,12 +10,13 @@ const OWNER = 'user-owner';
 
 type Row = Record<string, unknown>;
 
-function harness(opts: { balance?: string; owner?: string; currency?: string; prior?: Row } = {}) {
+function harness(opts: { balance?: string; owner?: string; currency?: string; prior?: Row; priorUserId?: string } = {}) {
   const statements: Array<{ sql: string; params: unknown[] }> = [];
   const query = jest.fn(async (sql: string, params: unknown[] = []) => {
     statements.push({ sql, params });
     if (sql.includes('SELECT request_hash')) {
-      return opts.prior ? { rowCount: 1, rows: [opts.prior] } : { rowCount: 0, rows: [] };
+      const matchesUser = params[0] === (opts.priorUserId ?? OWNER);
+      return opts.prior && matchesUser ? { rowCount: 1, rows: [opts.prior] } : { rowCount: 0, rows: [] };
     }
     if (sql.includes('SELECT w.id, w.user_id')) {
       // PostgreSQL always returns uuid values in lowercase.
@@ -155,8 +156,9 @@ describe('PostgresLedgerService transfer security (issue #58)', () => {
     const original = await first.service.transfer(request());
     const fingerprint = first.statements.find((s) => s.sql.includes('INSERT INTO idempotency_keys'))!.params[2];
 
-    const other = harness({ prior: { request_hash: fingerprint, response_body: original } });
-    await expect(other.service.transfer(request({ userId: 'attacker' }))).rejects.toBeInstanceOf(ConflictException);
+    const other = harness({ prior: { request_hash: fingerprint, response_body: original }, priorUserId: OWNER });
+    await expect(other.service.transfer(request({ userId: 'attacker' }))).rejects.toBeInstanceOf(NotFoundException);
+    expect(other.statements.find((s) => s.sql.includes('SELECT request_hash'))?.params[0]).toBe('attacker');
   });
 
   it('handles an uppercase wallet UUID as the same wallet instead of crashing (Vortex finding #10)', async () => {

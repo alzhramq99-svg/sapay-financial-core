@@ -18,7 +18,10 @@ function normalizeOrigin(raw: string): string {
     throw new Error(`Invalid origin in CORS_ALLOWED_ORIGINS: ${raw}`);
   }
   const allowedProtocols = ['https:', 'http:', 'capacitor:'];
-  if (!allowedProtocols.includes(parsed.protocol) || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+  const hasPath = parsed.protocol === 'capacitor:'
+    ? parsed.pathname !== '' && parsed.pathname !== '/'
+    : parsed.pathname !== '/';
+  if (!allowedProtocols.includes(parsed.protocol) || parsed.username || parsed.password || hasPath || parsed.search || parsed.hash) {
     throw new Error(`CORS_ALLOWED_ORIGINS entries must be bare origins without path, query, fragment, or credentials: ${raw}`);
   }
   return parsed.protocol === 'capacitor:' ? `${parsed.protocol}//${parsed.host.toLowerCase()}` : parsed.origin;

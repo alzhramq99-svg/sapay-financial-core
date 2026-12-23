@@ -183,6 +183,17 @@ export class AuthService implements OnModuleInit {
     }
     const tokenHash = hashRefreshToken(token);
     const outcome = await this.db.withTransaction(async (client) => {
+      const lookup = await client.query<{ family_id: string }>(
+        `SELECT family_id FROM user_sessions WHERE refresh_token_hash = $1 LIMIT 1`,
+        [tokenHash],
+      );
+      const familyId = lookup.rows[0]?.family_id;
+      if (!familyId) return { status: 'invalid' as const };
+      // Serialize rotation and family revocation (logout / reuse / reset) on one lock.
+      await client.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [`session-family:${familyId}`],
+      );
       const found = await client.query<{
         id: string;
         family_id: string;
@@ -313,6 +324,11 @@ export class AuthService implements OnModuleInit {
       }
       if (!targetFamilyId || !targetUserId) return;
 
+      // Acquire the same family lock used by refresh() so concurrent replacements are revoked too.
+      await client.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [`session-family:${targetFamilyId}`],
+      );
       const updated = await client.query<{ family_id: string }>(
         `UPDATE user_sessions
             SET revoked_at = now(), revoked_reason = 'LOGOUT'

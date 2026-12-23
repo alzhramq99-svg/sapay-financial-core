@@ -736,7 +736,7 @@ async function loadHistory(session = state.session) {
   renderHistory();
   $('appView').dispatchEvent(new Event('sapay:data'));
   try {
-    const rows = await api('/ledger/journals');
+    const rows = await api('/ledger/journals?limit=200');
     if (!current()) return;
     if (!Array.isArray(rows)) throw new Error('بيانات سجل العمليات غير متاحة.');
     const seen=new Set();
@@ -1552,7 +1552,8 @@ if (state.token) {
     const range=(label,day)=>day?'<span>'+label+' <bdi dir="ltr">'+escapeHtml(statementDate(day))+'</bdi></span>':'';
     const period=from||to?'<p class="sa-detail">'+[range('من تاريخ',from),range('إلى تاريخ',to)].filter(Boolean).join(' · ')+'</p>':'';
     const result=pos.statement(from,to);
-    statementOutput.innerHTML=period+'<dl class="sa-statement-totals"><div><dt>إجمالي المبيعات للفترة</dt><dd>'+posMoney(result.sales)+'</dd></div>'+
+    const windowNote=journalRows.length>=200?'<p class="sa-detail">يعتمد هذا الكشف حاليًا على أحدث 200 عملية مسجلة فقط.</p>':'';
+    statementOutput.innerHTML=period+windowNote+'<dl class="sa-statement-totals"><div><dt>إجمالي المبيعات للفترة</dt><dd>'+posMoney(result.sales)+'</dd></div>'+
       '<div><dt>عدد عمليات البيع المكتملة</dt><dd>'+result.rows.length+'</dd></div>'+
       '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+posMoney(result.balance)+'</dd></div></dl>'+
       (result.rows.map(row=>'<details class="sa-pos-record"><summary><bdi dir="ltr">'+posDay(row.recordedAt).split('-').reverse().join('/')+

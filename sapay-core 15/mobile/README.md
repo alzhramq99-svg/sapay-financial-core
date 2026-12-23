@@ -17,7 +17,7 @@ npm run cap:add:ios
 npm run cap:sync
 ```
 
-The committed lockfile makes dependency installation reproducible. `cap:sync` copies the existing SApay web assets from `../public`, builds the biometric bridge, syncs Capacitor, configures Face ID and iOS appearance, and generates/configures the app icon. The generated CocoaPods workspace (`ios/App/App.xcworkspace`) must be used for Xcode builds so the Capacitor framework is linked. API calls and authentication remain served by the existing backend. No secrets or real-money integrations are included in this app shell.
+The committed lockfile makes dependency installation reproducible. `cap:sync` copies the existing SApay web assets from `../public`, builds the biometric bridge, syncs Capacitor, configures Face ID and iOS appearance, and generates/configures the app icon. Capacitor 8 uses Swift Package Manager for the iOS shell; open `ios/App/App.xcodeproj` in Xcode (both Codemagic and GitHub Actions workflows build this project). Do not use a CocoaPods workspace for this project. API calls and authentication remain served by the existing backend. No secrets or real-money integrations are included in this app shell.
 
 ## Cloud build and TestFlight
 

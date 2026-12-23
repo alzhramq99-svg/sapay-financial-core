@@ -36,11 +36,13 @@ describe('CORS origin configuration', () => {
   it('accepts valid extra origins from CORS_ALLOWED_ORIGINS and rejects unknown origins', () => {
     const checker = createCorsOriginChecker({
       nodeEnv: 'production',
-      extraOriginsEnv: 'https://preview.example.com, https://beta.example.com/',
+      extraOriginsEnv: 'https://preview.example.com, https://beta.example.com/, capacitor://localhost',
     });
     expect(check(checker, 'https://preview.example.com')).toBe(true);
     expect(check(checker, 'https://beta.example.com')).toBe(true);
+    expect(check(checker, 'capacitor://localhost')).toBe(true);
     expect(check(checker, 'https://evil.example.com')).toBe(false);
+    expect(() => parseAllowedOrigins('capacitor://localhost/path')).toThrow(/bare origins/);
   });
 
   it('rejects malformed or path-bearing origins in CORS_ALLOWED_ORIGINS', () => {

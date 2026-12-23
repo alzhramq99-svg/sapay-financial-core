@@ -34,7 +34,7 @@ No real-money payment processing is provided.
 
 ## 4. Storage, infrastructure providers, and sharing
 
-The current architecture uses PostgreSQL for account and ledger records. The web interface is deployed through Vercel and the API is hosted through Render. These infrastructure providers may process technical and operational information as needed to deliver, secure, and maintain their services, subject to their own terms and privacy documentation.
+The current architecture uses PostgreSQL for account and ledger records. The web interface is deployed through Vercel and the API is hosted through Render; the Render API can also serve the web interface via its static-file route. Both Vercel and Render may process technical and operational information as needed to deliver, secure, and maintain their services, subject to their own terms and privacy documentation.
 
 Before final publication, the owner must confirm the exact provider account configuration, processing regions, subprocessors, backup behavior, access-log settings, and whether any analytics or crash-reporting tools are enabled. Do not assume that no third party processes technical data.
 
