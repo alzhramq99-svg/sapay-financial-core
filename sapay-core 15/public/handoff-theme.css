@@ -1104,3 +1104,54 @@ html[data-sapay-handoff] .history-amount.credit{border:0;padding-inline-start:0;
 html[data-sapay-handoff] .history-amount.debit{border:0;padding-inline-start:0;color:#B91C1C}
 html[data-sapay-handoff][data-theme="dark"] .history-amount.credit{color:#86EFAC}
 html[data-sapay-handoff][data-theme="dark"] .history-amount.debit{color:#FCA5A5}
+
+/* Handoff screen 18: full navy welcome in both appearance settings.
+   Applies only before sign-in; the credential and recovery screens retain
+   their selected light/dark mode and existing accessible controls. */
+html[data-sapay-handoff]:has(#authView[data-entry="welcome"]:not([hidden])) {
+  background: var(--sa-card-brand-background);
+  color-scheme: dark;
+}
+html[data-sapay-handoff]:has(#authView[data-entry="welcome"]:not([hidden])) body {
+  background: var(--sa-card-brand-background);
+}
+html[data-sapay-handoff]:has(#authView[data-entry="welcome"]:not([hidden])) .topbar {
+  display: none;
+}
+html[data-sapay-handoff]:has(#authView[data-entry="welcome"]:not([hidden])) .shell {
+  max-width: 440px;
+  padding-block: max(24px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-bottom, 0px));
+}
+html[data-sapay-handoff] #authView[data-entry="welcome"] {
+  min-block-size: calc(100vh - 40px);
+  min-block-size: calc(100dvh - max(24px, env(safe-area-inset-top, 0px)) - max(16px, env(safe-area-inset-bottom, 0px)));
+  grid-template-rows: minmax(min-content, 1fr) auto auto;
+  align-items: center;
+  padding-block-start: 0;
+  color: #FFFFFF;
+}
+html[data-sapay-handoff] #authView[data-entry="welcome"] .sa-login-intro {
+  margin: 0; padding: 16px 0;
+  border: 0; background: transparent;
+}
+html[data-sapay-handoff] #authView[data-entry="welcome"] .sa-logo--login {
+  --sa-logo-size: clamp(176px, 64vw, 250px);
+}
+html[data-sapay-handoff] #authView[data-entry="welcome"] .sa-login-intro h1 {
+  margin-block: 24px 8px;
+  color: #FFFFFF;
+}
+html[data-sapay-handoff] #authView[data-entry="welcome"] :is(.sa-login-intro p,.sa-auth-options label,.sa-auth-links a) {
+  color: #C9D1E3;
+}
+html[data-sapay-handoff] #authView[data-entry="welcome"] .sa-login-intro p { margin-block-end: 0; }
+html[data-sapay-handoff] #authView[data-entry="welcome"] #startAuth {
+  margin: 0; min-block-size: var(--sa-button-height);
+  background: #12204A; color: #FFFFFF; border: 1px solid #B8A05A;
+}
+html[data-sapay-handoff] #authView[data-entry="welcome"] #startAuth:is(:hover,:focus-visible) {
+  background: #C9A227; color: #0A1633;
+}
+html[data-sapay-handoff] #authView[data-entry="welcome"] #loginLanguage {
+  background: #12204A; color: #FFFFFF; border: 1px solid #B8A05A;
+}
