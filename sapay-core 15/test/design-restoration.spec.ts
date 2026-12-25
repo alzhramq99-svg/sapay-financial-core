@@ -40,6 +40,14 @@ w.fetch=async(url:string,opt:{method?:string}={})=>{
   await sleep(100);
   assert.equal($('appView').hidden,false);
   assert.equal($('authView').hidden,true);
+  assert.equal(d.documentElement.dataset.sapayDashboard,'home');
+  assert.equal($('totalBalance').classList.contains('sa-balance-empty'),true);
+  assert.equal($('homeWalletStart').hidden,false);
+  $('homeWalletStart').click();
+  assert.equal(d.querySelector('[data-view=wallets]').classList.contains('active'),true);
+  assert.equal(d.documentElement.dataset.sapayDashboard,'wallets');
+  d.querySelector('nav.app-nav [data-page=home]').click();
+  assert.equal(d.documentElement.dataset.sapayDashboard,'home');
   d.querySelector('nav.app-nav [data-page=cards]').click();
   assert.equal(d.querySelector('[data-view=cards]').classList.contains('active'),true);
   assert.equal(d.querySelectorAll('.sa-payment-face').length,2);
@@ -77,8 +85,39 @@ w.fetch=async(url:string,opt:{method?:string}={})=>{
   assert.ok(d.querySelector('[data-view=digital-id] .sa-id-visual'));
   $('logoutBtn').click();await sleep(50);
   assert.equal($('authView').hidden,false);assert.equal($('authPanel').hidden,true);
+  assert.equal(d.documentElement.hasAttribute('data-sapay-dashboard'),false);
+  assert.equal($('homeWalletStart').hidden,true);
   assert.equal(calls.filter(([m,p])=>m==='POST'&&p==='/api/auth/login').length,1);
   assert.equal(calls.filter(([m,p])=>m==='POST'&&p!=='/api/auth/login').length,0);
   console.log('PASS: Welcome, sign-in fixture, recovery navigation, Visa/Mastercard visuals and demo lock, logout; no payments.');
  } finally {w.close()}
 }, 15000);
+
+test('a funded demo wallet keeps its real balance; the empty-wallet link disappears',async()=>{
+ const dom=new JSDOM(fs.readFileSync(path.join(__dirname,'..','public','index.html'),'utf8'),{url:'https://sapay.test/',runScripts:'outside-only',pretendToBeVisual:true});
+ const w=dom.window as any,d=w.document,$=(id:string)=>d.getElementById(id);
+ const wallet='00000000-0000-4000-8000-000000000001';
+ const writes:string[]=[];
+ const loc=path.join(__dirname,'..','public');
+ w.scrollTo=()=>{};
+ w.fetch=async(input:string,opt:any={})=>{
+  const p=new URL(input).pathname;
+  if(opt.method==='POST')writes.push(p);
+  const response=p==='/api/auth/login'?{accessToken:'fixture',user:{email:'fixture@example.invalid'}}:
+    p==='/api/demo/wallets'?[{id:wallet}]:
+    p==='/api/demo/wallets/'+wallet?{id:wallet,currency:'SDG',balanceMinor:'3584250',status:'ACTIVE'}:[];
+  return {ok:true,status:200,json:async()=>response};
+ };
+ try {
+  w.eval(fs.readFileSync(path.join(loc,'handoff-locale.js'),'utf8'));
+  w.eval(fs.readFileSync(path.join(loc,'app.js'),'utf8'));
+  $('startAuth').click();$('email').value='fixture@example.invalid';$('password').value='fixture-password';
+  $('authForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  await sleep(100);
+  assert.match($('totalBalance').textContent,/3,584,250/);
+  assert.match($('totalBalance').textContent,/SDG/);
+  assert.equal($('homeWalletStart').hidden,true);
+  assert.equal($('totalBalance').classList.contains('sa-balance-empty'),false);
+  assert.deepEqual(writes,['/api/auth/login']);
+ }finally{w.close()}
+},15000);
