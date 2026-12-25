@@ -113,6 +113,8 @@ async function run(lang:'ar'|'en',native=false){
     await until(()=>review.textContent!.includes('QA-BILL-125')&&$('totalBalance').textContent!.includes('875'),'missing bill receipt / balance');
     assert.deepEqual(sent,[sent[0],sent[0]]);assert.equal(journal.length,1);assert.equal(balance,875n);
     assert.match(review.textContent!,lang==='en'?/Demo bill receipt/:/إيصال فاتورة تجريبي/);
+    assert.match(review.textContent!,/14\/12\/2026 06:00 \(UTC\+02\)/);
+    assert.match(review.textContent!,lang==='en'?/Demo electricity bill/:/فاتورة كهرباء تجريبية/);
     go('history');
     await until(()=>$('history').textContent!.includes('125'),'missing payment in history');
     go('transfers');D.querySelector<HTMLElement>('[data-transfer-mode="external"]')!.click();
@@ -136,6 +138,7 @@ async function run(lang:'ar'|'en',native=false){
     assert.equal(journal.length,2);
     assert.equal(sent.length,3);
     assert.match(review.textContent!,/6789/);
+    assert.match(review.textContent!,lang==='en'?/Zain/:/زين/);
     assert.doesNotMatch(review.textContent!,/0901236789/);
     assert.equal(phone.value,'');
     go('services');D.querySelector<HTMLElement>('[data-bill="electricity"]')!.click();
@@ -189,10 +192,19 @@ async function run(lang:'ar'|'en',native=false){
     assert.equal(educationHistory.length,1);
     assert.match(educationHistory[0]!.textContent!,gezira);
     assert.match(educationHistory[0]!.textContent!,/125 SDG/);
+    assert.match(educationHistory[0]!.textContent!,/14\/12\/2026 06:00 \(UTC\+02\)/);
+    assert.doesNotMatch(educationHistory[0]!.textContent!,/POSTED/);
+    assert.match(educationHistory[0]!.textContent!,lang==='en'?/Completed/:/مكتمل/);
+    D.querySelector<HTMLButtonElement>('[data-history-filter="bill"]')!.click();
+    const billRows=Array.from($('history').querySelectorAll('.history-item'));
+    assert.equal(billRows.length,3);
+    for(const name of ['QA-BILL-125','QA-TEL-125','QA-EDU-125'])assert.ok(billRows.some(row=>row.querySelector('bdi[title="'+name+'"]')));
+    D.querySelector<HTMLButtonElement>('[data-history-filter="all"]')!.click();
     go('account');
     D.querySelector<HTMLElement>('[data-go="merchant-sale"]')!.click();
     assert.equal($('appView').dataset.currentPage,'merchant-sale');
     const form=$('posForm'),results=$('posResult');
+    assert.match($('posCustomerWrap').textContent!,/0900000000/);
     $<HTMLInputElement>('posAmount').value='٢٥٠';
     form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
     await until(()=>results.querySelector('.sa-pos-qr svg'),'missing simulated payment QR');
