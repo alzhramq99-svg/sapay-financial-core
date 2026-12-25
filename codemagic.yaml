@@ -1,18 +1,11 @@
 workflows:
   sapay-ios-beta:
-    name: SApay 31 (Upload Internal Only)
+    name: SApay iOS IPA (Build Only)
     max_build_duration: 15
     instance_type: mac_mini_m2
     working_directory: "sapay-core 15/mobile"
     integrations:
       app_store_connect: SApay Codemagic
-    triggering:
-      events:
-        - push
-      branch_patterns:
-        - pattern: review/sapay-handoff-light-dark
-          include: true
-          source: true
     environment:
       xcode: '26.5'
       ios_signing:
@@ -27,7 +20,6 @@ workflows:
       - name: Verify iOS SDK and pick a candidate build number
         script: |
           set -eu
-          git -C "$CM_BUILD_DIR" diff --exit-code 1865f25f08dd088f08660fc1c06e2abc4f0697b8 HEAD -- . ":(exclude)codemagic.yaml" >/dev/null
           xcodebuild -version
           SDK_VERSION="$(xcrun --sdk iphoneos --show-sdk-version)"
           [ "${SDK_VERSION%%.*}" -ge 26 ]
@@ -35,84 +27,8 @@ workflows:
           case "$LATEST_BUILD" in
             ''|*[!0-9]*) echo 'Expected a numeric TestFlight build number' >&2; exit 1 ;;
           esac
-          [ "$LATEST_BUILD" -eq 30 ] || { echo 'Apple build sequence changed; upload skipped' >&2; exit 1; }
+          [ "$LATEST_BUILD" -ge 28 ] || { echo 'Apple lookup did not find known SApay build 28 or later' >&2; exit 1; }
           printf 'SAPAY_IOS_BUILD_NUMBER=%s\n' "$((LATEST_BUILD + 1))" >> "$CM_ENV"
-      - name: Preflight Apple safety before compiling
-        script: |
-          set -eu
-          node --input-type=module - <<'NODE'
-          import { createPrivateKey, sign } from "node:crypto";
-          import { readFileSync } from "node:fs";
-          const appId = "6840018069";
-          const origin = "https://api.appstoreconnect.apple.com";
-          function stop(message) { throw new Error(message); }
-          function keyFrom(value) {
-            let raw = value.trim().replace(/^\uFEFF/, "");
-            if (raw.startsWith('"')) { try { const v = JSON.parse(raw); if (typeof v === "string") raw = v; } catch {} }
-            const path = raw.replace(/^@file:/, "");
-            const options = [raw.replace(/\\r\\n/g,"\n").replace(/\\n/g,"\n")];
-            if (/^\/[A-Za-z0-9_./ -]+\.(p8|pem)$/.test(path) && path.length < 512) {
-              try { options.unshift(readFileSync(path)); } catch {}
-            }
-            if (/^[A-Za-z0-9+/=_\s-]+$/.test(raw)) {
-              const bytes = Buffer.from(raw, "base64"); options.push(bytes, bytes.toString().replace(/\\n/g,"\n"), {key:bytes,format:"der",type:"pkcs8"});
-            }
-            for (const option of options) {
-              try {
-                const k = createPrivateKey(option);
-                if (k.asymmetricKeyType === "ec" && k.asymmetricKeyDetails?.namedCurve === "prime256v1") return k;
-              } catch {}
-            }
-            stop("Apple integration key is unavailable");
-          }
-          function jwt(key, kid, issuer, now, path) {
-            const encode = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
-            const token = encode({alg:"ES256",kid,typ:"JWT"}) + "." + encode({iss:issuer,iat:now,exp:now+180,aud:"appstoreconnect-v1",scope:["GET "+path]});
-            const signature = sign("sha256",Buffer.from(token),{key,dsaEncoding:"ieee-p1363"});
-            if(signature.length!==64) stop("Unexpected signature shape");
-            return token+"."+signature.toString("base64url");
-          }
-          async function gate(get) {
-            const app = (await get("/v1/apps/"+appId+"?fields%5Bapps%5D=bundleId")).data;
-            if (app?.id!==appId || app?.attributes?.bundleId!=="Com.saadaligroup.sapay") stop("Apple app does not match SApay");
-            const builds=await get("/v1/builds?filter%5Bapp%5D="+appId+"&filter%5Bversion%5D=31&fields%5Bbuilds%5D=version,processingState");
-            if(!Array.isArray(builds.data)||builds.data.length||builds.links?.next) stop("Build 31 already present or could not be ruled out");
-            let path="/v1/apps/"+appId+"/betaGroups?fields%5BbetaGroups%5D=hasAccessToAllBuilds,isInternalGroup&limit=200";
-            const seen=new Set();
-            for(let page=0;page<10;page++){
-              const groups=await get(path);
-              if(!Array.isArray(groups.data)) stop("Could not verify distribution groups");
-              for(const row of groups.data){
-                if(row.type!=="betaGroups"||!row.id||seen.has(row.id)||row.attributes?.hasAccessToAllBuilds!==false) stop("Automatic distribution on or could not be ruled out");
-                seen.add(row.id);
-              }
-              path=groups.links?.next;
-              if(!path) return;
-            }
-            stop("Incomplete group list");
-          }
-          async function run() {
-            const raw=process.env.APP_STORE_CONNECT_PRIVATE_KEY||"";
-            const kid=process.env.APP_STORE_CONNECT_KEY_IDENTIFIER?.trim();
-            const issuer=process.env.APP_STORE_CONNECT_ISSUER_ID?.trim();
-            if(!raw||!kid||!issuer) stop("Apple integration credentials unavailable");
-            const key=keyFrom(raw);
-            async function get(path) {
-              const url=new URL(path,origin);
-              const allowed=(url.pathname==="/v1/apps/"+appId)||(url.pathname==="/v1/apps/"+appId+"/betaGroups")||(url.pathname==="/v1/builds"&&url.searchParams.get("filter[app]")===appId&&url.searchParams.get("filter[version]")==="31");
-              if(url.origin!==origin||!allowed||url.username||url.password||url.hash) stop("Unexpected Apple request destination");
-              const scope=url.pathname+(url.search?"?"+decodeURIComponent(url.search.slice(1)):"");
-              const token=jwt(key,kid,issuer,Math.floor(Date.now()/1000),scope);
-              let response;
-              try { response=await fetch(url,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(15000)}); } catch { stop("Apple preflight request failed"); }
-              if(!response.ok) stop("Apple preflight HTTP "+response.status);
-              try { return await response.json(); } catch { stop("Invalid Apple response"); }
-            }
-            await gate(get);
-            console.log("SApay verified; build 31 absent; automatic distribution disabled for all groups.");
-          }
-          try { await run(); } catch(error) { console.error("SApay preflight failed: "+error.message+"; upload skipped."); process.exit(1); }
-          NODE
       - name: Install dependencies and generate Capacitor iOS project
         script: |
           npm ci
@@ -129,127 +45,6 @@ workflows:
       - name: Build signed App Store IPA
         script: |
           xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME" --config Release
-      - name: Check SApay identity, existing builds and automatic distribution
-        script: |
-          set -eu
-          node --input-type=module - <<'NODE'
-          import { createPrivateKey, sign } from "node:crypto";
-          import { readFileSync } from "node:fs";
-          const appId = "6840018069";
-          const origin = "https://api.appstoreconnect.apple.com";
-          function stop(message) { throw new Error(message); }
-          function keyFrom(value) {
-            let raw = value.trim().replace(/^\uFEFF/, "");
-            if (raw.startsWith('"')) { try { const v = JSON.parse(raw); if (typeof v === "string") raw = v; } catch {} }
-            const path = raw.replace(/^@file:/, "");
-            const options = [raw.replace(/\\r\\n/g,"\n").replace(/\\n/g,"\n")];
-            if (/^\/[A-Za-z0-9_./ -]+\.(p8|pem)$/.test(path) && path.length < 512) {
-              try { options.unshift(readFileSync(path)); } catch {}
-            }
-            if (/^[A-Za-z0-9+/=_\s-]+$/.test(raw)) {
-              const bytes = Buffer.from(raw, "base64"); options.push(bytes, bytes.toString().replace(/\\n/g,"\n"), {key:bytes,format:"der",type:"pkcs8"});
-            }
-            for (const option of options) {
-              try {
-                const k = createPrivateKey(option);
-                if (k.asymmetricKeyType === "ec" && k.asymmetricKeyDetails?.namedCurve === "prime256v1") return k;
-              } catch {}
-            }
-            stop("Apple integration key is unavailable");
-          }
-          function jwt(key, kid, issuer, now, path) {
-            const encode = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
-            const token = encode({alg:"ES256",kid,typ:"JWT"}) + "." + encode({iss:issuer,iat:now,exp:now+180,aud:"appstoreconnect-v1",scope:["GET "+path]});
-            const signature = sign("sha256",Buffer.from(token),{key,dsaEncoding:"ieee-p1363"});
-            if(signature.length!==64) stop("Unexpected signature shape");
-            return token+"."+signature.toString("base64url");
-          }
-          async function gate(get) {
-            const app = (await get("/v1/apps/"+appId+"?fields%5Bapps%5D=bundleId")).data;
-            if (app?.id!==appId || app?.attributes?.bundleId!=="Com.saadaligroup.sapay") stop("Apple app does not match SApay");
-            const builds=await get("/v1/builds?filter%5Bapp%5D="+appId+"&filter%5Bversion%5D=31&fields%5Bbuilds%5D=version,processingState");
-            if(!Array.isArray(builds.data)||builds.data.length||builds.links?.next) stop("Build 31 already present or could not be ruled out");
-            let path="/v1/apps/"+appId+"/betaGroups?fields%5BbetaGroups%5D=hasAccessToAllBuilds,isInternalGroup&limit=200";
-            const seen=new Set();
-            for(let page=0;page<10;page++){
-              const groups=await get(path);
-              if(!Array.isArray(groups.data)) stop("Could not verify distribution groups");
-              for(const row of groups.data){
-                if(row.type!=="betaGroups"||!row.id||seen.has(row.id)||row.attributes?.hasAccessToAllBuilds!==false) stop("Automatic distribution on or could not be ruled out");
-                seen.add(row.id);
-              }
-              path=groups.links?.next;
-              if(!path) return;
-            }
-            stop("Incomplete group list");
-          }
-          async function run() {
-            const raw=process.env.APP_STORE_CONNECT_PRIVATE_KEY||"";
-            const kid=process.env.APP_STORE_CONNECT_KEY_IDENTIFIER?.trim();
-            const issuer=process.env.APP_STORE_CONNECT_ISSUER_ID?.trim();
-            if(!raw||!kid||!issuer) stop("Apple integration credentials unavailable");
-            const key=keyFrom(raw);
-            async function get(path) {
-              const url=new URL(path,origin);
-              const allowed=(url.pathname==="/v1/apps/"+appId)||(url.pathname==="/v1/apps/"+appId+"/betaGroups")||(url.pathname==="/v1/builds"&&url.searchParams.get("filter[app]")===appId&&url.searchParams.get("filter[version]")==="31");
-              if(url.origin!==origin||!allowed||url.username||url.password||url.hash) stop("Unexpected Apple request destination");
-              const scope=url.pathname+(url.search?"?"+decodeURIComponent(url.search.slice(1)):"");
-              const token=jwt(key,kid,issuer,Math.floor(Date.now()/1000),scope);
-              let response;
-              try { response=await fetch(url,{headers:{authorization:"Bearer "+token,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(15000)}); } catch { stop("Apple preflight request failed"); }
-              if(!response.ok) stop("Apple preflight HTTP "+response.status);
-              try { return await response.json(); } catch { stop("Invalid Apple response"); }
-            }
-            await gate(get);
-            console.log("SApay verified; build 31 absent; automatic distribution disabled for all groups.");
-          }
-          try { await run(); } catch(error) { console.error("SApay preflight failed: "+error.message+"; upload skipped."); process.exit(1); }
-          NODE
-      - name: Stage exactly one verified SApay 1.0 (31) IPA for upload
-        script: |
-          set -eu
-          python3 - <<'PYTHON'
-          import os, plistlib, zipfile
-          from pathlib import Path
-          folder = Path("build/ios/ipa")
-          files = list(folder.glob("*.ipa"))
-          if len(files) != 1:
-              raise SystemExit("Exactly one IPA required")
-          with zipfile.ZipFile(files[0]) as archive:
-              infos = [name for name in archive.namelist() if name.startswith("Payload/") and name.count("/") == 2 and name.endswith("/Info.plist")]
-              if len(infos) != 1 or archive.testzip() is not None:
-                  raise SystemExit("Archive integrity check failed")
-              info = plistlib.loads(archive.read(infos[0]))
-              if (info.get("CFBundleIdentifier"), info.get("CFBundleShortVersionString"), info.get("CFBundleVersion"), info.get("DTSDKName")) != ("Com.saadaligroup.sapay", "1.0", "31", "iphoneos26.5"):
-                  raise SystemExit("Unexpected application identity, build or SDK")
-              appdir = infos[0].rsplit("/", 1)[0]
-              source = Path("../public")
-              files_to_verify = ["app.js", "index.html", "styles.css", "handoff-theme.css", "handoff-locale.js", "icons/sapay-handoff-circular.jpg"]
-              files_to_verify += [str(file.relative_to(source)) for file in sorted((source / "icons/providers").iterdir()) if file.is_file()]
-              if len(files_to_verify) != 16:
-                  raise SystemExit("Expected 16 approved design assets")
-              for rel in files_to_verify:
-                  if archive.read(appdir + "/public/" + rel) != (source / rel).read_bytes():
-                      raise SystemExit("Packaged source mismatch: " + rel)
-              if b"full navy welcome" not in archive.read(appdir + "/public/handoff-theme.css"):
-                  raise SystemExit("Restored welcome design missing")
-              if b"data-sapay-dashboard" not in archive.read(appdir + "/public/handoff-theme.css") or b"homeWalletStart" not in archive.read(appdir + "/public/app.js"):
-                  raise SystemExit("Home 31 design correction missing")
-              print("Verified all 16 restored design assets and Home 31 correction in signed IPA")
-              if not any(name.endswith("/_CodeSignature/CodeResources") for name in archive.namelist()):
-                  raise SystemExit("Missing signature resources")
-          destination = folder / "SApay-1.0-31.ipa"
-          if destination.exists():
-              raise SystemExit("Unexpected pre-existing upload artifact")
-          files[0].rename(destination)
-          PYTHON
     artifacts:
-      - "build/ios/ipa/SApay-1.0-31.ipa"
+      - "build/ios/ipa/*.ipa"
       - "/tmp/xcodebuild_logs/*.log"
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_testflight: false
-        submit_to_app_store: false
-
-
