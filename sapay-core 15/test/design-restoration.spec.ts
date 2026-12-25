@@ -121,3 +121,31 @@ test('a funded demo wallet keeps its real balance; the empty-wallet link disappe
   assert.deepEqual(writes,['/api/auth/login']);
  }finally{w.close()}
 },15000);
+
+test('registration then logout returns to a clean login form',async()=>{
+ const loc=path.join(__dirname,'..','public');
+ const dom=new JSDOM(fs.readFileSync(path.join(loc,'index.html'),'utf8'),{url:'https://sapay.test/',runScripts:'outside-only',pretendToBeVisual:true});
+ const w=dom.window as any,d=w.document,$=(id:string)=>d.getElementById(id);
+ const posts:string[]=[];
+ w.scrollTo=()=>{};
+ w.fetch=async(input:string,opt:any={})=>{
+  const p=new URL(input).pathname;
+  if(opt.method==='POST')posts.push(p);
+  return {ok:true,status:200,json:async()=>p==='/api/auth/register'?{accessToken:'register-fixture',user:{email:'fixture@example.invalid'}}:[]};
+ };
+ try{
+  w.eval(fs.readFileSync(path.join(loc,'handoff-locale.js'),'utf8'));
+  w.eval(fs.readFileSync(path.join(loc,'app.js'),'utf8'));
+  $('startAuth').click();$('registerTab').click();
+  $('email').value='fixture@example.invalid';$('password').value='fixture-password';
+  $('authForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  await sleep(100);
+  assert.equal($('appView').hidden,false);
+  $('logoutBtn').click();
+  $('startAuth').click();
+  assert.equal($('authTitle').textContent,'مرحبًا بعودتك');
+  assert.equal($('authMessage').textContent,'');
+  assert.equal($('password').value,'');
+  assert.deepEqual(posts,['/api/auth/register']);
+ }finally{w.close();}
+},15000);
