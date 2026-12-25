@@ -274,6 +274,8 @@ function logout(show = true) {
   $('password').value = ''; $('password').type = 'password';
   $('togglePassword').textContent = 'إظهار كلمة المرور'; $('togglePassword').setAttribute('aria-pressed','false');
   $('wallets').replaceChildren(); $('history').replaceChildren(); $('totalBalance').textContent = '—';
+  $('totalBalance').classList.remove('sa-balance-empty');
+  $('homeWalletStart').hidden=true;
   $('homeHistory')?.replaceChildren(); $('userEmail').textContent='';
   $('appView').dispatchEvent(new Event('sapay:logout'));
   sessionRecipients.clear();
@@ -291,12 +293,14 @@ function logout(show = true) {
   $('transferReviewSummary').hidden=true;
   $('transferReviewRecipient').textContent=''; $('transferReviewAmount').textContent='';
   $('appView').hidden = true; $('authView').hidden = false; $('logoutBtn').hidden = true;
+  document.documentElement.removeAttribute('data-sapay-dashboard');
   setWelcomeEntry('welcome', false);
   if (show && !nativeSignOut) toast('تم تسجيل الخروج.');
 }
 $('logoutBtn').addEventListener('click', () => logout());
 async function showDashboard() {
   $('authView').hidden = true; $('appView').hidden = false; $('logoutBtn').hidden = false;
+  document.documentElement.dataset.sapayDashboard = $('appView').dataset.currentPage || 'home';
   $('userEmail').textContent = state.user?.email || 'حسابك التجريبي';
   await refreshData();
 }
@@ -305,6 +309,8 @@ async function refreshData() {
   // happens while these requests are in flight, the generation will have
   // moved on by the time they resolve and the stale results must be dropped.
   const session = state.session;
+  $('homeWalletStart').hidden = true;
+  $('totalBalance').classList.remove('sa-balance-empty');
   $('wallets').innerHTML = '<div class="panel loading">جارٍ تحديث المحافظ…</div>';
   if ($('homeHistory')) $('homeHistory').innerHTML = '<p class="muted">جارٍ تحديث السجل…</p>';
   try {
@@ -319,11 +325,15 @@ async function refreshData() {
     renderWallets();
     const totals = {};
     detailed.forEach(w => totals[w.currency] = (BigInt(totals[w.currency] || '0') + BigInt(w.balanceMinor || '0')).toString());
+    $('totalBalance').classList.toggle('sa-balance-empty', !detailed.length);
+    $('homeWalletStart').hidden = detailed.length > 0;
     $('totalBalance').innerHTML = Object.keys(totals).length ? Object.entries(totals).map(([currency, value]) => `<span class="total-currency" dir="ltr"><b>${money(value)}</b> <small>${escapeHtml(currency)}</small></span>`).join('<span class="total-separator">·</span>') : 'لا توجد محافظ بعد';
     await loadHistory(session);
   } catch (error) {
     if (state.session !== session) return;
     state.wallets = [];
+    $('totalBalance').classList.add('sa-balance-empty');
+    $('homeWalletStart').hidden = true;
     $('totalBalance').textContent = 'الرصيد غير متاح حاليًا';
     $('wallets').innerHTML = '<div class="panel empty">' + escapeHtml(error.message) + '</div>';
     if ($('homeHistory')) $('homeHistory').textContent = 'تعذّر تحديث أحدث المعاملات.';
@@ -868,6 +878,10 @@ if (state.token) {
   latest.className='sa-recent';
   latest.innerHTML='<div class="sa-home-section-title"><h2 class="sa-title">أحدث المعاملات</h2><button class="text-btn" type="button" data-go="history">عرض الكل</button></div>'+
     '<div id="homeHistory" class="panel history-list" aria-live="polite"><p class="muted">جارٍ تحميل السجل…</p></div>';
+  const walletStart=document.createElement('button');
+  walletStart.id='homeWalletStart';walletStart.type='button';walletStart.className='text-btn sa-home-wallet-start';
+  walletStart.dataset.go='wallets';walletStart.hidden=true;walletStart.textContent='＋ إنشاء محفظة';
+  balance.append(walletStart);
   pages.home.append(cardPreview,quick,latest);
   if(notice) pages.home.append(notice);
   if(footer) pages.home.append(footer);
@@ -1882,6 +1896,7 @@ if (state.token) {
     definitions.forEach(([name])=>pages[name].classList.toggle('active',name===key));
     if(key!==root.dataset.currentPage)clearPosWebA4();
     root.dataset.currentPage=key;
+    if(!root.hidden) document.documentElement.dataset.sapayDashboard=key;
     if(key==='merchant-sale')renderPosBalances();
     if(key==='merchant-statement')renderMerchantStatement();
     document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement'].includes(key)));
