@@ -1004,11 +1004,46 @@ html[data-sapay-handoff] [data-view="home"] #homeHistory > button:focus-visible 
 
 
 
+/* Screen 01 must retain the full branded card from the approved handoff.
+   The demo notice and accessible card label remain; no fake balance or history. */
 html[data-sapay-handoff] .sa-home-card{
-  display:flex;justify-content:center;gap:12px;
-  min-height:68px;max-height:none;aspect-ratio:auto;padding:8px 16px;
+  display:grid;place-items:center;gap:0;
+  min-height:144px;max-height:185px;aspect-ratio:1.85 / 1;
+  padding:10px;background:linear-gradient(145deg,#12204A,#0A1633);
 }
-html[data-sapay-handoff] .sa-logo--card-art{--sa-logo-size:44px}
+html[data-sapay-handoff] .sa-logo--card-art{--sa-logo-size:clamp(98px,31vw,124px)}
+html[data-sapay-handoff] .sa-home-card-label{
+  position:absolute;inline-size:1px;block-size:1px;overflow:hidden;
+  clip-path:inset(50%);white-space:nowrap;
+}
+html[data-sapay-handoff][data-sapay-dashboard="home"] .topbar{display:none}
+html[data-sapay-handoff][data-sapay-dashboard="home"] .shell{
+  padding-top:max(8px,env(safe-area-inset-top,0px));max-width:560px;
+}
+html[data-sapay-handoff] .sa-home-greeting{
+  display:grid;place-items:center;min-height:44px;margin:0;
+}
+html[data-sapay-handoff] .sa-home-notifications{top:0}
+html[data-sapay-handoff] .sa-home-balance .balance-top{min-height:36px}
+html[data-sapay-handoff] .sa-home-balance .sa-balance-visibility{width:44px;height:44px;flex-basis:44px}
+html[data-sapay-handoff] .sa-home-balance .sa-balance-empty{
+  color:var(--sa-secondary);font-size:var(--sa-type-title);
+  line-height:var(--sa-leading-title);font-weight:500;
+}
+html[data-sapay-handoff] .sa-home-wallet-start{
+  display:block;margin:0 auto;color:var(--sa-text);font-size:var(--sa-type-body);font-weight:700;
+  min-height:44px;text-decoration:underline;text-underline-offset:3px;
+}
+html[data-sapay-handoff] .sa-home-quick{margin-block-start:12px}
+html[data-sapay-handoff][data-sapay-dashboard="home"] .app-nav .nav-item[aria-current="page"]{
+  border-color:transparent;background:transparent;color:var(--sa-text);
+}
+html[data-sapay-handoff][data-sapay-dashboard="home"] .app-nav .nav-item{
+  min-height:48px;gap:2px;padding-block:3px;
+}
+html[data-sapay-handoff][data-sapay-dashboard="home"] .app-nav{
+  padding-top:3px;gap:0;
+}
 
 
 html[data-sapay-handoff] .sa-movement-amount {border:0;padding-inline-end:0;gap:2px}
