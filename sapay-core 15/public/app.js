@@ -1322,7 +1322,7 @@ if (state.token) {
     simReview.append(details,confirm);
   });
   paintSimulation('electricity');
-  root.addEventListener('sapay:logout',()=>{setTransferMode('internal');paintSimulation('electricity');go('home');});
+  root.addEventListener('sapay:logout',()=>{setTransferMode('internal');paintSimulation('electricity');go('home','reset');});
   const publicInstitutions=['جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا','جامعة النيلين','جامعة بحري','جامعة أم درمان الإسلامية','جامعة الجزيرة','جامعة وادي النيل','جامعة شندي','جامعة كسلا','جامعة القضارف','جامعة البحر الأحمر','جامعة دنقلا','جامعة سنار','جامعة النيل الأزرق','جامعة كردفان','جامعة الفاشر','جامعة زالنجي','جامعة نيالا','جامعة بخت الرضا','جامعة القرآن الكريم والعلوم الإسلامية','جامعة الإمام المهدي','جامعة غرب كردفان','جامعة الدلنج','جامعة شرق كردفان','جامعة الجنينة','جامعة الضعين','جامعة المناقل','جامعة مروي التكنولوجية','جامعة السودان المفتوحة'];
   const privateInstitutions=['جامعة الأحفاد للبنات','جامعة السودان العالمية','جامعة أم درمان الأهلية','جامعة العلوم والتقانة','جامعة العلوم الطبية والتكنولوجيا','جامعة المستقبل','جامعة المغتربين','جامعة ود مدني الأهلية','الجامعة الوطنية','جامعة المشرق','جامعة الرازي','الجامعة العربية المفتوحة','جامعة قاردن سيتي','جامعة ابن سينا','جامعة الشيخ عبدالله البدري','جامعة النيل','جامعة البيان','جامعة النصر','جامعة الشرق للعلوم والتكنولوجيا','جامعة بورتسودان الأهلية','كلية شرق النيل','كلية المدار','كلية السودان الجامعية للبنات','أكاديمية السودان للعلوم المصرفية والمالية','كلية كمبوني للعلوم والتكنولوجيا','كلية الإمام الهادي','كلية غرب النيل','كلية بحري الأهلية','كلية أم درمان للعلوم والتكنولوجيا','كلية اليرموك','كلية الكاملين للعلوم والتقانة','كلية النور للعلوم والتكنولوجيا','كلية ستارز للعلوم الطبية والتقنية','كلية الحكمة للعلوم والتكنولوجيا','كلية النهضة','كلية الصفوة','كلية السلامة للعلوم والتكنولوجيا','كلية الريادة','كلية الأفق للعلوم والتكنولوجيا','كلية مكة التقنية لطب العيون','كلية نبتة','كلية الجزيرة للعلوم الطبية والتكنولوجيا','كلية الفجر للعلوم والتكنولوجيا','كلية فكتوريا للعلوم والتكنولوجيا','كلية القضارف للعلوم والتكنولوجيا','كلية المعرفة للعلوم والتكنولوجيا','كلية رويال للعلوم والتكنولوجيا','كلية شمال كردفان','كلية دار العلوم والتكنولوجيا','كلية المدائن للعلوم الطبية والتكنولوجيا'];
   const renderInstitutions=(items,root)=>{root.innerHTML=items.map(name=>'<button type="button" class="institution-chip" data-institution="'+escapeHtml(name)+'">'+markHtml(providerMarks.get(name))+'<span>'+escapeHtml(name)+'</span></button>').join('');};
@@ -1889,8 +1889,18 @@ if (state.token) {
   };
   root.addEventListener('sapay:data',renderRecipients);
   root.addEventListener('sapay:logout',()=>{ recipients.replaceChildren(); recipients.hidden=true; });
-  const go=(key)=>{
+  // Main navigation starts a new path; in-page controls remember their actual
+  // entry point. The header's declared destination remains the initial fallback.
+  const backPath=[];
+  const go=(key,navigation='forward')=>{
     if (!pages[key]) return;
+    const previous=root.dataset.currentPage;
+    if(navigation==='reset') backPath.length=0;
+    else if(navigation==='forward' && previous!==key) {
+      const earlier=backPath.lastIndexOf(key);
+      if(earlier!==-1) backPath.splice(earlier);
+      else if(pages[previous]) backPath.push(previous);
+    }
     if(root.dataset.currentPage!==key && ['bill-detail','government-detail'].includes(root.dataset.currentPage)){
       simPhone.value='';
       clearBillDraft();
@@ -1916,10 +1926,12 @@ if (state.token) {
     window.scrollTo(0,0);
     pages[key].querySelector('.sa-ref-heading h2')?.focus({preventScroll:true});
   };
-  nav.addEventListener('click',e=>{const button=e.target.closest('[data-page]');if(button)go(button.dataset.page);});
+  nav.addEventListener('click',e=>{const button=e.target.closest('[data-page]');if(button)go(button.dataset.page,'reset');});
   root.addEventListener('click', e=>{
     const button=e.target.closest('[data-go]');
-    if(button) go(button.dataset.go);
+    if(!button) return;
+    if(button.closest('.sa-ref-head')) go(backPath.pop()||button.dataset.go,'back');
+    else go(button.dataset.go);
   });
   for (const id of ['actionDialog','receiptDialog']) {
     const dialog=$(id);
@@ -1931,14 +1943,14 @@ if (state.token) {
       const control=e.target.closest('[data-page]');
       if (!control) return;
       dialog.close();
-      go(control.dataset.page);
+      go(control.dataset.page,'reset');
     });
     dialog.append(modalNav);
   }
   $('receiptNewTransfer').addEventListener('click',()=>{
     $('receiptDialog').close(); $('inlineTransfer').reset(); go('transfers');
   });
-  $('receiptHome').addEventListener('click',()=>{ $('receiptDialog').close(); go('home'); });
+  $('receiptHome').addEventListener('click',()=>{ $('receiptDialog').close(); go('home','reset'); });
   $('receiptDialog').addEventListener('close',()=>{ if (!$('receiptDialog').open) receipt=null; });
   $('accountLogout').addEventListener('click',()=>logout());
   $('settingsLogout').addEventListener('click',()=>logout());
