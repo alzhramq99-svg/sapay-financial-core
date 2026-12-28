@@ -73,6 +73,7 @@ export class FakeElement {
   }
   querySelectorAll(): FakeElement[] { return []; }
   closest(): FakeElement { return new FakeElement(); }
+  remove(): void { /* structure is not modelled */ }
   append(): void { /* structure is not modelled */ }
   prepend(): void { /* structure is not modelled */ }
   after(): void { /* structure is not modelled */ }
@@ -127,6 +128,7 @@ export function loadApp(options: { biometric?: unknown } = {}) {
     SApayBiometric: options.biometric,
     document: {
       documentElement: new FakeElement('html'),
+      body: new FakeElement('body'),
       addEventListener: () => undefined,
       querySelectorAll: () => [],
       querySelector: (selector: string) => selector.startsWith("#") ? byId(selector.slice(1)) : null,

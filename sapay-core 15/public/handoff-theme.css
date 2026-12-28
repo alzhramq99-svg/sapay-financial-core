@@ -6,13 +6,13 @@
   --sa-card-shadow: 0 2px 6px #0A16330C;
   --sa-text: #0A1633;
   --sa-secondary: #333333;
-  --sa-primary: #C9A227;
+  --sa-primary: #32D9FF;
   --sa-gold-accent: var(--sa-primary);
   --sa-success: #16A34A;
   --sa-error: #DC2626;
   --sa-inactive: #9CA3AF;
   --sa-card-brand-background: #0A1633;
-  --sa-card-brand-accent: #C9A227;
+  --sa-card-brand-accent: #32D9FF;
 
   --sa-button-height: 48px;
   --sa-button-radius: 12px;
@@ -38,7 +38,7 @@
   --sa-background: #0A1633;
   --sa-card: #12204A;
   --sa-card-border: var(--sa-gold-accent);
-  --sa-gold-accent: #B8A05A;
+  --sa-gold-accent: #32D9FF;
   --sa-card-shadow: none;
   --sa-text: #FFFFFF;
   --sa-secondary: #C9D1E3;
@@ -918,18 +918,18 @@ html[data-sapay-handoff] .sa-auth-links a { display: inline-flex; min-height: 44
 
 /* Matched card faces: shared proportions, brand placement and masked data. */
 html[data-sapay-handoff] [data-view="cards"] .sa-card-design{
-  --card-face-ink:#0A1633;--card-face-edge:#ad8c43;--card-face-accent:#806922;--card-face-line:rgb(108 79 20 / .18);
+  --card-face-ink:#0A1633;--card-face-edge:#32D9FF;--card-face-accent:#2489B9;--card-face-line:rgb(108 79 20 / .18);
   display:block;width:100%;aspect-ratio:1.586/1;height:auto;min-height:0;max-height:none;padding:0;
   overflow:hidden;border:1px solid var(--card-face-edge);border-radius:16px;color:var(--card-face-ink);
-  background:radial-gradient(ellipse at 12% 0%,#fff 0%,transparent 58%),linear-gradient(130deg,#e8ecf2 0%,#f6f5ee 54%,#dbe2ed 100%);
+  background:radial-gradient(ellipse at 12% 0%,#fff 0%,transparent 58%),linear-gradient(130deg,#e8ecf2 0%,#DCEFFF 54%,#dbe2ed 100%);
   box-shadow:0 8px 20px rgb(10 22 51 / .15),inset 0 0 0 1px rgb(255 255 255 / .35);
 }
 html[data-sapay-handoff] [data-view="cards"] .sa-card-design[data-card-network="mastercard"]{
-  --card-face-ink:#f9f4e5;--card-face-edge:#a38444;--card-face-accent:#e5c573;--card-face-line:rgb(234 203 128 / .17);
+  --card-face-ink:#DCEFFF;--card-face-edge:#32D9FF;--card-face-accent:#8DE7FF;--card-face-line:rgb(234 203 128 / .17);
   background:radial-gradient(ellipse at 16% 0%,#354467 0%,transparent 55%),linear-gradient(135deg,#0A1633,#192133 55%,#161b27);
 }
 html[data-sapay-handoff][data-theme="dark"] [data-view="cards"] .sa-card-design[data-card-network="visa"]{
-  --card-face-ink:#f9f5e6;--card-face-edge:#a98b47;--card-face-accent:#e6c376;--card-face-line:rgb(239 211 138 / .15);
+  --card-face-ink:#DCEFFF;--card-face-edge:#32D9FF;--card-face-accent:#8DE7FF;--card-face-line:rgb(239 211 138 / .15);
   background:radial-gradient(ellipse at 12% 0%,#354e81 0%,transparent 60%),linear-gradient(135deg,#0A1633,#12204A 61%,#101931);
 }
 html[data-sapay-handoff] [data-view="cards"] .sa-card-design::before{display:none}
@@ -951,7 +951,7 @@ html[data-sapay-handoff] .sa-card-design-brand b{font-size:clamp(17px,5.2vw,26px
 html[data-sapay-handoff] .sa-card-design-brand .sa-logo{width:clamp(27px,8vw,36px);height:clamp(27px,8vw,36px);flex:none}
 html[data-sapay-handoff] .sa-card-design-flag{position:relative;display:block;width:27px;height:16px;border:1px solid var(--card-face-edge);border-radius:3px;overflow:hidden;background:linear-gradient(to bottom,#d8232a 0 33.33%,#fff 33.33% 66.66%,#171717 66.66% 100%)}
 html[data-sapay-handoff] .sa-card-design-flag::after{content:"";position:absolute;inset:0;background:#058342;clip-path:polygon(0 0,46% 50%,0 100%)}
-html[data-sapay-handoff] .sa-card-design-chip{display:grid;place-items:center;width:clamp(30px,10vw,43px);aspect-ratio:4/3;flex:none;border:1px solid #a8873d;border-radius:6px;background:linear-gradient(135deg,#fff0b3,#c6973d 59%,#fceab1);color:#72521c;overflow:hidden}
+html[data-sapay-handoff] .sa-card-design-chip{display:grid;place-items:center;width:clamp(30px,10vw,43px);aspect-ratio:4/3;flex:none;border:1px solid #32D9FF;border-radius:6px;background:linear-gradient(135deg,#DCEFFF,#32D9FF 59%,#DCEFFF);color:#2489B9;overflow:hidden}
 html[data-sapay-handoff] .sa-card-design-chip svg{width:100%;height:100%}
 html[data-sapay-handoff] .sa-card-design-type{font-size:clamp(12px,3.7vw,15px);line-height:1.2;color:var(--card-face-ink);font-weight:700}
 html[data-sapay-handoff] .sa-card-design-mask{color:var(--card-face-accent);word-spacing:.1em;letter-spacing:.07em;font:700 clamp(11px,3.5vw,15px)/1.2 monospace}
@@ -960,7 +960,7 @@ html[data-sapay-handoff] .sa-card-design-master{display:grid;justify-items:cente
 html[data-sapay-handoff] .sa-card-design-circles{display:block;position:relative;width:34px;height:20px}
 html[data-sapay-handoff] .sa-card-design-circles::before,html[data-sapay-handoff] .sa-card-design-circles::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;top:0}
 html[data-sapay-handoff] .sa-card-design-circles::before{left:0;background:#e83a39}
-html[data-sapay-handoff] .sa-card-design-circles::after{right:0;background:#ffae35;opacity:.9}
+html[data-sapay-handoff] .sa-card-design-circles::after{right:0;background:#32D9FF;opacity:.9}
 
 html[data-sapay-handoff] .sa-card-design-meta{display:flex;align-items:end;justify-content:space-between;gap:8px;min-width:0}
 html[data-sapay-handoff] .sa-card-design-meta > span{display:grid;gap:2px;line-height:1.1}
@@ -999,7 +999,7 @@ html[data-sapay-handoff] [data-view="home"] #homeHistory > :is(.sa-bill-history-
   border-block-end:0;
 }
 html[data-sapay-handoff] [data-view="home"] #homeHistory > button:focus-visible {
-  outline:2px solid var(--sa-gold-accent,#C9A227);outline-offset:-2px;box-shadow:none;
+  outline:2px solid var(--sa-gold-accent,#32D9FF);outline-offset:-2px;box-shadow:none;
 }
 
 
@@ -1182,11 +1182,11 @@ html[data-sapay-handoff] #authView[data-entry="welcome"] :is(.sa-login-intro p,.
 html[data-sapay-handoff] #authView[data-entry="welcome"] .sa-login-intro p { margin-block-end: 0; }
 html[data-sapay-handoff] #authView[data-entry="welcome"] #startAuth {
   margin: 0; min-block-size: var(--sa-button-height);
-  background: #12204A; color: #FFFFFF; border: 1px solid #B8A05A;
+  background: #12204A; color: #FFFFFF; border: 1px solid #32D9FF;
 }
 html[data-sapay-handoff] #authView[data-entry="welcome"] #startAuth:is(:hover,:focus-visible) {
-  background: #C9A227; color: #0A1633;
+  background: #32D9FF; color: #0A1633;
 }
 html[data-sapay-handoff] #authView[data-entry="welcome"] #loginLanguage {
-  background: #12204A; color: #FFFFFF; border: 1px solid #B8A05A;
+  background: #12204A; color: #FFFFFF; border: 1px solid #32D9FF;
 }

@@ -19,6 +19,8 @@ async function run(lang:'ar'|'en',native=false){
     Object.defineProperty(w,'crypto',{value:webcrypto});
     w.TextEncoder=TextEncoder;
     w.scrollTo=()=>{};
+    w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+    w.HTMLDialogElement.prototype.close=function(){this.open=false;};
     const printed:string[]=[];
     const bridgeWindow=w as typeof w & {Capacitor?:unknown;SAPAY_CONFIG?:unknown};
     if(native){
@@ -205,9 +207,32 @@ async function run(lang:'ar'|'en',native=false){
     assert.equal($('appView').dataset.currentPage,'merchant-sale');
     const form=$('posForm'),results=$('posResult');
     assert.match($('posCustomerWrap').textContent!,/0900000000/);
-    $<HTMLInputElement>('posAmount').value='٢٥٠';
+    const amountField=$<HTMLInputElement>('posAmount');
+    amountField.value='0';
     form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
-    await until(()=>results.querySelector('.sa-pos-qr svg'),'missing simulated payment QR');
+    assert.equal($('posTerminal').dataset.terminalTone,'error');
+    assert.equal(amountField.getAttribute('aria-invalid'),'true');
+    amountField.value='9000';
+    amountField.dispatchEvent(new w.Event('input',{bubbles:true}));
+    assert.equal(results.textContent,'');assert.equal(amountField.hasAttribute('aria-invalid'),false);
+    form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+    await until(()=>$('posTerminal').dataset.terminalTone==='error','missing insufficient-balance feedback');
+    assert.equal(sent.length,4);
+    amountField.value='٢٥٠';
+    amountField.dispatchEvent(new w.Event('input',{bubbles:true}));
+    assert.equal(results.textContent,'');
+    form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+    await until(()=>$('posTerminalQr').querySelector('svg'),'missing terminal QR');
+    assert.equal(sent.length,4);
+    const qrModal=$<HTMLDialogElement>('posQrDialog');
+    assert.equal(qrModal.open,true);
+    qrModal.querySelector<HTMLButtonElement>('button.outline-btn')!.click();
+    assert.equal(qrModal.open,false);
+    assert.equal(amountField.value,'250');
+    assert.equal(sent.length,4);
+    amountField.value='٢٥٠';
+    form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+    await until(()=>$('posTerminalQr').querySelector('svg')&&$('posQrDialog').querySelector('svg'),'missing simulated payment QR');
     assert.equal(sent.length,4);
     results.querySelector<HTMLButtonElement>('button.primary')!.click();
     assert.equal(sent.length,4,'preview must not debit');
@@ -215,6 +240,9 @@ async function run(lang:'ar'|'en',native=false){
     confirm.click();confirm.click();
     await until(()=>results.textContent!.includes('QA-POS-250')&&$('totalBalance').textContent!.includes('375'),'missing merchant receipt / shared balance');
     assert.equal(results.querySelectorAll('.sa-pos-sale-paper').length,1);
+    assert.equal($('posTerminal').dataset.terminalTone,'success');
+    assert.match($('posTerminalPaper').textContent!,/250 SDG/);
+    assert.match($('posTerminalPaper').textContent!,/OS-250/);
     assert.equal(sent.length,5);assert.equal(journal.length,4);
     go('merchant-statement');
     const statement=$('posStatement');
@@ -302,6 +330,6 @@ async function run(lang:'ar'|'en',native=false){
   } finally {w.close();}
 }
 describe('demo bill payment on the review UI',()=>{
-  it.each(['ar','en'] as const)('debits only on confirmation and prints the matching receipt (%s web)',lang=>run(lang));
-  it('passes the matching A4 receipt to the mocked iOS bridge',()=>run('ar',true));
+  it.each(['ar','en'] as const)('debits only on confirmation and prints the matching receipt (%s web)',lang=>run(lang),30000);
+  it('passes the matching A4 receipt to the mocked iOS bridge',()=>run('ar',true),30000);
 });

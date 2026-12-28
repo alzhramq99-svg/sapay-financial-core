@@ -50,7 +50,7 @@ describe('public/app.js multi-page installer on a real DOM (issue #58)', () => {
     }
 
     const nav = document.querySelector('.app-nav')!;
-    const navKeys = ['home', 'history', 'cards', 'account'];
+    const navKeys = ['home', 'cards', 'history', 'account'];
     expect(
       Array.from(nav.querySelectorAll('[data-page]:not(.sa-nav-brand)'))
         .map((button) => (button as HTMLElement).dataset.page),

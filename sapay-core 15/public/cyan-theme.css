@@ -1,0 +1,280 @@
+/* SApay · independent cyan direction. Existing routes and demo controls stay intact. */
+html[data-sapay-handoff][data-sapay-cyan]{
+ --sa-background:#04101F;--sa-card:#0A2039;--sa-card-border:#345B76;
+ --sa-card-shadow:none;--sa-text:#F1F7FF;--sa-secondary:#A7BDD4;
+ --sa-primary:#32D9FF;--sa-gold-accent:#299DCF;--sa-inactive:#A7BDD4;
+ --sa-card-brand-background:#04101F;--sa-card-brand-accent:#32D9FF;
+ --sa-success:#86EFAC;--sa-error:#FCA5A5;--sa-card-gap:12px;
+ --sa-card-radius:16px;--sa-button-radius:12px;--sa-type-body:.9375rem;--sa-leading-body:1.375rem;
+ --sa-type-title:1.25rem;--sa-leading-title:1.5rem;
+ --navy:#F1F7FF;--navy2:#A7BDD4;--green:#32D9FF;--mint:#082640;--bg:var(--sa-background);
+ color-scheme:dark;
+}
+html[data-sapay-cyan] body{
+ background:radial-gradient(ellipse at 50% 0,#0B2B4A 0,#04101F 38%,#030B16 100%);
+ min-height:100dvh;color:var(--sa-text);
+}
+html[data-sapay-handoff][data-sapay-cyan] .shell{
+ max-width:540px;margin-inline:auto;padding-inline:16px;padding-bottom:calc(92px + env(safe-area-inset-bottom,0px));
+}
+html[data-sapay-cyan] :is(button,a,input,select,summary):focus-visible{
+ outline:2px solid #63E6FF!important;outline-offset:3px;
+}
+html[data-sapay-cyan] :is(label,.muted,.eyebrow,.sa-detail,.history-meta){color:var(--sa-secondary)}
+html[data-sapay-cyan] :is(.notice,.demo-pill,.secure-label){
+ background:#0A233B;color:#CDEBFF;border:1px solid #345B76;
+}
+html[data-sapay-cyan] .demo-pill i{background:#32D9FF}
+html[data-sapay-cyan] :is(input,select,textarea,.directory-search){background:#06182B;color:#F1F7FF;border:1px solid #345B76}
+html[data-sapay-cyan] :is(input,textarea)::placeholder{color:#8CA5BD}
+html[data-sapay-cyan] :is(input,select):focus{border-color:#32D9FF;box-shadow:0 0 0 2px #32D9FF25}
+html[data-sapay-cyan] .tabs{background:#07192C;border:1px solid #345B76}
+html[data-sapay-cyan] .tab.active{background:#123350;color:#32D9FF;border:1px solid #299DCF}
+html[data-sapay-cyan] :is(.primary,.primary:hover,.primary:active){background:linear-gradient(135deg,#65E8FF,#27BFFF);color:#04101F;border:1px solid #83ECFF;font-weight:750}
+html[data-sapay-cyan] .primary:disabled{opacity:.55;box-shadow:none}
+html[data-sapay-cyan] :is(.outline-btn,.subtle-btn,.demo-card-button,.biometric-login){background:#102C48;color:#CDEBFF;border:1px solid #345B76;min-height:44px}
+html[data-sapay-cyan] :is(.text-btn,.text-btn:hover){color:#74DFFF}
+html[data-sapay-cyan] :is(.dialog,.panel,.wallet-card,.shortcut-card,.directory-panel,.service-card,.faq-item,.account-links,.settings-list,.action-feature,.sa-card,.sa-reference-section){background:var(--sa-card);color:var(--sa-text);border-color:var(--sa-card-border)}
+html[data-sapay-cyan] :is(.sa-empty-icon,.currency-icon,.sa-home-history-icon,.account-icon){background:#0D3559;color:#32D9FF}
+html[data-sapay-cyan] .sa-ref-head h2{color:#F1F7FF;font-size:1.2rem}
+html[data-sapay-cyan] .sa-ref-head button{color:#63E6FF;background:#0A2039;border:1px solid #345B76}
+html[data-sapay-cyan] .sa-ref-head{margin-block:6px 16px}
+html[data-sapay-handoff][data-sapay-cyan] :is(.app-nav,.sa-dialog-nav){
+ grid-template-columns:repeat(4,minmax(0,1fr));background:#061529;border-color:#254766;gap:0;
+}
+html[data-sapay-cyan] .app-nav{position:fixed;inset-inline:0;bottom:0;width:min(100%,540px);margin-inline:auto;padding:8px 12px max(10px,env(safe-area-inset-bottom,0px));z-index:20;border-top:1px solid #254766;box-shadow:0 -10px 40px #0008}
+html[data-sapay-handoff][data-sapay-cyan] :is(.app-nav,.sa-dialog-nav) .nav-item{
+ border:0;background:transparent;color:#A7BDD4;min-height:48px;display:flex;flex-direction:column;justify-content:center;gap:5px;font-size:12px;
+}
+html[data-sapay-handoff][data-sapay-cyan] .app-nav .nav-item[aria-current="page"]{
+ color:#32D9FF;background:#0A263D;border-radius:12px;font-weight:800;
+}
+html[data-sapay-cyan] .app-nav .nav-item[aria-current="page"] svg{filter:drop-shadow(0 0 5px #32D9FF70)}
+html[data-sapay-handoff][data-sapay-cyan] .sa-home-greeting{
+ display:flex;align-items:center;text-align:start;justify-content:space-between;margin:10px 0 15px;padding:0;min-height:58px;
+}
+html[data-sapay-cyan] .sa-home-greeting .cyan-home-title{min-width:0;display:grid;gap:3px}
+html[data-sapay-handoff][data-sapay-cyan] .cyan-home-title h1{font-size:29px;font-weight:850;line-height:34px;letter-spacing:.5px}
+html[data-sapay-cyan] .cyan-home-title p{color:#A7BDD4;font-size:13px;margin:0}
+html[data-sapay-handoff][data-sapay-cyan] .sa-home-notifications{
+ position:static;flex:0 0 46px;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#0D2844;color:#32D9FF;border:1px solid #345B76;
+}
+html[data-sapay-handoff][data-sapay-cyan] .sa-home-balance{
+ display:flex;flex-direction:column;gap:7px;isolation:isolate;overflow:hidden;position:relative;
+ min-height:184px;padding:14px 20px 17px;text-align:start;border:1.5px solid #4CE7FF;border-radius:18px;
+ background:radial-gradient(ellipse at 15% 0%,#078DCB66,transparent 55%),radial-gradient(ellipse at 95% 100%,#0877C680,transparent 50%),linear-gradient(145deg,#07529A,#062855 52%,#032145);
+ box-shadow:0 0 16px #18C9FF45,inset 0 0 14px #24CBFF3F;
+}
+html[data-sapay-cyan] .sa-home-balance::before{content:"";position:absolute;inset:0;background:repeating-radial-gradient(ellipse at 105% -10%,transparent 0 13px,#ABF3FF09 14px 15px);z-index:-1}
+html[data-sapay-handoff][data-sapay-cyan] .sa-home-balance .balance-top{
+ justify-content:space-between;min-height:38px;color:#D9F5FF;font-size:14px;gap:6px;
+}
+html[data-sapay-handoff][data-sapay-cyan] .sa-home-balance :is(#totalBalance,#maskedBalance){
+ color:#fff;justify-content:flex-start;text-align:start;font-size:clamp(24px,7vw,34px);line-height:1.22;margin:0;overflow-wrap:anywhere;gap:5px;min-height:39px;
+}
+html[data-sapay-handoff][data-sapay-cyan] .sa-home-balance #totalBalance small{color:#E5F8FF;font-size:15px}
+html[data-sapay-cyan] .sa-home-balance .sa-balance-visibility{color:#D8F5FF}
+html[data-sapay-cyan] .cyan-card-art{display:flex;align-items:end;justify-content:space-between;gap:10px;margin-block-start:9px;direction:ltr}
+html[data-sapay-cyan] .cyan-card-chip{display:inline-grid;place-items:center;flex:none;width:42px;height:31px;border-radius:5px;background:linear-gradient(130deg,#F2F7FC,#B1C4D9,#E3EEF8);color:#637F9A;box-shadow:0 1px 4px #0008}
+html[data-sapay-cyan] .cyan-card-chip svg{width:100%;height:100%}
+html[data-sapay-cyan] .cyan-masked{font-size:13px;font-weight:600;color:#F1F7FF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;align-self:center}
+html[data-sapay-cyan] .cyan-card-demo{font-size:22px;font-weight:850;font-style:italic;color:#F3F8FF;text-align:end;line-height:1;display:grid;gap:4px}
+html[data-sapay-cyan] .cyan-card-demo small{font-size:10px;font-style:normal;font-weight:550;text-align:end;color:#C9E7F8;white-space:nowrap}
+html[data-sapay-cyan] .cyan-chart{display:grid;gap:5px;margin:17px 1px 6px}
+html[data-sapay-cyan] .cyan-chart header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+html[data-sapay-cyan] .cyan-chart h2,.cyan-quick-grid+h2{margin:0;font-size:16px;font-weight:720}
+html[data-sapay-cyan] .cyan-live{display:flex;align-items:center;gap:6px;border:1px solid #345B76;border-radius:99px;color:#CDEBFF;padding:3px 9px;background:#0A2039;font-size:11px}
+html[data-sapay-cyan] .cyan-live i{width:6px;height:6px;border-radius:50%;background:#32D9FF}
+html[data-sapay-cyan] #cyanPlot{direction:ltr;min-height:0;width:100%;overflow:hidden}
+html[data-sapay-cyan] #cyanPlot svg{display:block;width:100%;height:auto;max-height:152px}
+html[data-sapay-cyan] .cyan-gridline{stroke:#17334D;stroke-width:1}
+html[data-sapay-cyan] .cyan-axis{fill:#A7BDD4;font:9px system-ui,sans-serif}
+html[data-sapay-cyan] .cyan-area{fill:#06C7FD12;stroke:none}
+html[data-sapay-cyan] .cyan-line{fill:none;stroke:#47E2FF;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 4px #1ACDFFB0)}
+html[data-sapay-cyan] .cyan-dot{fill:#C7F9FF;stroke:#32D9FF;stroke-width:2}
+html[data-sapay-cyan] .cyan-chart-caption{font-size:12px;color:#A7BDD4;min-height:18px;text-align:end}
+html[data-sapay-handoff][data-sapay-cyan] .sa-home-quick{margin-block:8px 14px}
+html[data-sapay-handoff][data-sapay-cyan] .sa-home-quick h2{font-size:16px;margin-bottom:8px}
+html[data-sapay-cyan] .cyan-quick-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+html[data-sapay-handoff][data-sapay-cyan] .cyan-quick-grid button{
+ display:flex;flex-direction:column;gap:5px;min-width:0;min-height:72px;background:none;border:0;color:#F1F7FF;
+ padding:0;font:600 12px/18px system-ui,sans-serif;cursor:pointer;
+}
+html[data-sapay-cyan] .cyan-quick-icon{width:min(100%,66px);height:49px;display:grid;place-items:center;border:1px solid #345B76;border-radius:13px;background:linear-gradient(145deg,#103450,#091E34);color:#32D9FF}
+html[data-sapay-cyan] .cyan-quick-icon svg{width:26px;height:26px;filter:drop-shadow(0 0 4px #31C6FF63)}
+html[data-sapay-cyan] .cyan-quick-grid button:hover .cyan-quick-icon{border-color:#32D9FF;background:#103B59}
+html[data-sapay-cyan] .sa-home-notice{font-size:11px!important;padding:7px 10px!important;margin:12px 0 6px!important}
+html[data-sapay-cyan] .sa-home-section-title h2{font-size:16px}
+html[data-sapay-cyan] .sa-home-section-title{margin-bottom:3px}
+html[data-sapay-cyan] .sa-recent{margin:0 0 10px}
+html[data-sapay-cyan] .sa-home-recipients .outline-btn{min-width:44px}
+html[data-sapay-cyan] .sa-payment-face{
+ --card-face-ink:#F1F7FF;--card-face-edge:#4CE7FF;--card-face-accent:#8CEFFF;--card-face-line:#79DFFF38;
+ background:radial-gradient(ellipse at 15% 0%,#098DCF70,transparent 60%),linear-gradient(145deg,#07529A,#062855 55%,#032145)!important;
+ border:1px solid #4CE7FF!important;box-shadow:0 0 14px #32D9FF30;
+}
+html[data-sapay-cyan] .sa-card-design-chip{background:linear-gradient(135deg,#F2F7FC,#A8BED5,#E3EEF8);border-color:#B6D3E7;color:#49657F}
+html[data-sapay-cyan] :is(.sa-reference-button,.setting-row,.institution-chip,.directory-item,.sa-service-tile){border-color:var(--sa-card-border)}
+html[data-sapay-cyan] .institution-chip{background:#102C48;color:#F1F7FF}
+html[data-sapay-cyan] .sa-reference-details dd{color:#F1F7FF}
+html[data-sapay-cyan] .sa-login-intro{background:radial-gradient(ellipse at center,#0A2850,#04101F)}
+html[data-sapay-cyan] #authView[data-entry="welcome"] #startAuth{margin-block-start:10px!important;background:#0D2844!important;color:#DAF3FF!important;border-color:#345B76!important}
+html[data-sapay-cyan] .sa-auth-options select{background:#0A2039!important;border-color:#345B76!important}
+html[data-sapay-cyan] .sa-home-wallet-start{text-align:start;color:#fff}
+html[data-sapay-cyan] .sa-pos-paper,html[data-sapay-cyan] .sa-pos-paper *{color:#0A1633!important}
+@media(max-width:360px){html[data-sapay-handoff][data-sapay-cyan] .shell{padding-inline:12px}.cyan-card-art{gap:7px}.cyan-masked{font-size:11px!important}.cyan-card-demo{font-size:19px!important}.cyan-quick-grid{gap:6px!important}}
+@media(prefers-reduced-motion:reduce){html[data-sapay-cyan] *,html[data-sapay-cyan] *::before,html[data-sapay-cyan] *::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media print{html[data-sapay-cyan] body{background:#fff!important}html[data-sapay-cyan] .app-nav{display:none!important}}
+/* The prior shell placed navigation at the top; clear that inset for the new bottom bar. */
+html[data-sapay-handoff][data-sapay-cyan] .app-nav {
+  inset-block-start:auto;top:auto;inset-block-end:0;bottom:0;height:auto;min-height:0;
+  border-radius:18px 18px 0 0;
+}
+html[data-sapay-handoff][data-sapay-cyan] body:has(#appView:not([hidden])) .topbar{display:none}
+html[data-sapay-handoff][data-sapay-cyan] .shell:has(#appView:not([hidden])){padding-block-start:max(12px,env(safe-area-inset-top,0px));padding-block-end:calc(86px + env(safe-area-inset-bottom,0px));}
+html[data-sapay-cyan] .cyan-contactless{
+ position:absolute;inset-block-start:63px;inset-inline-start:18px;display:grid;place-items:center;color:#CDEFFF;width:32px;height:32px;opacity:.95;pointer-events:none;
+}
+html[data-sapay-cyan] .cyan-contactless svg{width:28px;height:28px}
+html[data-sapay-cyan] .sa-home-balance #totalBalance{padding-inline-start:32px}
+html[data-sapay-handoff][data-sapay-cyan] select.cyan-live{width:auto;min-height:32px;max-width:45%;padding:3px 12px;color:#CDEBFF;border-radius:99px;font-size:11px;background:#0A2039}
+/* Review round 2: a single visible simulation notice, consistent controls and clear feedback. */
+html[data-sapay-cyan] .cyan-demo-banner{
+  position:sticky;top:0;z-index:22;margin:0 auto;width:min(100%,540px);
+  padding:max(7px,env(safe-area-inset-top,0px)) 12px 7px;
+  text-align:center;font:700 11px/1.35 system-ui,sans-serif;letter-spacing:.01em;
+  background:#143852;color:#DAF5FF;border-bottom:1px solid #3389AF;
+}
+html[data-sapay-cyan] .sa-home-notice{display:none!important}
+html[data-sapay-handoff][data-sapay-cyan] #authView[data-entry="welcome"]{
+ min-block-size:calc(100dvh - 76px)
+}
+html[data-sapay-handoff][data-sapay-cyan] body:has(#appView:not([hidden])) .shell{padding-block-start:8px}
+html[data-sapay-cyan] :is(.wallet-balance,.history-amount,.cyan-chart-caption) bdi{display:inline-block;unicode-bidi:isolate;direction:ltr;white-space:nowrap}
+html[data-sapay-cyan] .cyan-chart-caption{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:wrap}
+html[data-sapay-cyan] :is(.sa-card-design-mask,.sa-card-design-visa,.cyan-masked,.cyan-card-demo){direction:ltr;unicode-bidi:isolate}
+html[data-sapay-cyan] .sa-home-balance::before{background:radial-gradient(ellipse at 20% 0%,#4DD9FA10,transparent 66%)}
+html[data-sapay-cyan] .cyan-card-demo small{
+ background:#031C38DD;padding:3px 5px;border-radius:4px;color:#F1F7FF;line-height:1.2;
+}
+html[data-sapay-handoff][data-sapay-cyan] :is(.app-nav,.sa-dialog-nav) .nav-item[aria-current="page"]{
+ color:#32D9FF;background:#0A263D;border-radius:12px;font-weight:800;border:0;
+}
+html[data-sapay-handoff][data-sapay-cyan] .sa-history-filters{grid-template-columns:repeat(4,minmax(0,1fr)) 44px;gap:5px}
+html[data-sapay-handoff][data-sapay-cyan] .sa-history-filters button{font-size:13px;min-height:44px}
+html[data-sapay-handoff][data-sapay-cyan] .sa-history-filters .cyan-history-refresh{display:grid;place-items:center;padding:0;color:#32D9FF}
+html[data-sapay-handoff][data-sapay-cyan] .sa-profile-group summary{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ padding:10px 4px;min-height:48px;list-style:none;border-bottom:1px solid var(--sa-card-border);font-weight:650;
+}
+html[data-sapay-cyan] .sa-profile-group summary::-webkit-details-marker{display:none}
+html[data-sapay-cyan] .sa-profile-group summary::marker{content:""}
+html[data-sapay-cyan] .sa-profile-group summary::after{
+ content:"";display:inline-block;width:8px;height:8px;flex:none;
+ border-inline-start:1.6px solid #A7BDD4;border-block-end:1.6px solid #A7BDD4;
+ transform:rotate(45deg);margin-inline:12px 5px;
+}
+html[data-sapay-cyan][dir="ltr"] .sa-profile-group summary::after{transform:rotate(225deg)}
+html[data-sapay-cyan] .sa-profile-group[open] summary::after{transform:rotate(-45deg)}
+html[data-sapay-cyan] .sa-profile-group[open] .account-links{margin-inline-start:12px;padding-inline-start:8px;border-inline-start:1px solid #345B76}
+html[data-sapay-cyan] select{
+ appearance:none;-webkit-appearance:none;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23A7BDD4' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+ background-repeat:no-repeat;background-position:left 12px center;background-size:16px;
+ padding-inline-end:36px;color:#F1F7FF;
+}
+html[data-sapay-cyan][dir="ltr"] select{background-position:right 12px center}
+html[data-sapay-cyan] #cyanPeriod{background-position:left 7px center;padding-inline-end:25px;min-height:36px}
+html[data-sapay-cyan][dir="ltr"] #cyanPeriod{background-position:right 7px center}
+html[data-sapay-cyan] #posAmount::placeholder{color:#A7BDD4;opacity:.85}
+html[data-sapay-cyan] #posAmount:not(:placeholder-shown){color:#F1F7FF;border-color:#32D9FF;font-weight:750}
+html[data-sapay-cyan] #posAmountHint{font-size:12px;margin:0 0 4px}
+html[data-sapay-cyan] .sa-pos-section{margin-block-end:12px;padding:14px}
+html[data-sapay-cyan] .sa-statement-totals{gap:8px}
+html[data-sapay-cyan] .wallet-grid{gap:12px}
+html[data-sapay-cyan] .cyan-pos-qr-dialog{max-width:360px;width:calc(100% - 32px);padding:18px;text-align:center;border-color:#32D9FF;box-shadow:0 0 24px #32D9FF30}
+html[data-sapay-cyan] .cyan-pos-qr-dialog::backdrop{background:#020C19C9}
+html[data-sapay-cyan] .cyan-pos-qr-dialog .dialog-head{justify-content:center;margin-bottom:10px}
+html[data-sapay-cyan] .cyan-pos-qr-dialog .cyan-qr-amount{font-weight:800;font-size:24px}
+html[data-sapay-cyan] .cyan-pos-qr-dialog .sa-pos-qr{background:#fff;border-radius:12px;padding:10px;width:min(100%,214px);margin:10px auto 15px}
+html[data-sapay-cyan] .cyan-pos-qr-dialog button{display:block;width:100%;margin:8px 0 0;min-height:48px}
+html[data-sapay-cyan] .toast{z-index:50;bottom:calc(80px + env(safe-area-inset-bottom,0px));min-width:min(290px,90vw)}
+html[data-sapay-cyan] .toast[data-tone="success"]{background:#103C30;border:1px solid #86EFAC;color:#D3FFE1}
+html[data-sapay-cyan] .toast[data-tone="error"]{background:#4B202A;border:1px solid #FCA5A5;color:#FFE4E4}
+@media(max-width:340px){html[data-sapay-cyan] .cyan-demo-banner{font-size:10px}html[data-sapay-handoff][data-sapay-cyan] .sa-history-filters{gap:3px;grid-template-columns:repeat(4,minmax(0,1fr)) 40px}html[data-sapay-handoff][data-sapay-cyan] .sa-history-filters button{font-size:12px;padding:3px}}
+@media print{html[data-sapay-cyan] .cyan-demo-banner{display:none!important}}
+/* Keep one visible chevron despite inherited background shorthand on specific selects. */
+html[data-sapay-handoff][data-sapay-cyan] select{
+ appearance:none!important;-webkit-appearance:none!important;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23A7BDD4' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;
+ background-repeat:no-repeat!important;background-position:left 12px center!important;background-size:16px!important;padding-inline-end:36px;
+}
+html[data-sapay-handoff][data-sapay-cyan][dir="ltr"] select{background-position:right 12px center!important}
+html[data-sapay-handoff][data-sapay-cyan] #cyanPeriod{background-position:left 7px center!important;padding-inline-end:25px}
+html[data-sapay-handoff][data-sapay-cyan][dir="ltr"] #cyanPeriod{background-position:right 7px center!important}
+/* Handheld SApay POS device from owner's references: live touchscreen, cyan metal frame,
+   printer and reader details. The body is a visual simulation, not hardware. */
+html[data-sapay-cyan] .sa-pos-terminal{
+ position:relative;isolation:isolate;width:min(100%,324px);margin:14px auto 22px;padding:12px 11px 16px;
+ border:2px solid #64CBEA;border-radius:29px;
+ background:linear-gradient(147deg,#29445F 0%,#132D49 22%,#0A1D34 67%,#071323 100%);
+ box-shadow:inset 0 0 0 2px #0C1422,inset 0 0 0 4px #345976,0 7px 0 #091727,0 10px 0 #176185,0 16px 28px #0009;
+}
+html[data-sapay-cyan] .sa-pos-terminal::before{
+ content:"";position:absolute;inset:9px -5px auto auto;width:4px;height:58px;border-radius:4px;
+ background:linear-gradient(#85E6FF,#1E668D);z-index:-1;
+}
+html[data-sapay-cyan] .sa-pos-machine-top{
+ display:grid;grid-template-columns:32px 1fr 14px;align-items:center;gap:8px;margin-bottom:10px;color:#CBF3FF;
+}
+html[data-sapay-cyan] .sa-pos-printer-slot{
+ grid-column:1/-1;width:72%;height:10px;border-radius:7px;margin:2px auto 5px;background:#020812;
+ box-shadow:inset 0 2px 4px #000,inset 0 -2px 2px #32516F;border:1px solid #486581;
+}
+html[data-sapay-cyan] .sa-pos-machine-top b{font:750 18px/1.2 system-ui,sans-serif;text-align:center;letter-spacing:.07em}
+html[data-sapay-cyan] .sa-pos-machine-led{width:8px;height:8px;border-radius:50%;background:#32D9FF;box-shadow:0 0 8px #32D9FF}
+html[data-sapay-cyan] .sa-pos-machine-bezel{
+ border:1.5px solid #50B9DE;border-radius:19px;padding:6px;background:#02060D;
+ box-shadow:inset 0 0 0 1px #071B2E,0 2px 5px #0008;
+}
+html[data-sapay-cyan] .sa-pos-machine-screen{
+ border-radius:13px;padding:11px;overflow:hidden;border:1px solid #27516C;
+ background:radial-gradient(ellipse at 50% 0,#113C65,#07192D 62%,#04101E);
+}
+html[data-sapay-cyan] .sa-pos-display-head{
+ display:flex;justify-content:space-between;align-items:center;gap:5px;
+ color:#B6EFFF;font-size:12px;border-bottom:1px solid #345B76;padding:0 0 7px;
+}
+html[data-sapay-cyan] .sa-pos-display-head svg{flex:none;color:#32D9FF}
+html[data-sapay-cyan] .sa-pos-machine-amount{text-align:center;padding:10px 3px 7px;display:grid;justify-items:center;gap:3px}
+html[data-sapay-cyan] #posTerminalAmount{display:block;font:800 clamp(24px,6.5vw,30px)/1.2 system-ui,sans-serif;color:#F1F7FF;white-space:nowrap;direction:ltr;max-width:100%;overflow-wrap:anywhere}
+html[data-sapay-cyan] #posTerminalStatus{margin:4px 0 0;color:#7FE8FF;line-height:1.35;font-size:12px;font-weight:700}
+html[data-sapay-cyan] #posTerminalMethod{margin:0;color:#A7BDD4;font-size:11px;line-height:1.3}
+html[data-sapay-cyan] .sa-pos-terminal[data-terminal-tone="success"] #posTerminalStatus{color:#86EFAC}
+html[data-sapay-cyan] .sa-pos-terminal[data-terminal-tone="success"] .sa-pos-machine-led{background:#86EFAC;box-shadow:0 0 8px #86EFAC}
+html[data-sapay-cyan] .sa-pos-terminal[data-terminal-tone="error"] #posTerminalStatus{color:#FCA5A5}
+html[data-sapay-cyan] .sa-pos-terminal[data-terminal-tone="error"] .sa-pos-machine-led{background:#FCA5A5;box-shadow:0 0 8px #FCA5A5}
+html[data-sapay-cyan] .sa-pos-terminal #posForm{gap:7px;margin:6px 0 0}
+html[data-sapay-cyan] .sa-pos-terminal #posAmount{min-height:44px;text-align:center;font-size:17px;font-weight:700}
+html[data-sapay-cyan] .sa-pos-terminal #posAmountHint{font-size:10.5px;line-height:1.5}
+html[data-sapay-cyan] .sa-pos-terminal #posMethod{min-height:44px}
+html[data-sapay-cyan] .sa-pos-terminal-qr{width:110px;margin:4px auto 10px;padding:6px;background:#FFF;border-radius:8px}
+html[data-sapay-cyan] .sa-pos-terminal-qr svg{width:100%;height:auto;display:block}
+html[data-sapay-cyan] .sa-pos-machine-bottom{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:12px 5px 0;color:#98CDE9;font-size:10px;line-height:1}
+html[data-sapay-cyan] .sa-pos-machine-reader{width:min(50%,100px);height:7px;border-radius:4px;background:#01060C;border:1px solid #375875;box-shadow:inset 0 1px 3px #000}
+html[data-sapay-cyan] .sa-pos-terminal-paper{
+ position:relative;background:#F3F6F9;color:#17334A;text-align:center;padding:9px 8px;
+ width:64%;margin:13px auto -9px;box-shadow:0 4px 8px #0008;
+ display:grid;justify-items:center;gap:3px;font-size:11px;border-bottom:3px dashed #9CB1C6;
+}
+html[data-sapay-cyan] .sa-pos-terminal-paper strong{font-size:13px}
+html[data-sapay-cyan] .sa-pos-terminal-paper bdi{font-variant-numeric:tabular-nums}
+html[data-sapay-cyan] .sa-pos-terminal-paper[hidden],html[data-sapay-cyan] .sa-pos-terminal-qr[hidden]{display:none}
+html[data-sapay-cyan] #posBalances{border-top:1px solid #345B76;margin-top:17px;padding-top:4px}
+@media(max-width:360px){html[data-sapay-cyan] .sa-pos-terminal{padding:10px 8px 12px;border-radius:25px}html[data-sapay-cyan] .sa-pos-machine-screen{padding:9px}html[data-sapay-cyan] #posTerminalAmount{font-size:23px}}
+html[data-sapay-cyan] [data-view="merchant-sale"] > .sa-detail{display:none}
+html[data-sapay-cyan] .cyan-pos-machine-section{padding:10px 12px}
+html[data-sapay-cyan] .sa-pos-terminal{margin-block:5px 24px}
+html[data-sapay-cyan] #posTerminalAmount{white-space:normal;overflow-wrap:anywhere}
+html[data-sapay-cyan] .sa-pos-terminal #posAmountHint{margin-block:0}
+html[data-sapay-cyan] .sa-pos-terminal #posForm label{margin-block:0 2px}

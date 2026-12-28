@@ -68,7 +68,9 @@ w.fetch=async(url:string,opt:{method?:string}={})=>{
   assert.equal(inst.querySelector('img').getAttribute('src'),'/icons/providers/gezira.png');
   assert.ok(fs.existsSync(path.join(loc,'icons/providers/gezira.png')));
   assert.equal(d.querySelector('[data-govt="customs"] img').getAttribute('src'),'/icons/providers/customs.png');
-  assert.equal(d.querySelector('[data-view=home] .sa-home-card img').getAttribute('width'),'48');
+  assert.ok(d.querySelector('[data-view=home] .cyan-card-art'));
+  assert.ok($('cyanPlot'));
+  assert.ok(d.querySelector('[data-view=home] .sa-home-balance'));
   assert.equal(new Set([...d.querySelectorAll('[data-handoff-screen]')].map((e:any)=>e.dataset.handoffScreen)).size,20);
   d.querySelector('nav.app-nav [data-page=account]').click();
   assert.equal(d.querySelectorAll('.sa-profile-group').length,3);
