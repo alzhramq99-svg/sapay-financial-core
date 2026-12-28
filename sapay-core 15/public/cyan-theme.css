@@ -278,3 +278,14 @@ html[data-sapay-cyan] .sa-pos-terminal{margin-block:5px 24px}
 html[data-sapay-cyan] #posTerminalAmount{white-space:normal;overflow-wrap:anywhere}
 html[data-sapay-cyan] .sa-pos-terminal #posAmountHint{margin-block:0}
 html[data-sapay-cyan] .sa-pos-terminal #posForm label{margin-block:0 2px}
+
+/* History amounts must stay inside their row on narrow/English screens. */
+html[data-sapay-cyan] :is(#history,#homeHistory) .history-item{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:center}
+html[data-sapay-cyan] :is(#history,#homeHistory) .sa-history-description{min-width:0}
+html[data-sapay-cyan] .sa-history-description>div{min-width:0;overflow-wrap:anywhere}
+html[data-sapay-cyan] .sa-history-description .sa-home-history-icon{flex:none}
+html[data-sapay-cyan] :is(#history,#homeHistory) .history-amount{min-width:0;max-width:100%;justify-self:end;text-align:end}
+html[data-sapay-cyan] .history-amount bdi{white-space:normal;overflow-wrap:anywhere}
+html[data-sapay-cyan] .history-amount.neutral{color:#A7BDD4;border:0;padding:0}
+html[data-sapay-cyan] .cyan-wallet-tools{justify-content:flex-end;margin:0 0 12px}
+@media(max-width:340px){html[data-sapay-cyan] :is(#history,#homeHistory) .history-item{grid-template-columns:minmax(0,1fr) minmax(0,37%);gap:6px}}

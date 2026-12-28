@@ -1,6 +1,12 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "بيع تجريبي": "Demo sale",
+  "كهرباء": "Electricity",
+  "تحويل بين محافظك": "Between your wallets",
+  "تحويل وارد": "Incoming transfer",
+  "تحويل صادر": "Outgoing transfer",
+
   "ماكينة الدفع الإلكترونية SApay POS الافتراضية": "SApay POS virtual payment terminal",
   "استقبال الدفع التجريبي": "Receive demo payment",
   "جاهزة لاستقبال الدفع التجريبي": "Ready for demo payment",

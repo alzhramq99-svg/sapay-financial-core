@@ -578,23 +578,32 @@ function paintHistory(root, rows, emptyText) {
     return;
   }
   root.innerHTML = rows.map(row => {
-    const credit = row.type === 'DEMO_CREDIT';
-    const posting = (row.postings || []).find(p => p.side === 'CREDIT') || (row.postings || [])[0];
+    // History is for all wallets owned by this session, not just the source wallet.
+    const owned=new Set(state.wallets.map(w=>String(w.id).toLowerCase()));
+    const owns=id=>typeof id==='string'&&owned.has(id.toLowerCase());
+    const from=owns(row.metadata?.fromWalletId),to=owns(row.metadata?.toWalletId);
+    const transfer=row.type==='TRANSFER'||row.type==='EXTERNAL_TRANSFER';
+    const tone=row.type==='DEMO_CREDIT'?'credit':row.type==='DEMO_BILL'||row.type==='DEMO_POS'?'debit':
+      transfer&&from&&!to?'debit':transfer&&!from&&to?'credit':'neutral';
+    const credit=tone==='credit';
+    const posting = (row.postings || []).find(p => p.side === (tone==='debit'?'DEBIT':'CREDIT')) || (row.postings || [])[0];
     const amount = posting?.amountMinor || '—'; const currency = posting?.currency || '';
     const home = root.id === 'homeHistory';
     const stamp = row.createdAt ? new Date(row.createdAt) : null;
     const date = dateMarkup(stamp,home?'short':'full');
-    const label = Object.hasOwn(journalLabels,row.type) ? journalLabels[row.type] : 'عملية تجريبية';
+    const label = row.type==='TRANSFER'?(from&&to?'تحويل بين محافظك':credit?'تحويل وارد':tone==='debit'?'تحويل صادر':'تحويل بين محافظ'):
+      Object.hasOwn(journalLabels,row.type)?journalLabels[row.type]:'عملية تجريبية';
+    const sign=row.status==='POSTED'&&tone!=='neutral'?(credit?'+':'−'):'';
     const icon='<span class="sa-home-history-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">'+
-      (credit ? '<path d="M12 4v14m-5-5 5 5 5-5"/>' : '<path d="m6 18 12-12M8 6h10v10"/>')+'</svg></span>';
+      (tone==='neutral'?'<path d="M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4"/>':credit ? '<path d="M12 4v14m-5-5 5 5 5-5"/>' : '<path d="m6 18 12-12M8 6h10v10"/>')+'</svg></span>';
     const billProvider=!home&&row.type==='DEMO_BILL'&&typeof row.metadata?.provider==='string' ? row.metadata.provider : '';
     const detail = home ? date : [date,'<span>'+escapeHtml(row.status==='POSTED'?'مكتمل':row.status||'غير متوفر')+'</span>',
       billProvider&&'<span>'+escapeHtml(billProvider)+'</span>',
-      row.type==='DEMO_BILL'&&'<bdi dir="ltr" title="'+escapeHtml(row.id)+'">…'+escapeHtml(String(row.id).slice(-6))+'</bdi>'
+      ['DEMO_BILL','DEMO_POS'].includes(row.type)&&'<bdi dir="ltr" title="'+escapeHtml(row.id)+'">…'+escapeHtml(String(row.id).slice(-6))+'</bdi>'
     ].filter(Boolean).join(' · ');
     const reopen=!home&&transferReceiptFromRow(row)
       ? '<button class="text-btn" type="button" data-transfer-receipt="'+escapeHtml(row.id)+'">عرض الإيصال</button>' : '';
-    return `<div class="history-item"><div class="sa-history-description">${icon}<div><div class="history-title">${label}</div>${detail ? `<div class="history-meta">${detail}</div>` : ''}${reopen}</div></div><div class="history-amount ${credit ? 'credit' : 'debit'}"><bdi dir="ltr">${money(amount)} ${escapeHtml(currency)}</bdi></div></div>`;
+    return `<div class="history-item"><div class="sa-history-description">${icon}<div><div class="history-title">${label}</div>${detail ? `<div class="history-meta">${detail}</div>` : ''}${reopen}</div></div><div class="history-amount ${tone}"><bdi dir="ltr">${sign}${money(amount)} ${escapeHtml(currency)}</bdi></div></div>`;
   }).join('');
 }
 function renderHistory() {
@@ -772,7 +781,7 @@ $('actionForm').addEventListener('submit', async (event) => {
     if (confirmation) showReceipt(confirmation, confirmedDestination,walletId);
     await refreshData();
     if(state.session===session&&state.token)toast(type==='credit'?'تم شحن الرصيد التجريبي.':'تم التحويل التجريبي.','success');
-  } catch (error) { message('actionMessage', error.message);toast(error.message,'error'); }
+  } catch (error) { if(state.session===session&&state.token){message('actionMessage', error.message);toast(error.message,'error');} }
   finally { button.disabled = false; }
 });
 $('refreshBtn').addEventListener('click', refreshData);
@@ -899,7 +908,12 @@ if (state.token) {
   pages.home.append(cyanChart,quick,latest);
   if(notice) pages.home.append(notice);
   if(footer) pages.home.append(footer);
-  if(walletHeading) pages.wallets.append(walletHeading);
+  pages.wallets.innerHTML=screenTitle('محافظك','home');
+  if(walletHeading) {
+    walletHeading.classList.add('cyan-wallet-tools');
+    walletHeading.querySelector('div')?.remove?.();
+    pages.wallets.append(walletHeading);
+  }
   if(wallets) pages.wallets.append(wallets);
   pages.history.innerHTML=screenTitle('سجل المعاملات','home');
   const refresh=historyHeading?.querySelector('#refreshBtn');

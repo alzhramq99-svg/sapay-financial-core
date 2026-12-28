@@ -112,6 +112,12 @@ describe('SApay back navigation follows the screen that opened it', () => {
     link('notifications'); at('notifications'); back(); at('account');
   });
 
+  it('returns from wallets to either home or account', () => {
+    const { tab, link, back, at } = routes();
+    tab('home'); link('wallets'); at('wallets'); back(); at('home');
+    tab('account'); link('wallets'); at('wallets'); back(); at('account');
+  });
+
   it('returns through bill and government categories to the account entry point', () => {
     const { tab, link, click, back, at } = routes();
     tab('account');

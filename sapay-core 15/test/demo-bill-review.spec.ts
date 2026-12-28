@@ -291,6 +291,10 @@ async function run(lang:'ar'|'en',native=false){
     const toggle=()=>D.querySelector<HTMLButtonElement>('[data-transfer-receipt="QA-TRANSFER-125"]');
     await until(toggle,'missing posted transfer receipt action');
     assert.equal(D.querySelector('[data-transfer-receipt="QA-TRANSFER-ALIEN"]'),null);
+    const sentRow=toggle()!.closest('.history-item')!;
+    assert.match(sentRow.querySelector('.history-amount.debit')!.textContent!,/−125 SDG/);
+    assert.match(sentRow.querySelector('.history-title')!.textContent!,lang==='en'?/Outgoing transfer/:/تحويل صادر/);
+
     toggle()!.click();
     assert.equal(dialog.open,true);
     assert.match($('receiptDate').textContent!,/15\/12\/2026 00:04/);
@@ -320,6 +324,10 @@ async function run(lang:'ar'|'en',native=false){
     await until(()=>$('totalBalance').textContent!.includes('250'),'other demo login');
     go('history');
     await until(toggle,'missing incoming receipt');
+    const receivedRow=toggle()!.closest('.history-item')!;
+    assert.match(receivedRow.querySelector('.history-amount.credit')!.textContent!,/\+125 SDG/);
+    assert.match(receivedRow.querySelector('.history-title')!.textContent!,lang==='en'?/Incoming transfer/:/تحويل وارد/);
+
     toggle()!.click();
     assert.equal($('receiptReference').textContent,'QA-TRANSFER-125');
     assert.doesNotMatch($('receiptSender').textContent!,/مرسل تجريبي/);
