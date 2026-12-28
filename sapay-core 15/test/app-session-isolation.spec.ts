@@ -149,3 +149,56 @@ describe('public/app.js transfer idempotency (issue #58)', () => {
     expect(retry.init.headers['Idempotency-Key']).toBe(first.init.headers['Idempotency-Key']);
   });
 });
+
+describe('SApay retry and refresh safety', () => {
+  it('reuses an automatically generated top-up reference when the response is lost', async () => {
+    const app = loadApp();
+    await app.login('alice@example.test', 'token-alice', 'user-a');
+    await app.serveDashboard('token-alice', [{ id: WALLET_A, currency: 'SDG', balanceMinor: '5000' }]);
+    app.byId('actionType').value = 'credit';
+    app.byId('sourceWallet').value = WALLET_A;
+    app.byId('actionAmount').value = '25';
+    void app.byId('actionForm').dispatch('submit');
+    await app.flush();
+    const first = app.take('/demo/wallets/' + WALLET_A + '/credit', 'token-alice');
+    first.reject(new TypeError('Connection lost'));
+    await app.flush();
+    void app.byId('actionForm').dispatch('submit');
+    await app.flush();
+    const retry = app.take('/demo/wallets/' + WALLET_A + '/credit', 'token-alice');
+    expect(JSON.parse(retry.init.body).reference).toBe(JSON.parse(first.init.body).reference);
+    retry.resolve({status:200,body:{journalEntryId:'credit-journal',walletId:WALLET_A,amountMinor:'25',replay:true}});
+    await app.flush();
+    await app.serveDashboard('token-alice', [{id:WALLET_A,currency:'SDG',balanceMinor:'5025'}]);
+    void app.byId('actionForm').dispatch('submit');
+    await app.flush();
+    const next=app.take('/demo/wallets/'+WALLET_A+'/credit','token-alice');
+    expect(JSON.parse(next.init.body).reference).not.toBe(JSON.parse(first.init.body).reference);
+  });
+  it('does not let an older refresh overwrite a newer wallet balance', async () => {
+    const app = loadApp();
+    await app.login('alice@example.test', 'token-alice', 'user-a');
+    const old = app.take('/demo/wallets', 'token-alice');
+    void app.byId('refreshBtn').dispatch('click');
+    await app.flush();
+    await app.serveDashboard('token-alice', [{ id: WALLET_A, currency: 'SDG', balanceMinor: '5000' }]);
+    old.resolve({status:200, body:[{id:WALLET_A,currency:'SDG'}]});
+    await app.flush();
+    app.pending.find(c=>c.url.endsWith('/demo/wallets/'+WALLET_A))?.resolve({status:200,body:{id:WALLET_A,currency:'SDG',balanceMinor:'1000'}});
+    await app.flush();
+    app.pending.find(c=>c.url.endsWith('/ledger/journals'))?.resolve({status:200,body:[]});
+    await app.flush();
+    expect(app.byId('totalBalance').innerHTML).toContain('5,000');
+    expect(app.byId('totalBalance').innerHTML).not.toContain('1,000');
+  });
+  it('ignores a second login submit while the first authentication is pending', async () => {
+    const app = loadApp();
+    app.byId('email').value='alice@example.test';
+    app.byId('password').value='test-password';
+    void app.byId('authForm').dispatch('submit');
+    await app.flush();
+    void app.byId('authForm').dispatch('submit');
+    await app.flush();
+    expect(app.pending.filter(c=>c.url.endsWith('/auth/login'))).toHaveLength(1);
+  });
+});

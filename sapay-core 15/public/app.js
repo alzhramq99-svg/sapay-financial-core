@@ -62,6 +62,18 @@ function message(id, text, ok = false) { const el = $(id); el.textContent = text
 // Native Face ID is opt-in and uses iOS Keychain protected by the current biometric set.
 const biometricServer='sapay-financial-core';
 let faceIdWrite = Promise.resolve();
+let authAttempt = null;
+function setAuthBusy(busy) {
+  for (const id of ['authSubmit','faceIdLogin','loginTab','registerTab']) $(id).disabled=busy;
+}
+function beginAuth() {
+  if(authAttempt||state.token)return null;
+  const attempt={session:state.session};
+  authAttempt=attempt;setAuthBusy(true);return attempt;
+}
+function authCurrent(attempt){return authAttempt===attempt&&state.session===attempt.session;}
+function endAuth(attempt){if(authAttempt===attempt){authAttempt=null;setAuthBusy(false);}}
+
 function queueFaceIdWrite(action) {
   const result = faceIdWrite.then(action);
   faceIdWrite = result.catch(() => {});
@@ -95,20 +107,24 @@ async function initializeFaceId(){
   }
 }
 $('faceIdLogin').addEventListener('click',async()=>{
-  const button=$('faceIdLogin');button.disabled=true;
+  const attempt=beginAuth();if(!attempt)return;
+  const button=$('faceIdLogin');
   message('biometricMessage','يرجى تأكيد هويتك عبر Face ID…');
   try{
     if(!window.SApayBiometric?.isNative)throw Error('Face ID متاح في تطبيق iOS فقط.');
     const credentials=await window.SApayBiometric.getCredentials(biometricServer);
+    if(!authCurrent(attempt))return;
     const result=await api('/auth/login',{method:'POST',body:JSON.stringify({email:credentials.username,password:credentials.password})});
+    if(!authCurrent(attempt))return;
     state.token=result.accessToken;state.user=result.user;
     sessionStorage.setItem('sapay_access_token',state.token);
     await showDashboard();
   }catch(error){
+    if(!authCurrent(attempt))return;
     if(error?.code==='FACE_ID_REENROLL_REQUIRED')button.hidden=true;
     message('biometricMessage',error.message||'تعذر استخدام Face ID. استخدم كلمة المرور.');
   }
-  finally{button.disabled=false;}
+  finally{endAuth(attempt);}
 });
 initializeFaceId();
 let toastTimer;
@@ -156,15 +172,18 @@ $('togglePassword').addEventListener('click', () => {
 });
 $('authForm').addEventListener('invalid', () => message('authMessage', 'تحقق من البريد الإلكتروني وكلمة المرور ومتطلبات الحقول.'), true);
 $('authForm').addEventListener('submit', async (event) => {
-  event.preventDefault(); const button = $('authSubmit'); button.disabled = true; message('authMessage', 'جارٍ التحقق…');
+  event.preventDefault(); const attempt=beginAuth();if(!attempt)return;
+  const mode=state.authMode,email=$('email').value.trim(),password=$('password').value;
+  message('authMessage', 'جارٍ التحقق…');
   try {
-    const result = await api('/auth/' + (state.authMode === 'login' ? 'login' : 'register'), { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
+    const result = await api('/auth/' + (mode === 'login' ? 'login' : 'register'), { method: 'POST', body: JSON.stringify({ email, password }) });
+    if(!authCurrent(attempt))return;
     state.token = result.accessToken; state.user = result.user; sessionStorage.setItem('sapay_access_token', state.token);
-    const session = state.session;
+    $('password').value='';
     await showDashboard();
-    if(state.authMode==='login' && session === state.session) await enrollFaceId($('email').value.trim(),$('password').value,session);
-  } catch (error) { message('authMessage', error.message); }
-  finally { button.disabled = false; }
+    if(mode==='login' && authCurrent(attempt)) await enrollFaceId(email,password,attempt.session);
+  } catch (error) { if(authCurrent(attempt))message('authMessage', error.message); }
+  finally { endAuth(attempt); }
 });
 let recoveryScreen='login',recoveryRevision=0;
 const recoveryCooldown={forgot:0,reset:0};
@@ -254,6 +273,7 @@ function logout(show = true) {
   // an earlier) session can detect, once it resolves, that it is stale and
   // must not touch the DOM or state of whichever session is current by then.
   state.session += 1;
+  authAttempt=null;setAuthBusy(false);
   // Only an explicit, user-initiated sign-out removes the on-device Face ID
   // credential; an automatic logout (expired/invalid token) does not imply
   // the user wants Face ID disabled.
@@ -310,23 +330,26 @@ async function showDashboard() {
   $('userEmail').textContent = state.user?.email || 'حسابك التجريبي';
   await refreshData();
 }
+let latestWalletRefresh=0;
 async function refreshData() {
   // Capture which session started this refresh; if logout (or a new login)
   // happens while these requests are in flight, the generation will have
   // moved on by the time they resolve and the stale results must be dropped.
-  const session = state.session;
+  const session = state.session, request=++latestWalletRefresh;
+  const current=()=>state.session===session&&request===latestWalletRefresh;
+  ++latestJournal;
   $('homeWalletStart').hidden = true;
   $('totalBalance').classList.remove('sa-balance-empty');
   $('wallets').innerHTML = '<div class="panel loading">جارٍ تحديث المحافظ…</div>';
   if ($('homeHistory')) $('homeHistory').innerHTML = '<p class="muted">جارٍ تحديث السجل…</p>';
   try {
     const wallets = await api('/demo/wallets');
-    if (state.session !== session) return;
+    if (!current()) return;
     const detailed = await Promise.all(wallets.map(async wallet => {
       try { return await api('/demo/wallets/' + encodeURIComponent(wallet.id)); }
       catch { throw new Error('تعذر تحديث رصيد المحفظة. حاول مرة أخرى.'); }
     }));
-    if (state.session !== session) return;
+    if (!current()) return;
     state.wallets = detailed;
     renderWallets();
     const totals = {};
@@ -336,7 +359,7 @@ async function refreshData() {
     $('totalBalance').innerHTML = Object.keys(totals).length ? Object.entries(totals).map(([currency, value]) => `<span class="total-currency" dir="ltr"><b>${money(value)}</b> <small>${escapeHtml(currency)}</small></span>`).join('<span class="total-separator">·</span>') : 'لا توجد محافظ بعد';
     await loadHistory(session);
   } catch (error) {
-    if (state.session !== session) return;
+    if (!current()) return;
     state.wallets = [];
     $('totalBalance').classList.add('sa-balance-empty');
     $('homeWalletStart').hidden = true;
@@ -746,15 +769,30 @@ function paintTransferReview() {
 }
 $('actionForm').addEventListener('input',paintTransferReview);
 $('actionForm').addEventListener('change',paintTransferReview);
+const pendingCredits=new Map();
 $('actionForm').addEventListener('submit', async (event) => {
-  event.preventDefault(); const type = $('actionType').value; const walletId = $('sourceWallet').value; const amount = $('actionAmount').value;
+  event.preventDefault(); if($('actionSubmit').disabled||!state.token)return; const type = $('actionType').value; const walletId = $('sourceWallet').value; const amount = $('actionAmount').value;
   if (!/^[1-9][0-9]*$/.test(amount)) { message('actionMessage','أدخل مبلغًا صحيحًا أكبر من صفر.'); return; }
   const session=state.session; let confirmation; let confirmedDestination;
   const button = $('actionSubmit'); button.disabled = true; message('actionMessage','جارٍ تنفيذ العملية التجريبية…');
   try {
     if (type === 'credit') {
-      const reference = $('creditReference').value.trim() || ('demo-' + crypto.randomUUID());
-      await api('/demo/wallets/' + encodeURIComponent(walletId) + '/credit', { method:'POST', body:JSON.stringify({ amountMinor:amount, reference }) });
+      const signature=walletId+'|'+amount;
+      const entered=$('creditReference').value.trim();
+      let reference=entered||pendingCredits.get(signature);
+      if(!reference){
+        if(pendingCredits.size>=40)throw new Error('راجع العمليات المعلّقة قبل بدء عملية جديدة.');
+        reference='demo-'+crypto.randomUUID();pendingCredits.set(signature,reference);
+      }
+      try{
+        const result=await api('/demo/wallets/' + encodeURIComponent(walletId) + '/credit', { method:'POST', body:JSON.stringify({ amountMinor:amount, reference }) });
+        if(typeof result?.journalEntryId!=='string'||!result.journalEntryId||result.amountMinor!==amount||result.walletId!==walletId)
+          throw new Error('تعذّر تأكيد الشحن. أعد المحاولة بنفس البيانات.');
+        if(pendingCredits.get(signature)===reference)pendingCredits.delete(signature);
+      }catch(error){
+        if(error.status>=400&&error.status<500&&![408,409,429].includes(error.status)&&pendingCredits.get(signature)===reference)pendingCredits.delete(signature);
+        throw error;
+      }
     } else {
       const destination = $('destinationWallet').value.trim().replace(/^ID\s*:\s*/i, '').trim();
       const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
