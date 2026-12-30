@@ -1015,7 +1015,7 @@ if (state.token) {
   const modalScreens={receipt:'receiptDialog','transfer-review':'actionDialog',auth:'authView'};
   const numbers=Object.fromEntries(orderedScreens.map(([key],index)=>[key,String(index+1).padStart(2,'0')]));
   Object.entries(modalScreens).forEach(([key,id])=>{$(id).dataset.handoffScreen=numbers[key];});
-  const definitions=[...orderedScreens.filter(([key])=>!Object.hasOwn(modalScreens,key)),['wallets','محافظي'],['wallet-statement','كشف حساب المحفظة'],['receive','استقبال تجريبي'],['bill-detail','محاكاة الفاتورة'],['government-detail','محاكاة الخدمة'],['merchant-sale','نقطة البيع التجريبية'],['merchant-statement','كشف حساب التاجر'],['merchant-profile','ملف التاجر التجريبي'],['edit-profile','تعديل الملف الشخصي'],['bank-accounts','إدارة الحسابات المصرفية'],['beneficiaries','إدارة المستفيدين'],['bank-request','طلب حساب بنكي'],['electric-meters','عدادات الكهرباء'],['locations','محدد المواقع'],['exchange-rates','أسعار صرف العملات'],['demo-terms','الشروط والأحكام'],['about','نبذة عن SApay']];
+  const definitions=[...orderedScreens.filter(([key])=>!Object.hasOwn(modalScreens,key)),['wallets','محافظي'],['wallet-statement','كشف حساب المحفظة'],['receive','استقبال تجريبي'],['bill-detail','محاكاة الفاتورة'],['government-detail','محاكاة الخدمة'],['merchant-sale','نقطة البيع التجريبية'],['merchant-statement','كشف حساب التاجر'],['merchant-profile','ملف التاجر التجريبي'],['edit-profile','تعديل الملف الشخصي'],['bank-accounts','إدارة الحسابات المصرفية'],['beneficiaries','إدارة المستفيدين'],['bank-request','طلب حساب بنكي'],['electric-meters','عدادات الكهرباء'],['locations','محدد المواقع'],['exchange-rates','أسعار صرف العملات'],['demo-terms','الشروط والأحكام'],['about','نبذة عن SApay'],['advanced-services','خدمات متقدمة'],['payment-request','طلب الأموال'],['cash-preview','السحب بدون بطاقة'],['saved-billers','الفواتير المفضلة'],['scheduled-payments','جدولة المدفوعات'],['spending-analysis','تحليل الإنفاق والميزانية'],['card-controls','التحكم بالبطاقات'],['service-requests','الاعتراضات والطلبات']];
   const navPaths = {
     home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
     history: '<path d="M6 6h12M6 12h12M6 18h8"/>',
@@ -1496,7 +1496,7 @@ if (state.token) {
   });
   pages.services.innerHTML=screenTitle('دفع الفواتير','home')+
     '<div class="service-grid sa-service-grid" aria-label="فئات الفواتير">'+
-      billTiles.map(([key,label])=>serviceTile(key==='government'?'data-go="government"':'data-bill="'+key+'"',key,label)).join('')+serviceTile('data-go="transfers" data-cyan-bank','bank','البنوك')+'</div>'+
+      billTiles.map(([key,label])=>serviceTile(key==='government'?'data-go="government"':'data-bill="'+key+'"',key,label)).join('')+serviceTile('data-go="transfers" data-cyan-bank','bank','البنوك')+serviceTile('data-go="advanced-services"','all','خدمات متقدمة')+'</div>'+
     '<p class="sa-detail sa-test-caption">الخصم من رصيد المحاكاة فقط. لا تُرسل أموال حقيقية إلى أي جهة.</p>';
   pages['bill-detail'].innerHTML=screenTitle('دفع الفواتير','services')+
     '<div id="billSimulationSlot"></div><details class="sa-ref-directory"><summary>دليل الجهات</summary><div class="service-directory">'+
@@ -2183,7 +2183,7 @@ if (state.token) {
     '<section class="sa-card sa-reference-person"><span class="account-icon">'+profileIcon+'</span>'+
     '<div><h3 class="sa-title">حسابك التجريبي</h3><p id="accountEmail" dir="ltr">—</p></div></section>'+
     '<div aria-label="خيارات الملف الشخصي">'+
-    accountGroup('المحافظ والمدفوعات',accountLink('المحافظ','wallets')+accountLink('استقبال تجريبي','receive')+accountLink('تحويل الأموال','transfers')+accountLink('كشف حساب المحفظة','wallet-statement')+accountLink('دفع الفواتير','services'))+
+    accountGroup('المحافظ والمدفوعات',accountLink('المحافظ','wallets')+accountLink('استقبال تجريبي','receive')+accountLink('تحويل الأموال','transfers')+accountLink('كشف حساب المحفظة','wallet-statement')+accountLink('دفع الفواتير','services')+accountLink('خدمات متقدمة','advanced-services'))+
     accountGroup('خدمات التاجر',accountLink('ملف التاجر التجريبي','merchant-profile')+accountLink('نقطة البيع التجريبية','merchant-sale')+accountLink('كشف حساب التاجر','merchant-statement'))+
     accountGroup('البطاقة والهوية والتقارير',accountLink('البطاقات','cards')+accountLink('بطاقة العميل','customer-card')+accountLink('الهوية الرقمية','digital-id')+accountLink('ملخص الحساب','profile-stats')+accountLink('تفاصيل الإحصاءات','statistics')+accountLink('التقرير الشهري','monthly-stats')+accountLink('ملخص السوق','market')+accountLink('العروض المميزة','offers'))+
     accountGroup('الإعدادات والمساعدة',accountLink('الإشعارات','notifications')+accountLink('الإعدادات','settings')+'<a href="/privacy.html">سياسة الخصوصية '+rowIcon+'</a>'+accountLink('الدعم والمساعدة','support'))+
@@ -2209,7 +2209,7 @@ if (state.token) {
     settingLink('الإشعارات','notifications')+
     '<a class="setting-row" href="/privacy.html"><b>سياسة الخصوصية</b>'+rowIcon+'</a>'+
     '<details class="sa-setting-disclosure" open><summary class="setting-row"><b>الأمان</b>'+rowIcon+'</summary><p>لا تشارك كلمة المرور أو رموز الدخول.</p><div class="setting-row"><b>تسجيل الدخول البيومتري (Face ID)</b><span id="faceIdSettingsStatus" role="status">—</span></div><button type="button" class="setting-row" id="faceIdSettingsAction" disabled>إدارة Face ID</button><button type="button" class="setting-row" id="settingsBalanceVisibility" aria-pressed="false"><b>إخفاء إجمالي الرصيد في الرئيسية</b><span id="settingsBalanceState">—</span></button></details>'+
-    settingLink('إدارة الحسابات المصرفية','bank-accounts')+settingLink('إدارة المستفيدين','beneficiaries')+settingLink('طلب حساب بنكي','bank-request')+settingLink('عدادات الكهرباء','electric-meters')+settingLink('محدد المواقع','locations')+settingLink('أسعار صرف العملات','exchange-rates')+
+    settingLink('إدارة الحسابات المصرفية','bank-accounts')+settingLink('إدارة المستفيدين','beneficiaries')+settingLink('طلب حساب بنكي','bank-request')+settingLink('عدادات الكهرباء','electric-meters')+settingLink('محدد المواقع','locations')+settingLink('أسعار صرف العملات','exchange-rates')+settingLink('خدمات متقدمة','advanced-services')+
     settingInfo('الدفع التلقائي','غير متاح')+
     settingInfo('حدود التحويل','غير محدد في المعاينة')+
     settingLink('الدعم والمساعدة','support')+
@@ -2312,6 +2312,91 @@ if (state.token) {
   const renderSettingsExtra=key=>{if(key==='edit-profile')extGet('demoProfileAlias').value=profileAlias;if(key==='bank-accounts')renderBanks();if(key==='electric-meters')renderMeters();if(key==='beneficiaries')renderBeneficiaries();if(key==='locations')renderLocation();if(key==='bank-request'){demoRequest=null;extGet('demoRequestResult').replaceChildren();}if(key==='exchange-rates')extGet('demoFxResult').textContent='';};
   root.addEventListener('sapay:data',()=>{if(root.dataset.currentPage==='beneficiaries')renderBeneficiaries();});
   root.addEventListener('sapay:logout',()=>{profileAlias='';demoBanks=[];demoBeneficiaries=[];demoMeters=[];demoRequest=null;applyAlias();['demoProfileAlias','demoFxAmount','demoFxRate'].forEach(id=>extGet(id).value='');['demoProfileStatus','demoRequestResult','demoFxResult','demoLocationResult'].forEach(id=>extGet(id).replaceChildren());renderBanks();renderMeters();renderBeneficiaries();});
+
+  // Competitive feature rehearsal: no live cash-out, provider contact or
+  // background execution. Keep sample requests local to this login session.
+  const advancedRoutes=['advanced-services','payment-request','cash-preview','saved-billers','scheduled-payments','spending-analysis','card-controls','service-requests'];
+  const adv=(key,title,copy,body)=>{pages[key].innerHTML=screenTitle(title,key==='advanced-services'?'account':'advanced-services')+extPanel(title,copy,body);};
+  const advancedGet=id=>$(id)||advancedRoutes.map(key=>pages[key].querySelector('#'+id)).find(Boolean);
+  const advancedMenu=[['payment-request','طلب الأموال'],['cash-preview','السحب بدون بطاقة'],['saved-billers','الفواتير المفضلة'],['scheduled-payments','جدولة المدفوعات'],['spending-analysis','تحليل الإنفاق والميزانية'],['card-controls','التحكم بالبطاقات'],['service-requests','الاعتراضات والطلبات']];
+  adv('advanced-services','خدمات متقدمة','أدوات لإدارة المحفظة التجريبية. لا يوجد تنفيذ مصرفي فعلي.',
+    '<div class="account-links">'+advancedMenu.map(([key,label])=>'<button type="button" data-go="'+key+'">'+label+' '+rowIcon+'</button>').join('')+'</div>');
+  const amountControl=id=>'<label for="'+id+'">المبلغ الافتراضي</label><input id="'+id+'" inputmode="numeric" pattern="[1-9][0-9]{0,11}" maxlength="12" required>';
+  const positive=value=>/^[1-9][0-9]{0,11}$/.test(value);
+  const currentOwn=()=>state.token&&!journalPending&&!journalError?state.wallets.filter(w=>w.status==='ACTIVE'&&typeof w.id==='string'):[];
+  const sdgOwn=()=>currentOwn().filter(w=>w.currency==='SDG'&&/^\d+$/.test(w.balanceMinor));
+  const optionsWallet=(id,wallets)=>{const el=advancedGet(id),previous=el.value;el.replaceChildren(...wallets.map(w=>new Option('…'+w.id.slice(-6)+' · '+money(w.balanceMinor)+' '+w.currency,w.id)));el.disabled=!wallets.length;if(wallets.some(w=>w.id===previous))el.value=previous;};
+  const clear=(id)=>advancedGet(id).replaceChildren();
+  const field=(id,v)=>{advancedGet(id).textContent=localized(v);};
+  const sessionRef=(kind)=>'DEMO-'+kind+'-'+crypto.randomUUID();
+  const sampleCard=(text,reference)=>'<div class="sa-card sa-advanced-result"><p>'+escapeHtml(text)+'</p><bdi dir="ltr" class="sa-statement-ref">'+escapeHtml(reference)+'</bdi></div>';
+  let moneyRequest=null,cashVoucher=null,billers=[],schedules=[],supportCases=[],cardSettings={visa:{},mastercard:{}},budget=null;
+  adv('payment-request','طلب الأموال','إنشاء طلب محلي بمبلغ ورمز QR تجريبي؛ لا يُرسل الطلب إلى أحد ولا يُخصم رصيد.',
+    '<form id="advancedRequestForm"><label for="advancedRequestWallet">محفظة الاستقبال</label><select id="advancedRequestWallet"></select>'+amountControl('advancedRequestAmount')+'<button id="advancedRequestCreate" class="primary full" type="submit">إنشاء طلب تجريبي</button></form><div id="advancedRequestResult" aria-live="polite"></div>');
+  const renderRequest=()=>{optionsWallet('advancedRequestWallet',currentOwn());advancedGet('advancedRequestCreate').disabled=advancedGet('advancedRequestWallet').disabled;};
+  const cancelMoneyRequest=()=>{moneyRequest=null;clear('advancedRequestResult');};
+  advancedGet('advancedRequestForm').addEventListener('input',cancelMoneyRequest);
+  advancedGet('advancedRequestForm').addEventListener('submit',e=>{
+    e.preventDefault();const wallet=currentOwn().find(w=>w.id===advancedGet('advancedRequestWallet').value),amount=advancedGet('advancedRequestAmount').value.trim();if(!wallet||!positive(amount)){field('advancedRequestResult','اختر محفظة ومبلغًا صحيحًا.');return;}
+    const ref=sessionRef('REQUEST');moneyRequest={ref,session:state.session,walletId:wallet.id,amount,currency:wallet.currency};
+    const box=advancedGet('advancedRequestResult');box.innerHTML=sampleCard(localized('طلب محلي فقط')+' · '+money(amount)+' '+wallet.currency,ref)+'<div id="advancedRequestQr" class="sa-pos-qr" role="img" aria-label="رمز طلب تجريبي" hidden></div><button id="advancedRequestCancel" type="button" class="outline-btn full">إلغاء الطلب</button>';
+    const qr=box.querySelector('#advancedRequestQr');
+    if(typeof window.qrcode==='function'){try{const code=window.qrcode(0,'M');code.addData('SAPAY-DEMO-REQUEST:'+wallet.id+':'+amount+':'+wallet.currency+':'+ref);code.make();qr.innerHTML=code.createSvgTag({cellSize:1,margin:4,scalable:true,title:'رمز طلب تجريبي'});qr.hidden=false;}catch{}}
+    box.querySelector('#advancedRequestCancel').addEventListener('click',cancelMoneyRequest,{once:true});
+  });
+  adv('cash-preview','السحب بدون بطاقة','محاكاة تعليمية للسحب من محفظة SDG فقط؛ لا يصدر رمز صراف أو OTP حقيقي ولا يخصم الرصيد.',
+    '<form id="advancedCashForm"><label for="advancedCashWallet">محفظة السحب</label><select id="advancedCashWallet"></select>'+amountControl('advancedCashAmount')+'<button id="advancedCashReview" class="primary full" type="submit">مراجعة السحب التجريبي</button></form><div id="advancedCashResult" aria-live="polite"></div>');
+  const renderCash=()=>{optionsWallet('advancedCashWallet',sdgOwn());advancedGet('advancedCashReview').disabled=advancedGet('advancedCashWallet').disabled;};
+  const cancelCash=()=>{cashVoucher=null;clear('advancedCashResult');};
+  advancedGet('advancedCashForm').addEventListener('input',cancelCash);
+  advancedGet('advancedCashForm').addEventListener('submit',e=>{
+    e.preventDefault();const w=sdgOwn().find(x=>x.id===advancedGet('advancedCashWallet').value),amount=advancedGet('advancedCashAmount').value.trim();if(!w||!positive(amount)||BigInt(amount)>BigInt(w.balanceMinor)){field('advancedCashResult','اختر مبلغًا صحيحًا ضمن رصيد المحاكاة.');return;}
+    const voucher={walletId:w.id,amount,session:state.session};cashVoucher=voucher;const box=advancedGet('advancedCashResult');box.innerHTML='<p>'+localized('المبلغ الافتراضي')+' · <bdi dir="ltr">'+money(amount)+' SDG</bdi></p><p class="sa-detail">لن يُخصم أي مبلغ.</p><button class="primary full" type="button">تأكيد المعاينة</button><button class="outline-btn full" type="button">إلغاء</button>';
+    box.querySelector('.outline-btn').addEventListener('click',cancelCash,{once:true});box.querySelector('.primary').addEventListener('click',()=>{const fresh=sdgOwn().find(x=>x.id===voucher.walletId);if(cashVoucher!==voucher||state.session!==voucher.session||!fresh||BigInt(amount)>BigInt(fresh.balanceMinor))return;cashVoucher=null;box.innerHTML=sampleCard(localized('مرجع معاينة لا يعمل في أي صراف'),sessionRef('CASH'))+'<button class="outline-btn full" type="button">إنهاء المعاينة</button>';box.querySelector('button').addEventListener('click',cancelCash,{once:true});},{once:true});
+  });
+  const billerKinds=Object.keys(demoBillKinds);
+  const billerPicker=id=>'<label for="'+id+'Kind">نوع الخدمة</label><select id="'+id+'Kind">'+billerKinds.map(k=>'<option value="'+k+'">'+demoBillKinds[k]+'</option>').join('')+'</select><label for="'+id+'Provider">الجهة أو الخدمة التجريبية</label><select id="'+id+'Provider"></select>';
+  function populateBiller(id){const key=advancedGet(id+'Kind').value;const el=advancedGet(id+'Provider');el.replaceChildren(...(simOptions[key]||[]).map(x=>new Option(x,x)));}
+  const chosenBiller=id=>{const kind=advancedGet(id+'Kind').value,provider=advancedGet(id+'Provider').value;return billerKinds.includes(kind)&&simOptions[kind]?.includes(provider)?{kind,provider}:null;};
+  const openBiller=(item)=>{if(!state.token||!item||!simOptions[item.kind]?.includes(item.provider))return;paintSimulation(item.kind,item.provider);go(item.kind==='government'?'government-detail':'bill-detail');if(item.amount)simAmount.value=item.amount;};
+  const rowFor=(box,title,action,remove)=>{const row=document.createElement('div');row.className='sa-settings-managed-row';const b=document.createElement('strong');b.textContent=title;row.append(b);if(action){const button=document.createElement('button');button.className='outline-btn';button.type='button';button.textContent=localized('فتح');button.addEventListener('click',()=>{if(state.token)action();});row.append(button);}if(remove){const button=document.createElement('button');button.type='button';button.className='outline-btn';button.textContent=localized('إزالة');button.addEventListener('click',()=>{if(state.token)remove();});row.append(button);}box.append(row);};
+  const emptyList=box=>{const p=document.createElement('p');p.className='sa-detail';p.textContent=localized('لا توجد عناصر محفوظة في هذه الجلسة.');box.append(p);};
+  adv('saved-billers','الفواتير المفضلة','احفظ الجهات المدعومة تجريبيًا وافتح نموذج الفاتورة بسرعة، دون تنفيذ الخصم تلقائيًا.',
+    '<form id="advancedBillerForm">'+billerPicker('advancedBiller')+'<button class="primary full" type="submit">حفظ الجهة</button></form><div id="advancedBillerList" class="sa-settings-managed-list" aria-live="polite"></div>');
+  function renderBillers(){const box=advancedGet('advancedBillerList');box.replaceChildren();if(!billers.length)emptyList(box);billers.forEach(item=>rowFor(box,localized(demoBillKinds[item.kind])+' · '+localized(item.provider),()=>openBiller(item),()=>{billers=billers.filter(x=>x!==item);renderBillers();}));}
+  advancedGet('advancedBillerKind').addEventListener('change',()=>populateBiller('advancedBiller'));
+  advancedGet('advancedBillerForm').addEventListener('submit',e=>{e.preventDefault();const item=chosenBiller('advancedBiller');if(state.token&&item&&billers.length<20&&!billers.some(x=>x.kind===item.kind&&x.provider===item.provider)){billers.push(item);renderBillers();}});
+  adv('scheduled-payments','جدولة المدفوعات','خطة محلية للجلسة فقط؛ لا تعمل في الخلفية ولا تدفع تلقائيًا، ويمكن فتح الفاتورة يدويًا.',
+    '<form id="advancedScheduleForm">'+billerPicker('advancedSchedule')+amountControl('advancedScheduleAmount')+'<label for="advancedScheduleDate">تاريخ الاستحقاق</label><input id="advancedScheduleDate" type="date" required><button class="primary full" type="submit">إضافة خطة دفع</button><p id="advancedScheduleStatus" class="sa-detail" role="status"></p></form><div id="advancedScheduleList" class="sa-settings-managed-list" aria-live="polite"></div>');
+  function renderSchedules(){const box=advancedGet('advancedScheduleList');box.replaceChildren();if(!schedules.length)emptyList(box);schedules.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(item=>rowFor(box,item.date+' · '+localized(item.provider)+' · '+money(item.amount)+' SDG',()=>openBiller(item),()=>{schedules=schedules.filter(x=>x!==item);renderSchedules();}));}
+  advancedGet('advancedScheduleKind').addEventListener('change',()=>populateBiller('advancedSchedule'));
+  advancedGet('advancedScheduleForm').addEventListener('submit',e=>{e.preventDefault();const item=chosenBiller('advancedSchedule'),amount=advancedGet('advancedScheduleAmount').value.trim(),date=advancedGet('advancedScheduleDate').value;if(!state.token||!item||!positive(amount)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<posDay(new Date())){field('advancedScheduleStatus','أدخل مبلغًا وتاريخ استحقاق صحيحين.');return;}if(schedules.length>=20){field('advancedScheduleStatus','بلغت الحد التجريبي للقائمة.');return;}if(!schedules.some(x=>x.kind===item.kind&&x.provider===item.provider&&x.amount===amount&&x.date===date))schedules.push({...item,amount,date});renderSchedules();field('advancedScheduleStatus','حُفظ للجلسة فقط.');});
+  adv('spending-analysis','تحليل الإنفاق والميزانية','تحليل الفواتير ومبيعات نقطة البيع المسجلة من محافظ SDG. لا يشمل الشحن والتحويلات. الميزانية مؤشر محلي وليست حدًا مصرفيًا.',
+    '<label for="advancedSpendMonth">الشهر</label><input id="advancedSpendMonth" type="month"><form id="advancedBudgetForm"><label for="advancedBudget">ميزانية شهرية (SDG)</label><input id="advancedBudget" inputmode="numeric" pattern="[1-9][0-9]{0,11}" maxlength="12" required><button class="primary full" type="submit">حفظ الميزانية التجريبية</button></form><div id="advancedSpendResult" aria-live="polite"></div>');
+  function renderSpend(){const box=advancedGet('advancedSpendResult');box.replaceChildren();if(!state.token||journalPending||journalError){field('advancedSpendResult','السجل غير متاح حاليًا.');return;}const monthInput=advancedGet('advancedSpendMonth');if(!monthInput.value)monthInput.value=posDay(new Date()).slice(0,7);const month=monthInput.value;if(!/^\d{4}-\d{2}$/.test(month))return;
+    const wallets=state.wallets.filter(w=>w.currency==='SDG');const categories=new Map();let total=0n,partial=false;
+    for(const row of journalRows){if(row.status!=='POSTED'||!Number.isFinite(Date.parse(row.createdAt))||posDay(row.createdAt).slice(0,7)!==month)continue;const m=row.metadata||{};if(!['DEMO_BILL','DEMO_POS'].includes(row.type))continue;const w=wallets.find(x=>x.id===m.walletId);if(!w)continue;const movement=walletMovement(row,w);if(movement===null){partial=true;continue;}if(movement>=0n)continue;const key=row.type==='DEMO_POS'?'نقطة البيع التجريبية':demoBillKinds[m.kind]||'فواتير';const n=-movement;categories.set(key,(categories.get(key)||0n)+n);total+=n;}
+    box.innerHTML='<dl class="sa-facts sa-receipt-ledger"><div><dt>إجمالي المصروفات المسجلة</dt><dd dir="ltr">'+money(total)+' SDG</dd></div>'+[...categories].map(([k,v])=>'<div><dt>'+escapeHtml(localized(k))+'</dt><dd dir="ltr">'+money(v)+' SDG</dd></div>').join('')+'</dl>';
+    if(budget&&budget.month===month){const remaining=budget.amount-total;box.innerHTML+='<p class="sa-detail">'+localized('الميزانية التجريبية')+' · <bdi dir="ltr">'+money(budget.amount)+' SDG</bdi></p><p>'+localized(remaining>=0n?'المتبقي من الميزانية':'تجاوز الميزانية')+' · <bdi dir="ltr">'+money(remaining>=0n?remaining:-remaining)+' SDG</bdi></p>';}
+    if(partial)box.innerHTML+='<p class="sa-detail">توجد عمليات غير مكتملة التفاصيل، والمجاميع جزئية.</p>';
+  }
+  advancedGet('advancedSpendMonth').addEventListener('change',renderSpend);
+  advancedGet('advancedBudgetForm').addEventListener('submit',e=>{e.preventDefault();const amount=advancedGet('advancedBudget').value.trim(),month=advancedGet('advancedSpendMonth').value;if(state.token&&!journalPending&&!journalError&&positive(amount)&&/^\d{4}-\d{2}$/.test(month)){budget={month,amount:BigInt(amount)};renderSpend();}});
+  adv('card-controls','التحكم بالبطاقات','إعدادات لنموذج البطاقة فقط. لا تُصدر بطاقة ولا تؤثر هذه الخيارات على بطاقة أو معاملة حقيقية.',
+    '<label for="advancedCardKind">نوع النموذج</label><select id="advancedCardKind"><option value="visa">Visa</option><option value="mastercard">Mastercard</option></select><div id="advancedCardOptions" class="settings-list"></div>');
+  const controls=[['online','المشتريات عبر الإنترنت'],['international','الاستخدام الدولي'],['cash','السحب من الصراف'],['contactless','الدفع اللاتلامسي']];
+  function renderControls(){const key=advancedGet('advancedCardKind').value,box=advancedGet('advancedCardOptions');box.replaceChildren();if(!state.token||!Object.hasOwn(cardSettings,key))return;for(const [id,label] of controls){const btn=document.createElement('button');btn.type='button';btn.className='setting-row';btn.setAttribute('aria-pressed',String(Boolean(cardSettings[key][id])));const name=document.createElement('b');name.textContent=localized(label);const value=document.createElement('span');value.textContent=localized(cardSettings[key][id]?'مفعّل في النموذج':'معطّل في النموذج');btn.append(name,value);btn.addEventListener('click',()=>{if(!state.token)return;cardSettings[key][id]=!cardSettings[key][id];renderControls();});box.append(btn);}}
+  advancedGet('advancedCardKind').addEventListener('change',renderControls);
+  adv('service-requests','الاعتراضات والطلبات','اختر عملية من سجلك التجريبي وأنشئ طلب مراجعة محليًا. لا يُرسل الاعتراض ولا يُعاد المال.',
+    '<form id="advancedCaseForm"><label for="advancedCaseTxn">مرجع العملية التجريبية</label><select id="advancedCaseTxn"></select><label for="advancedCaseReason">سبب الطلب</label><select id="advancedCaseReason"><option value="wrong">تحويل خاطئ</option><option value="duplicate">عملية مكررة محتملة</option><option value="other">مراجعة عملية</option></select><button id="advancedCaseCreate" class="primary full" type="submit">إنشاء طلب مراجعة</button></form><div id="advancedCaseList" class="sa-settings-managed-list" aria-live="polite"></div>');
+  const reasons={wrong:'تحويل خاطئ',duplicate:'عملية مكررة محتملة',other:'مراجعة عملية'};
+  const ownRows=()=>state.token&&!journalPending&&!journalError?journalRows.filter(row=>row.status==='POSTED'&&typeof row.id==='string'&&historyWalletIds(row).some(id=>state.wallets.some(w=>w.id.toLowerCase()===id))):[];
+  function renderCases(){const select=advancedGet('advancedCaseTxn'),prior=select.value,rows=ownRows();select.replaceChildren(...rows.map(row=>new Option(localized(journalLabels[row.type]||'عملية تجريبية')+' · …'+row.id.slice(-6),row.id)));if(rows.some(row=>row.id===prior))select.value=prior;select.disabled=!rows.length;advancedGet('advancedCaseCreate').disabled=!rows.length;
+    const box=advancedGet('advancedCaseList');box.replaceChildren();if(!supportCases.length)emptyList(box);supportCases.forEach(item=>rowFor(box,localized(reasons[item.reason])+' · …'+item.transaction.slice(-6)+' · '+localized('محفوظ محليًا فقط')+' · …'+item.reference.slice(-6),null,()=>{supportCases=supportCases.filter(x=>x!==item);renderCases();}));}
+  advancedGet('advancedCaseForm').addEventListener('submit',e=>{e.preventDefault();const row=ownRows().find(r=>r.id===advancedGet('advancedCaseTxn').value),reason=advancedGet('advancedCaseReason').value;if(!row||!Object.hasOwn(reasons,reason)||supportCases.length>=20||supportCases.some(x=>x.transaction===row.id&&x.reason===reason))return;supportCases.push({transaction:row.id,reason,reference:sessionRef('CASE')});renderCases();});
+  const renderAdvanced=key=>{if(key==='payment-request')renderRequest();if(key==='cash-preview')renderCash();if(key==='saved-billers'){populateBiller('advancedBiller');renderBillers();}if(key==='scheduled-payments'){populateBiller('advancedSchedule');advancedGet('advancedScheduleDate').min=posDay(new Date());renderSchedules();}if(key==='spending-analysis')renderSpend();if(key==='card-controls')renderControls();if(key==='service-requests')renderCases();};
+  root.addEventListener('sapay:data',()=>{const page=root.dataset.currentPage;if(['payment-request','cash-preview','spending-analysis','service-requests'].includes(page)){if(page==='payment-request')cancelMoneyRequest();if(page==='cash-preview')cancelCash();renderAdvanced(page);}});
+  root.addEventListener('sapay:logout',()=>{moneyRequest=null;cashVoucher=null;billers=[];schedules=[];supportCases=[];budget=null;cardSettings={visa:{},mastercard:{}};for(const id of ['advancedRequestResult','advancedCashResult','advancedBillerList','advancedScheduleList','advancedScheduleStatus','advancedSpendResult','advancedCardOptions','advancedCaseList'])clear(id);for(const id of ['advancedRequestWallet','advancedCashWallet','advancedCaseTxn']){clear(id);advancedGet(id).disabled=true;}for(const id of ['advancedRequestAmount','advancedCashAmount','advancedScheduleAmount','advancedScheduleDate','advancedSpendMonth','advancedBudget'])advancedGet(id).value='';});
 
   // Remaining handoff pages. Do not infer rates, KYC, payment availability, or private
   // identities from mockup art. Use only existing, authenticated demo data.
@@ -2631,6 +2716,8 @@ if (state.token) {
     definitions.forEach(([name])=>pages[name].classList.toggle('active',name===key));
     if(key!==previous&&previous==='digital-id')clearIdentityDemo();
     if(key!==previous&&previous==='merchant-profile'&&merchantDraft)clearMerchantDraft();
+    if(key!==previous&&previous==='payment-request')cancelMoneyRequest();
+    if(key!==previous&&previous==='cash-preview')cancelCash();
     if(key!==previous&&previous==='bank-request'){demoRequest=null;extGet('demoRequestResult').replaceChildren();}
     if(key==='merchant-profile'&&!merchantSaved&&!merchantDraft)clearMerchantDraft();
     if(key!==root.dataset.currentPage){clearPosWebA4();if(posQrDialog.open)posQrDialog.close();}
@@ -2640,7 +2727,7 @@ if (state.token) {
     if(key==='wallet-statement')renderWalletStatement();
     if(key==='merchant-sale')renderPosBalances();
     if(key==='merchant-statement')renderMerchantStatement();
-    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||settingsExtraRoutes.includes(key)||['cards','history','account','receive','wallet-statement','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement','merchant-profile'].includes(key)));
+    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||settingsExtraRoutes.includes(key)||advancedRoutes.includes(key)||['cards','history','account','receive','wallet-statement','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement','merchant-profile'].includes(key)));
     const mainPages=['home','cards','history','account'];
     const activeKey=mainPages.includes(key)?key:backPath.find(k=>mainPages.includes(k))||(['transfers','receive','notifications'].includes(key)?'home':'account');
     document.querySelectorAll('.app-nav [data-page],.sa-dialog-nav [data-page]').forEach(button=>{
@@ -2654,6 +2741,7 @@ if (state.token) {
     if(dynamicPages.includes(key)) paintExpanded(key);
     if(key==='account') $('accountEmail').textContent=state.user?.email||'حسابك التجريبي';
     if(settingsExtraRoutes.includes(key))renderSettingsExtra(key);
+    if(advancedRoutes.includes(key))renderAdvanced(key);
     if(key==='settings'){ $('settingsAppearance').textContent=document.documentElement.dataset.theme==='dark'?'داكن':'فاتح';syncVisibility();void paintSecurityStatus();}
     window.scrollTo(0,0);
     pages[key].querySelector('.sa-ref-heading h2')?.focus({preventScroll:true});

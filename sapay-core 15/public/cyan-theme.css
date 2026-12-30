@@ -406,3 +406,10 @@ html[data-sapay-cyan] .sa-settings-about{display:grid;justify-items:center;text-
 html[data-sapay-cyan] .sa-settings-about img{border-radius:50%}
 html[data-sapay-cyan][data-sapay-reduced-glow] :is(.sa-home-balance,.sa-card-design,.cyan-quick-icon,.app-nav .nav-item){box-shadow:none!important}
 html[data-sapay-cyan][data-sapay-reduced-glow] :is(.cyan-line,.cyan-quick-icon svg,.app-nav svg){filter:none!important}
+
+html[data-sapay-cyan] .sa-advanced-result{display:grid;gap:10px;padding:12px;margin-block:10px;border:1px solid var(--sa-card-border);overflow-wrap:anywhere}
+html[data-sapay-cyan] .sa-advanced-result p{margin:0}
+html[data-sapay-cyan] #advancedRequestQr{width:min(210px,100%);margin:12px auto}
+html[data-sapay-cyan] #advancedCardOptions .setting-row[aria-pressed="true"]{border-color:#32D9FF;background:#0C304A}
+html[data-sapay-cyan] #advancedCardOptions .setting-row span{font-size:12px;text-align:end}
+html[data-sapay-cyan] #advancedSpendResult .sa-facts{margin-block:12px}
