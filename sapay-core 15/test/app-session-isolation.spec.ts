@@ -217,3 +217,42 @@ describe('SApay retry and refresh safety', () => {
     expect(app.pending.filter(c=>c.url.endsWith('/auth/login'))).toHaveLength(1);
   });
 });
+
+describe('wallet creation reliability', () => {
+  it('ignores duplicate wallet creation and an old user response after logout', async () => {
+    const app=loadApp();
+    await app.login('alice@example.test','token-alice','user-a');
+    await app.serveDashboard('token-alice',[]);
+    app.byId('currency').value='SDG';
+    await app.byId('createWalletBtn').dispatch('click');
+    const button=app.byId('walletCreateSubmit');
+    void app.byId('walletForm').dispatch('submit',{submitter:button});await app.flush();
+    void app.byId('walletForm').dispatch('submit',{submitter:button});await app.flush();
+    expect(app.pending.filter(c=>c.url.endsWith('/demo/wallets')&&c.init.method==='POST')).toHaveLength(1);
+    const create=app.take('/demo/wallets','token-alice');
+    await app.byId('logoutBtn').dispatch('click');
+    await app.login('bob@example.test','token-bob','user-b');
+    await app.serveDashboard('token-bob',[]);
+    await app.byId('createWalletBtn').dispatch('click');
+    create.resolve({status:200,body:{id:WALLET_A,currency:'SDG',status:'ACTIVE'}});
+    await app.flush();
+    expect(app.byId('walletDialog').open).toBe(true);
+    expect(app.pending).toHaveLength(0);
+  });
+  it('refreshes the authoritative wallet list after an ambiguous create response before offering another attempt', async () => {
+    const app=loadApp();
+    await app.login('alice@example.test','token-alice','user-a');
+    await app.serveDashboard('token-alice',[]);
+    app.byId('currency').value='SDG';
+    await app.byId('createWalletBtn').dispatch('click');
+    const button=app.byId('walletCreateSubmit');
+    void app.byId('walletForm').dispatch('submit',{submitter:button});await app.flush();
+    app.take('/demo/wallets','token-alice').reject(new TypeError('lost response'));await app.flush();
+    void app.byId('walletForm').dispatch('submit',{submitter:button});await app.flush();
+    expect(app.pending.filter(c=>c.url.endsWith('/demo/wallets')&&c.init.method==='POST')).toHaveLength(0);
+    await app.serveDashboard('token-alice',[{id:WALLET_A,currency:'SDG',balanceMinor:'0'}]);
+    expect(app.byId('wallets').innerHTML).toContain(WALLET_A);
+    expect(app.byId('walletMessage').textContent).toMatch(/راجع قائمة المحافظ/);
+    expect(app.byId('walletDialog').open).toBe(true);
+  });
+});

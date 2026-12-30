@@ -828,13 +828,52 @@ $('shareReceiptBtn').addEventListener('click', async () => {
   } catch(error) { if (error.name!=='AbortError') report('تعذّرت مشاركة الإيصال.'); }
   finally { button.disabled=false; }
 });
-$('createWalletBtn').addEventListener('click', () => { message('walletMessage',''); $('walletDialog').showModal(); });
-$('walletForm').addEventListener('submit', async (event) => {
-  event.preventDefault(); const button = event.submitter; button.disabled = true;
-  try { await api('/demo/wallets', { method:'POST', body:JSON.stringify({ currency:$('currency').value }) }); $('walletDialog').close(); toast('تم إنشاء المحفظة.'); await refreshData(); }
-  catch (error) { message('walletMessage', error.message); }
-  finally { button.disabled = false; }
+// Wallet creation currently has no server idempotency contract. Serialize
+// the request and reconcile the owned wallet list after an uncertain response;
+// do not automatically repeat a POST that might already have created a wallet.
+let walletCreateAttempt=null,walletCreateReviewRequired=false;
+const walletCreateSubmit=$('walletCreateSubmit');
+$('createWalletBtn').addEventListener('click',()=>{
+  if(!state.token||walletCreateAttempt)return;
+  if(journalPending||journalError){toast('حدّث سجل المعاملات قبل بدء عملية أخرى.','error');return;}
+  if($('walletDialog').open)return;
+  walletCreateReviewRequired=false;walletCreateSubmit.disabled=false;
+  message('walletMessage','');$('walletDialog').showModal();
 });
+$('walletForm').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!state.token||walletCreateAttempt||walletCreateReviewRequired||journalPending||journalError||!$('walletDialog').open)return;
+  const currency=$('currency').value;
+  if(!['SDG','USD'].includes(currency)){message('walletMessage','اختر عملة صالحة.');return;}
+  const attempt={session:state.session};walletCreateAttempt=attempt;walletCreateSubmit.disabled=true;
+  const current=()=>state.token&&state.session===attempt.session&&walletCreateAttempt===attempt;
+  message('walletMessage','جارٍ إنشاء محفظة تجريبية…');
+  try{
+    const created=await api('/demo/wallets',{method:'POST',body:JSON.stringify({currency})});
+    if(!current())return;
+    if(typeof created?.id!=='string'||!created.id||created.currency!==currency)throw Error('unconfirmed wallet creation');
+    const synced=await refreshData();
+    if(!current())return;
+    if(!synced||!state.wallets.some(w=>w.id===created.id&&w.currency===currency)){
+      walletCreateReviewRequired=true;
+      message('walletMessage','تعذّر مطابقة المحفظة الجديدة. راجع قائمة المحافظ قبل إنشاء أخرى.');
+      return;
+    }
+    if($('walletDialog').open)$('walletDialog').close();
+    toast('تم إنشاء المحفظة.','success');
+  }catch(error){
+    if(!current())return;
+    if(error.status>=400&&error.status<500&&![408,409,429].includes(error.status)){message('walletMessage',error.message);return;}
+    walletCreateReviewRequired=true;
+    message('walletMessage','لم يتأكد إنشاء المحفظة. جارٍ تحديث القائمة…');
+    await refreshData();
+    if(current())message('walletMessage','تعذّر تأكيد الطلب. راجع قائمة المحافظ قبل إنشاء أخرى.');
+  }finally{
+    if(walletCreateAttempt===attempt){walletCreateAttempt=null;walletCreateSubmit.disabled=walletCreateReviewRequired;}
+  }
+});
+$('appView').addEventListener('sapay:logout',()=>{walletCreateAttempt=null;walletCreateReviewRequired=false;walletCreateSubmit.disabled=false;message('walletMessage','');});
+const walletChoiceText=w=>'…'+w.id.slice(-6)+' · '+money(w.balanceMinor)+' '+w.currency;
 function openAction(type, walletId) {
   $('actionForm').reset(); message('actionMessage',''); $('actionType').value = type;
   $('actionDialog').dataset.actionMode=type;
@@ -843,7 +882,7 @@ function openAction(type, walletId) {
   $('transferSenderName').disabled = type === 'credit';
   $('destinationWrap').hidden = type === 'credit'; $('creditWrap').hidden = type !== 'credit';
   $('actionHint').textContent = type === 'credit' ? 'هذا الشحن افتراضي لأغراض الاختبار فقط، ولا يمثل إيداعًا ماليًا.' : 'الصق معرّف محفظة المستلم كما يظهر في البطاقة، ويمكنك لصق السطر كاملًا بما فيه ID:. لا يمكن التحويل إلا إلى محفظة نشطة بنفس العملة.';
-  $('sourceWallet').innerHTML = state.wallets.map(w => `<option dir="ltr" value="${escapeHtml(w.id)}" ${w.id === walletId ? 'selected' : ''}>${money(w.balanceMinor)} ${escapeHtml(w.currency)}</option>`).join('');
+  $('sourceWallet').innerHTML = state.wallets.map(w => `<option dir="ltr" value="${escapeHtml(w.id)}" ${w.id === walletId ? 'selected' : ''}>${escapeHtml(walletChoiceText(w))}</option>`).join('');
   paintTransferReview();
   $('actionDialog').showModal();
 }
@@ -1359,7 +1398,7 @@ if (state.token) {
   pages.transfers.innerHTML=screenTitle('تحويل الأموال','home')+
     '<div class="sa-transfer-tabs" role="group" aria-label="نوع التحويل"><button type="button" data-transfer-mode="internal" aria-pressed="true">إلى حساب داخلي</button><button type="button" data-transfer-mode="external" aria-pressed="false">مصرفي ودولي تجريبي</button></div>'+
     '<form id="inlineTransfer" class="sa-transfer-form"><label for="inlineSource">محفظة المصدر</label><select id="inlineSource" required></select>'+
-    '<label for="inlineDestination">معرّف محفظة المستلم</label><input id="inlineDestination" dir="ltr" required autocomplete="off" spellcheck="false">'+
+    '<label for="inlineOwnDestination">إلى محفظة من محافظي (اختياري)</label><select id="inlineOwnDestination"><option value="">أدخل معرّف مستلم آخر</option></select><label for="inlineDestination">معرّف محفظة المستلم</label><input id="inlineDestination" dir="ltr" required autocomplete="off" spellcheck="false">'+
     '<label for="inlineAmount">المبلغ</label><input id="inlineAmount" dir="ltr" inputmode="numeric" pattern="[1-9][0-9]*" required>'+
     '<div class="sa-quick-amounts" role="group" aria-label="مبالغ سريعة">'+[1000,2000,5000,10000].map(amount=>'<button type="button" data-quick-amount="'+amount+'">'+money(amount)+'</button>').join('')+'</div>'+
     '<button class="primary" type="submit">متابعة</button><p class="sa-detail sa-test-caption">تحويل تجريبي فقط. لا توجد أموال حقيقية.</p><p id="inlineTransferMessage" role="status" hidden></p></form>'+
@@ -1369,9 +1408,43 @@ if (state.token) {
   // so document.getElementById('inlineTransfer') etc. would return null here
   // and crash the rest of this installer, exactly like the detached card
   // lookups fixed in PR #26. Query the detached page itself instead.
-  const populateTransfer=()=>{const select=pages.transfers.querySelector('#inlineSource');select.innerHTML=state.wallets.map(w=>'<option dir="ltr" value="'+escapeHtml(w.id)+'">'+money(w.balanceMinor)+' '+escapeHtml(w.currency)+'</option>').join('');};
+  const inlineSource=pages.transfers.querySelector('#inlineSource'),inlineOwn=pages.transfers.querySelector('#inlineOwnDestination'),inlineDestination=pages.transfers.querySelector('#inlineDestination');
+  const ownedRecipients=()=>{const source=state.wallets.find(w=>w.id===inlineSource.value);return source?state.wallets.filter(w=>w.id!==source.id&&w.currency===source.currency&&w.status==='ACTIVE'):[];};
+  const populateOwn=()=>{
+    const prior=inlineOwn.value||inlineOwn.dataset.selectedWallet||'';
+    const wallets=state.token&&!journalPending&&!journalError?ownedRecipients():[];
+    inlineOwn.innerHTML='<option value="">أدخل معرّف مستلم آخر</option>'+wallets.map(w=>'<option value="'+escapeHtml(w.id)+'" dir="ltr">'+escapeHtml(walletChoiceText(w))+'</option>').join('');
+    inlineOwn.disabled=!wallets.length;
+    if(wallets.some(w=>w.id===prior)){inlineOwn.value=prior;inlineOwn.dataset.selectedWallet=prior;}
+    else if(!journalPending){
+      if(prior&&inlineDestination.value===prior)inlineDestination.value='';
+      delete inlineOwn.dataset.selectedWallet;
+    }
+  };
+  const populateTransfer=()=>{
+    const prior=inlineSource.value||inlineSource.dataset.selectedWallet;
+    if(!state.token||journalPending||journalError){
+      if(prior&&state.token)inlineSource.dataset.selectedWallet=prior;
+      inlineSource.replaceChildren();inlineSource.disabled=true;populateOwn();return;
+    }
+    inlineSource.innerHTML=state.wallets.map(w=>'<option dir="ltr" value="'+escapeHtml(w.id)+'">'+escapeHtml(walletChoiceText(w))+'</option>').join('');
+    inlineSource.disabled=!state.wallets.length;
+    inlineSource.value=state.wallets.some(w=>w.id===prior)?prior:(state.wallets[0]?.id||'');
+    inlineSource.dataset.selectedWallet=inlineSource.value;
+    populateOwn();
+  };
+  inlineSource.addEventListener('change',()=>{inlineSource.dataset.selectedWallet=inlineSource.value;populateOwn();});
+  inlineOwn.addEventListener('change',()=>{
+    const old=inlineOwn.dataset.selectedWallet,chosen=ownedRecipients().find(w=>w.id===inlineOwn.value);
+    if(chosen&&state.token&&!journalPending&&!journalError){inlineOwn.dataset.selectedWallet=chosen.id;inlineDestination.value=chosen.id;}
+    else{if(old&&inlineDestination.value===old)inlineDestination.value='';delete inlineOwn.dataset.selectedWallet;inlineOwn.value='';}
+  });
+  inlineDestination.addEventListener('input',()=>{if(inlineDestination.value!==inlineOwn.value){inlineOwn.value='';delete inlineOwn.dataset.selectedWallet;}});
+  root.addEventListener('sapay:data',()=>{if(root.dataset.currentPage==='transfers')populateTransfer();});
+  root.addEventListener('sapay:logout',()=>{inlineSource.replaceChildren();inlineOwn.replaceChildren();inlineSource.disabled=inlineOwn.disabled=true;delete inlineSource.dataset.selectedWallet;delete inlineOwn.dataset.selectedWallet;inlineDestination.value='';});
   pages.transfers.querySelector('#inlineTransfer').addEventListener('submit',e=>{
     e.preventDefault();
+    if(!state.token||journalPending||journalError)return;
     if(!state.wallets.length){$('inlineTransferMessage').hidden=false;message('inlineTransferMessage','أنشئ محفظة أولًا.');return;}
     $('inlineTransferMessage').hidden=true;
     openAction('transfer',pages.transfers.querySelector('#inlineSource').value);
@@ -2197,7 +2270,24 @@ if (state.token) {
     '<p class="sa-detail">لم تُصدر هوية رقمية. لا تعرض هذه النسخة وثائق أو بيانات تحقق رسمية.</p>'+
     '<dl class="sa-reference-details"><div><dt>رقم الهوية</dt><dd>غير متاح</dd></div>'+
     '<div><dt>تاريخ الإصدار</dt><dd>—</dd></div><div><dt>الانتهاء</dt><dd>—</dd></div></dl></section>'+
-    '<div class="sa-reference-actions">'+goBtn('customer-card','بطاقة العميل')+'</div>');
+    '<section class="'+cls+'"><h3 class="sa-title">محاكاة التعريف الرقمي</h3><p class="sa-detail">نموذج تعليمي لرمز تعريف عشوائي. لا يمثل شخصًا أو وثيقة، ولا يصلح للتحقق من الهوية.</p>'+
+    '<button type="button" id="identityDemoPreview" class="primary full">عرض نموذج التعريف التجريبي</button><div id="identityDemoResult" aria-live="polite"></div></section>'+
+    '<section class="'+cls+'"><h3 class="sa-title">حالة الربط الرسمي</h3><p class="sa-detail">لا يوجد ربط بهوية حكومية أو مزوّد تحقق رسمي. لن يُطلب رقم هوية أو صورة وثيقة في هذه المعاينة.</p></section>'+
+    '<div class="sa-reference-actions">'+goBtn('customer-card','بطاقة العميل')+goBtn('support','الدعم والمساعدة')+'</div>');
+  const identityGet=id=>pages['digital-id'].querySelector('#'+id);
+  const clearIdentityDemo=()=>{identityGet('identityDemoResult').replaceChildren();};
+  identityGet('identityDemoPreview').addEventListener('click',()=>{
+    if(!state.token||root.dataset.currentPage!=='digital-id')return;
+    const reference='SAPAY-DEMO-ID-'+crypto.randomUUID();
+    identityGet('identityDemoResult').innerHTML='<section class="sa-card sa-identity-doc"><p class="sa-detail">معاينة غير صالحة لإثبات الهوية</p><bdi class="sa-statement-ref" dir="ltr">'+escapeHtml(reference)+'</bdi>'+
+      '<div id="identityDemoQr" class="sa-pos-qr" role="img" aria-label="رمز تعريف عشوائي تجريبي" hidden></div><button type="button" id="identityDemoClose" class="outline-btn full">إغلاق المعاينة</button></section>';
+    const qr=identityGet('identityDemoQr');
+    if(typeof window.qrcode==='function')try{
+      const code=window.qrcode(0,'M');code.addData(reference);code.make();qr.innerHTML=code.createSvgTag({cellSize:1,margin:4,scalable:true,title:'DEMO ONLY'});qr.hidden=false;
+    }catch{/* The synthetic reference remains visible. */}
+    identityGet('identityDemoClose').addEventListener('click',clearIdentityDemo,{once:true});
+  });
+  root.addEventListener('sapay:logout',clearIdentityDemo);
   pg('statistics','الإحصاءات','account',
     '<section class="'+cls+' sa-stats-balance"><h3 class="sa-title">الرصيد الحالي</h3><div id="statisticsBalance" class="sa-balance">—</div></section>'+
     '<dl class="sa-stat-grid" id="statisticsCounts" aria-live="polite"></dl>'+
@@ -2415,6 +2505,7 @@ if (state.token) {
       button.addEventListener('click',()=>{
         if(!state.token || !sessionRecipients.has(id) || !state.wallets.length)return;
         go('transfers');
+        $('inlineOwnDestination').value='';delete $('inlineOwnDestination').dataset.selectedWallet;
         $('inlineDestination').value=id;
         $('inlineAmount').value='';
         $('inlineTransferMessage').hidden=true;
@@ -2443,6 +2534,7 @@ if (state.token) {
       clearBillDraft();
     }
     definitions.forEach(([name])=>pages[name].classList.toggle('active',name===key));
+    if(key!==previous&&previous==='digital-id')clearIdentityDemo();
     if(key!==previous&&previous==='merchant-profile'&&merchantDraft)clearMerchantDraft();
     if(key==='merchant-profile'&&!merchantSaved&&!merchantDraft)clearMerchantDraft();
     if(key!==root.dataset.currentPage){clearPosWebA4();if(posQrDialog.open)posQrDialog.close();}

@@ -1,6 +1,21 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "محاكاة التعريف الرقمي": "Digital identification simulation",
+  "نموذج تعليمي لرمز تعريف عشوائي. لا يمثل شخصًا أو وثيقة، ولا يصلح للتحقق من الهوية.": "An instructional sample random identifier. It does not represent a person or document and cannot verify identity.",
+  "عرض نموذج التعريف التجريبي": "Show demo identifier sample",
+  "حالة الربط الرسمي": "Official integration status",
+  "لا يوجد ربط بهوية حكومية أو مزوّد تحقق رسمي. لن يُطلب رقم هوية أو صورة وثيقة في هذه المعاينة.": "No government identity or official verification provider is connected. No identity number or document image is requested in this preview.",
+  "معاينة غير صالحة لإثبات الهوية": "Preview not valid as proof of identity",
+  "رمز تعريف عشوائي تجريبي": "Random demo identifier QR",
+  "إغلاق المعاينة": "Close preview",
+  "إلى محفظة من محافظي (اختياري)": "To one of my wallets (optional)",
+  "أدخل معرّف مستلم آخر": "Enter another recipient ID",
+  "اختر عملة صالحة.": "Choose a valid currency.",
+  "جارٍ إنشاء محفظة تجريبية…": "Creating demo wallet…",
+  "تعذّر مطابقة المحفظة الجديدة. راجع قائمة المحافظ قبل إنشاء أخرى.": "New wallet could not be reconciled. Check your wallets before creating another.",
+  "لم يتأكد إنشاء المحفظة. جارٍ تحديث القائمة…": "Wallet creation unconfirmed. Refreshing wallet list…",
+  "تعذّر تأكيد الطلب. راجع قائمة المحافظ قبل إنشاء أخرى.": "Request unconfirmed. Check your wallet list before creating another.",
   "ملف التاجر التجريبي": "Demo merchant profile",
   "تدريب على تسجيل تاجر فقط. لا تستخدم بيانات حقيقية. لا يغيّر هذا الملف هوية التاجر المسجّلة في نقطة البيع أو الإيصالات.": "Merchant onboarding rehearsal only. Do not use real data. This profile does not change the POS or receipt merchant identity.",
   "متجر تجريبي 1": "Demo shop 1",
