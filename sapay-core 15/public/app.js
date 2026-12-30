@@ -1453,6 +1453,8 @@ if (state.token) {
     paintTransferReview();
   });
   const serviceIcons = {
+    bank:'<path d="m3 9 9-6 9 6M4 20h16M6 10v7m4-7v7m4-7v7m4-7v7"/>',
+    all:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
     electricity:'<path d="M13 2 5 14h6l-1 8 9-12h-6z"/>',
     water:'<path d="M12 3c4 5 7 8 7 12a7 7 0 1 1-14 0c0-4 3-7 7-12Z"/>',
     telecom:'<path d="M4 20v-4m5 4v-8m5 8V8m5 12V4"/>',
@@ -1481,9 +1483,20 @@ if (state.token) {
   ]);
   const markHtml=(file)=>file?'<img class="sa-provider-mark" src="/icons/providers/'+file+'" alt="" width="32" height="32">':'';
   const serviceTile=(attrs,icon,label)=>'<button type="button" class="service-card sa-service-tile" '+attrs+'>'+markHtml(providerMarks.get(label))+serviceIcon(icon)+'<strong>'+label+'</strong></button>';
+  const homeServices=document.createElement('section');
+  homeServices.className='sa-home-services';
+  homeServices.innerHTML='<h2 class="sa-title">الخدمات والمدفوعات</h2><div class="service-grid sa-service-grid" aria-label="الخدمات والمدفوعات">'+
+    serviceTile('data-home-service="education"','education','رسوم الجامعات')+
+    serviceTile('data-go="government"','government','الرسوم الحكومية')+
+    serviceTile('data-go="transfers" data-cyan-bank','bank','البنوك')+
+    serviceTile('data-go="services"','all','جميع الخدمات')+'</div>';
+  quick.after(homeServices);
+  homeServices.addEventListener('click',event=>{
+    if(event.target.closest('[data-home-service="education"]')){paintSimulation('education');go('bill-detail');}
+  });
   pages.services.innerHTML=screenTitle('دفع الفواتير','home')+
     '<div class="service-grid sa-service-grid" aria-label="فئات الفواتير">'+
-      billTiles.map(([key,label])=>serviceTile(key==='government'?'data-go="government"':'data-bill="'+key+'"',key,label)).join('')+'</div>'+
+      billTiles.map(([key,label])=>serviceTile(key==='government'?'data-go="government"':'data-bill="'+key+'"',key,label)).join('')+serviceTile('data-go="transfers" data-cyan-bank','bank','البنوك')+'</div>'+
     '<p class="sa-detail sa-test-caption">الخصم من رصيد المحاكاة فقط. لا تُرسل أموال حقيقية إلى أي جهة.</p>';
   pages['bill-detail'].innerHTML=screenTitle('دفع الفواتير','services')+
     '<div id="billSimulationSlot"></div><details class="sa-ref-directory"><summary>دليل الجهات</summary><div class="service-directory">'+
@@ -1506,9 +1519,10 @@ if (state.token) {
     '<div class="institution-group"><h4>جامعات حكومية</h4><div id="publicInstitutions" class="institution-chips"></div></div>'+
     '<div class="institution-group"><h4>جامعات أهلية وخاصة وكليات</h4><div id="privateInstitutions" class="institution-chips"></div></div>'+
     '<p class="directory-footnote">الأسماء دليل أولي للتصنيف فقط. لم يتم ربط أي جامعة بنظام تحصيل الرسوم، ويجب اعتماد المؤسسات والبرامج والرسوم رسميًا قبل إتاحة الدفع.</p></section></div></details>';
+  const bankNames=['بنك الخرطوم','بنك فيصل الإسلامي','بنك أم درمان الوطني','بنك النيل','بنك البركة السودان','بنك التضامن الإسلامي','بنك السودان الفرنسي'];
   const bankDirectory=document.createElement('section');
   bankDirectory.className='directory-panel'; bankDirectory.dataset.directory='bank';
-  bankDirectory.innerHTML='<h3>دليل البنوك السودانية</h3><p>أمثلة تعريفية غير مرتبطة بنظام دفع. لا تمثل قائمة رسمية محدثة.</p><div class="institution-chips">'+['بنك الخرطوم','بنك فيصل الإسلامي السوداني','بنك أم درمان الوطني','بنك النيل','بنك البركة السودان','بنك التضامن الإسلامي','بنك السودان الفرنسي'].map(name=>'<span class="institution-chip">'+escapeHtml(name)+'</span>').join('')+'</div><p>تتيح هذه الواجهة معاينة تحويل مصرفي أو دولي فقط، من دون خصم أو إرسال.</p>';
+  bankDirectory.innerHTML='<h3>دليل البنوك السودانية</h3><p>أمثلة تعريفية غير مرتبطة بنظام دفع. لا تمثل قائمة رسمية محدثة.</p><div class="institution-chips">'+bankNames.map(name=>'<button type="button" class="institution-chip" data-bank-provider="'+escapeHtml(name)+'">'+escapeHtml(name)+'</button>').join('')+'</div><p>تتيح هذه الواجهة معاينة تحويل مصرفي أو دولي فقط، من دون خصم أو إرسال.</p>';
   pages.government.innerHTML=screenTitle('الخدمات الحكومية','services')+
     '<div class="service-grid sa-service-grid sa-government-grid" aria-label="فئات الخدمات الحكومية">'+
       govtTiles.map(([key,label])=>serviceTile('data-govt="'+key+'"',key,label)).join('')+'</div>'+
@@ -1540,7 +1554,7 @@ if (state.token) {
     simAmount=simulation.querySelector('#simAmount'), simReview=simulation.querySelector('#simReview'), simWallet=simulation.querySelector('#simWallet');
   const simOptions={
     electricity:['فاتورة كهرباء تجريبية'],water:['فاتورة مياه تجريبية'],internet:['زين','سوداني','MTN','كنار'],
-    bank:['بنك الخرطوم','بنك فيصل الإسلامي','بنك أم درمان الوطني','بنك النيل','بنك البركة السودان','بنك التضامن الإسلامي','بنك السودان الفرنسي'],
+    bank:bankNames,
     international:['مصر','السعودية','الإمارات'],telecom:['زين','سوداني','MTN','كنار'],
     government:govtTiles.map(([,label])=>label),
     education:['جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا','جامعة الجزيرة']
@@ -1610,9 +1624,10 @@ if (state.token) {
       if(!panel.hidden) related.push(panel);
     }
     const directory=billDetail.querySelector('.sa-ref-directory');
-    directory.hidden=!related.length; directory.open=false;
-    governmentDetail.querySelector('details').open=false;
-    bankDetails.hidden=key!=='bank' || externalSlot.hidden; bankDetails.open=false;
+    directory.hidden=!related.length; directory.open=key==='education'&&!directory.hidden;
+    if(key==='education'){institutionSearch.value='';filterInstitutions();billSlot.before(directory);}else billSlot.after(directory);
+    governmentDetail.querySelector('details').open=key==='government';
+    bankDetails.hidden=key!=='bank' || externalSlot.hidden; bankDetails.open=!bankDetails.hidden;
   }
   function setTransferMode(mode) {
     const external=mode==='external';
@@ -1623,6 +1638,7 @@ if (state.token) {
     if(external) paintSimulation('bank');
     else if(simulation.parentElement===externalSlot) { simAmount.value=''; clearBillDraft(); }
   }
+  bankDirectory.addEventListener('click',event=>{const button=event.target.closest('[data-bank-provider]');if(!button||simType.value!=='bank'||externalSlot.hidden||!bankNames.includes(button.dataset.bankProvider))return;paintSimulation('bank',button.dataset.bankProvider);simAmount.focus();});
   pages.transfers.addEventListener('click',event=>{
     const mode=event.target.closest('[data-transfer-mode]');
     const quick=event.target.closest('[data-quick-amount]');

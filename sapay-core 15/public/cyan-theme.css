@@ -377,3 +377,15 @@ html[data-sapay-cyan] .sa-receipt-actions .full,#journalReceiptDialog .full{marg
  html[data-sapay-cyan] #sapayPosPrintPage .sa-facts>div{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:8px;border-color:#D4D8E0!important;break-inside:avoid}
  html[data-sapay-cyan] #sapayPosPrintPage .sa-facts dd{overflow-wrap:anywhere;min-width:0}
 }
+
+
+/* Essential services are visible from home, without hiding existing shortcuts. */
+html[data-sapay-cyan] .sa-home-services{margin-block:14px 16px}
+html[data-sapay-cyan] .sa-home-services .sa-title{font-size:16px;margin-block:0 10px}
+html[data-sapay-cyan] .sa-home-services .sa-service-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
+html[data-sapay-cyan] .sa-home-services .sa-service-tile{min-height:76px;padding:8px 6px;font-size:13px;border-radius:12px;background:#0A2039}
+html[data-sapay-cyan] .sa-home-services .sa-service-tile svg{width:23px;height:23px;color:#32D9FF}
+html[data-sapay-cyan] [data-directory="education"] .institution-chips{max-height:190px;overflow:auto;overscroll-behavior:contain;padding:3px}
+html[data-sapay-cyan] [data-directory="education"] .institution-chip,
+html[data-sapay-cyan] [data-directory="bank"] .institution-chip{min-height:44px;text-align:start}
+html[data-sapay-cyan] [data-directory="education"] .directory-search{margin-bottom:10px}
