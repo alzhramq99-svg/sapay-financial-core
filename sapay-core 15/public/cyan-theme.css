@@ -305,3 +305,9 @@ html[data-sapay-cyan] .sa-history-tools label{margin:0;font-size:12px}
 html[data-sapay-cyan] #historyCount{margin:2px 0;min-height:1em}
 html[data-sapay-handoff][data-sapay-cyan] .sa-history-filters{grid-template-columns:repeat(5,minmax(0,1fr)) 44px}
 @media(max-width:360px){html[data-sapay-handoff][data-sapay-cyan] .sa-history-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+html[data-sapay-cyan] .sa-receive-card{padding:16px;display:grid;gap:12px}
+html[data-sapay-cyan] .sa-receive-card label{margin:0}
+html[data-sapay-cyan] .sa-receive-card .sa-pos-qr{width:min(210px,100%);margin-inline:auto}
+html[data-sapay-cyan] .sa-receive-address{display:grid;gap:6px;min-width:0;background:#06182B;border:1px solid #345B76;border-radius:12px;padding:12px;color:#A7BDD4}
+html[data-sapay-cyan] .sa-receive-address bdi{overflow-wrap:anywhere;color:#F1F7FF;font-size:13px;user-select:all}

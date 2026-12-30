@@ -1,6 +1,18 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "استقبال تجريبي": "Demo receive",
+  "استقبال إلى محفظتك": "Receive into your wallet",
+  "شارك معرّف محفظتك مع مرسل تجريبي. رمز QR للتعريف داخل المحاكاة فقط ولا ينفّذ دفعًا.": "Share your wallet identifier with a demo sender. This QR identifies the wallet only; it does not process payment.",
+  "اختر محفظة الاستقبال": "Choose receiving wallet",
+  "رمز تعريف المحفظة التجريبي": "Demo wallet identifier QR",
+  "معرّف المحفظة الكامل": "Full wallet identifier",
+  "نسخ معرّف الاستقبال": "Copy receiving identifier",
+  "إدارة المحافظ": "Manage wallets",
+  "اختر محفظة استقبال صالحة.": "Choose a valid receiving wallet.",
+  "رمز QR غير متاح. يمكنك نسخ المعرّف.": "QR unavailable. You can copy the identifier.",
+  "أنشئ محفظة نشطة للاستقبال التجريبي.": "Create an active wallet for demo receiving.",
+  "تعذّر النسخ. يمكنك تحديد المعرّف ونسخه.": "Copy failed. You can select and copy the identifier.",
   "البحث في المعاملات": "Search transactions",
   "الجهة أو مرجع العملية": "Provider or transaction reference",
   "تصفية حسب المحفظة": "Filter by wallet",

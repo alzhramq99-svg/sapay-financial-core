@@ -698,7 +698,7 @@ function renderHistory() {
     if(journalWallet&&!historyWalletIds(row).includes(journalWallet.toLowerCase()))return false;
     if(!query)return true;
     const m=row.metadata||{},label=journalLabels[row.type]||'';
-    return normalizeHistorySearch([row.id,row.reference,m.provider,label,localized(label),...historyWalletIds(row)].filter(Boolean).join(' ')).includes(query);
+    return normalizeHistorySearch([row.id,row.reference,m.provider,typeof m.provider==='string'?localized(m.provider):'',label,localized(label),...historyWalletIds(row)].filter(Boolean).join(' ')).includes(query);
   });
   paintHistory(root,results.slice(0,journalLimit),'لا توجد عمليات مطابقة.');
   if(more)more.hidden=results.length<=journalLimit;
@@ -946,7 +946,7 @@ if (state.token) {
   const modalScreens={receipt:'receiptDialog','transfer-review':'actionDialog',auth:'authView'};
   const numbers=Object.fromEntries(orderedScreens.map(([key],index)=>[key,String(index+1).padStart(2,'0')]));
   Object.entries(modalScreens).forEach(([key,id])=>{$(id).dataset.handoffScreen=numbers[key];});
-  const definitions=[...orderedScreens.filter(([key])=>!Object.hasOwn(modalScreens,key)),['wallets','محافظي'],['bill-detail','محاكاة الفاتورة'],['government-detail','محاكاة الخدمة'],['merchant-sale','نقطة البيع التجريبية'],['merchant-statement','كشف حساب التاجر']];
+  const definitions=[...orderedScreens.filter(([key])=>!Object.hasOwn(modalScreens,key)),['wallets','محافظي'],['receive','استقبال تجريبي'],['bill-detail','محاكاة الفاتورة'],['government-detail','محاكاة الخدمة'],['merchant-sale','نقطة البيع التجريبية'],['merchant-statement','كشف حساب التاجر']];
   const navPaths = {
     home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
     history: '<path d="M6 6h12M6 12h12M6 18h8"/>',
@@ -999,7 +999,7 @@ if (state.token) {
   quick.className='sa-home-quick';
   const quickItems=[
     ['transfers','إرسال','M4 12h15m-6-6 6 6-6 6'],
-    ['wallets','استقبال','M20 12H5m6-6-6 6 6 6'],
+    ['receive','استقبال','M20 12H5m6-6-6 6 6 6'],
     ['transfers','البنك','M3 9h18L12 3 3 9ZM5 11v7m7-7v7m7-7v7M3 21h18'],
     ['account','المزيد','M5 12h1m6 0h1m6 0h1']
   ];
@@ -1026,6 +1026,52 @@ if (state.token) {
     pages.wallets.append(walletHeading);
   }
   if(wallets) pages.wallets.append(wallets);
+  // Receive uses the actual own-wallet address, never an invented account
+  // number or a real payment request. This QR only identifies the demo wallet.
+  pages.receive.innerHTML=screenTitle('استقبال تجريبي','home')+
+    '<section class="sa-card sa-receive-card"><h3 class="sa-title">استقبال إلى محفظتك</h3><p class="sa-detail">شارك معرّف محفظتك مع مرسل تجريبي. رمز QR للتعريف داخل المحاكاة فقط ولا ينفّذ دفعًا.</p>'+
+    '<label for="receiveWallet">اختر محفظة الاستقبال</label><select id="receiveWallet"></select>'+
+    '<div id="receiveQr" class="sa-pos-qr" role="img" aria-label="رمز تعريف المحفظة التجريبي" hidden></div>'+
+    '<div class="sa-receive-address"><span>معرّف المحفظة الكامل</span><bdi id="receiveWalletId" dir="ltr">—</bdi></div>'+
+    '<button type="button" id="receiveCopy" class="primary full" disabled>نسخ معرّف الاستقبال</button><p id="receiveMessage" class="sa-detail" role="status"></p>'+
+    '<button type="button" id="receiveCreate" class="outline-btn full" data-go="wallets" hidden>إدارة المحافظ</button></section>';
+  const receiveGet=id=>pages.receive.querySelector('#'+id);
+  const receiveWallet=receiveGet('receiveWallet'),receiveId=receiveGet('receiveWalletId'),receiveQr=receiveGet('receiveQr'),receiveCopy=receiveGet('receiveCopy'),receiveMessage=receiveGet('receiveMessage'),receiveCreate=receiveGet('receiveCreate');
+  const ownReceiveWallets=()=>state.wallets.filter(w=>w.status==='ACTIVE'&&typeof w.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(w.id));
+  const clearReceive=()=>{receiveQr.replaceChildren();receiveQr.hidden=true;receiveId.textContent='—';receiveCopy.disabled=true;receiveMessage.textContent='';};
+  function paintReceiveSelection(){
+    clearReceive();
+    if(!state.token||journalPending||journalError)return;
+    const wallet=ownReceiveWallets().find(w=>w.id===receiveWallet.value);
+    if(!wallet){receiveMessage.textContent='اختر محفظة استقبال صالحة.';return;}
+    receiveId.textContent=wallet.id;receiveCopy.disabled=false;
+    if(typeof window.qrcode==='function'){
+      try{
+        const code=window.qrcode(0,'M');
+        code.addData('SAPAY-DEMO-WALLET:'+wallet.id+':'+wallet.currency);
+        code.make();
+        receiveQr.innerHTML=code.createSvgTag({cellSize:1,margin:4,scalable:true,title:'رمز تعريف المحفظة التجريبي'});
+        receiveQr.hidden=false;
+      }catch{receiveMessage.textContent='رمز QR غير متاح. يمكنك نسخ المعرّف.';}
+    }
+  }
+  function renderReceive(){
+    const previous=receiveWallet.value;clearReceive();
+    if(!state.token||journalPending||journalError){receiveWallet.replaceChildren();receiveWallet.disabled=true;receiveCreate.hidden=true;return;}
+    const wallets=ownReceiveWallets();
+    receiveWallet.innerHTML=wallets.map(w=>'<option value="'+escapeHtml(w.id)+'" dir="ltr">…'+escapeHtml(w.id.slice(-6))+' · '+escapeHtml(w.currency)+'</option>').join('');
+    receiveWallet.disabled=!wallets.length;receiveCreate.hidden=wallets.length>0;
+    if(!wallets.length){receiveMessage.textContent='أنشئ محفظة نشطة للاستقبال التجريبي.';return;}
+    receiveWallet.value=wallets.some(w=>w.id===previous)?previous:wallets[0].id;
+    paintReceiveSelection();
+  }
+  receiveWallet.addEventListener('change',paintReceiveSelection);
+  receiveCopy.addEventListener('click',async()=>{const wallet=ownReceiveWallets().find(w=>w.id===receiveWallet.value);if(!state.token||journalPending||journalError||!wallet||receiveCopy.disabled)return;const session=state.session;
+    try{await navigator.clipboard.writeText(wallet.id);if(state.session===session)receiveMessage.textContent=localized('تم نسخ معرّف المحفظة.');}
+    catch{if(state.session===session)receiveMessage.textContent=localized('تعذّر النسخ. يمكنك تحديد المعرّف ونسخه.');}
+  });
+  root.addEventListener('sapay:data',()=>{if(root.dataset.currentPage==='receive')renderReceive();});
+  root.addEventListener('sapay:logout',()=>{clearReceive();receiveWallet.replaceChildren();receiveWallet.disabled=true;receiveCreate.hidden=true;});
   pages.history.innerHTML=screenTitle('سجل المعاملات','home');
   const refresh=historyHeading?.querySelector('#refreshBtn');
   const filters=document.createElement('div'); filters.className='sa-history-filters';
@@ -2189,11 +2235,12 @@ if (state.token) {
     if(key!==root.dataset.currentPage){clearPosWebA4();if(posQrDialog.open)posQrDialog.close();}
     root.dataset.currentPage=key;
     if(!root.hidden) document.documentElement.dataset.sapayDashboard=key;
+    if(key==='receive')renderReceive();
     if(key==='merchant-sale')renderPosBalances();
     if(key==='merchant-statement')renderMerchantStatement();
-    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement'].includes(key)));
+    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','receive','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement'].includes(key)));
     const mainPages=['home','cards','history','account'];
-    const activeKey=mainPages.includes(key)?key:backPath.find(k=>mainPages.includes(k))||(['transfers','notifications'].includes(key)?'home':'account');
+    const activeKey=mainPages.includes(key)?key:backPath.find(k=>mainPages.includes(k))||(['transfers','receive','notifications'].includes(key)?'home':'account');
     document.querySelectorAll('.app-nav [data-page],.sa-dialog-nav [data-page]').forEach(button=>{
       const active=button.dataset.page===activeKey;
       button.classList.toggle('active',active);
