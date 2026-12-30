@@ -133,6 +133,21 @@ describe('public/app.js transfer idempotency (issue #58)', () => {
     expect(body).toEqual({ fromWalletId: WALLET_A, toWalletId: RECIPIENT, amountMinor: '25', currency: 'SDG' });
   });
 
+  it('retains a lost-response transfer key even after another amount is attempted', async () => {
+    const app = await readyForTransfer();
+    void app.byId('actionForm').dispatch('submit'); await app.flush();
+    const first = app.take('/transfers', 'token-alice');
+    first.reject(new TypeError('Network request failed')); await app.flush();
+    app.byId('actionAmount').value='30';
+    void app.byId('actionForm').dispatch('submit'); await app.flush();
+    const second=app.take('/transfers','token-alice');
+    expect(second.init.headers['Idempotency-Key']).not.toBe(first.init.headers['Idempotency-Key']);
+    second.reject(new TypeError('Network request failed')); await app.flush();
+    app.byId('actionAmount').value='25';
+    void app.byId('actionForm').dispatch('submit'); await app.flush();
+    expect(app.take('/transfers','token-alice').init.headers['Idempotency-Key']).toBe(first.init.headers['Idempotency-Key']);
+  });
+
   it('reuses the same Idempotency-Key when the user retries the same transfer after a network failure', async () => {
     const app = await readyForTransfer();
     void app.byId('actionForm').dispatch('submit');

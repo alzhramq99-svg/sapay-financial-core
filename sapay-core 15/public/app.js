@@ -862,10 +862,15 @@ function paintTransferReview() {
 $('actionForm').addEventListener('input',paintTransferReview);
 $('actionForm').addEventListener('change',paintTransferReview);
 const pendingCredits=new Map();
+const pendingTransfers=new Map();
+let actionAttempt=null;
 $('actionForm').addEventListener('submit', async (event) => {
-  event.preventDefault(); if($('actionSubmit').disabled||!state.token)return; const type = $('actionType').value; const walletId = $('sourceWallet').value; const amount = $('actionAmount').value;
+  event.preventDefault(); if(actionAttempt||$('actionSubmit').disabled||!state.token)return;
+  if(journalPending||journalError){message('actionMessage','حدّث سجل المعاملات قبل بدء عملية أخرى.');return;}
+  const type = $('actionType').value; const walletId = $('sourceWallet').value; const amount = $('actionAmount').value;
   if (!/^[1-9][0-9]*$/.test(amount)) { message('actionMessage','أدخل مبلغًا صحيحًا أكبر من صفر.'); return; }
-  const session=state.session; let confirmation; let confirmedDestination;
+  const session=state.session; const attempt={session};actionAttempt=attempt;let confirmation; let confirmedDestination;
+  if(!state.wallets.some(w=>w.id===walletId)){actionAttempt=null;message('actionMessage','اختر محفظة مصدر صالحة.');return;}
   const button = $('actionSubmit'); button.disabled = true; message('actionMessage','جارٍ تنفيذ العملية التجريبية…');
   try {
     if (type === 'credit') {
@@ -880,9 +885,10 @@ $('actionForm').addEventListener('submit', async (event) => {
         const result=await api('/demo/wallets/' + encodeURIComponent(walletId) + '/credit', { method:'POST', body:JSON.stringify({ amountMinor:amount, reference }) });
         if(typeof result?.journalEntryId!=='string'||!result.journalEntryId||result.amountMinor!==amount||result.walletId!==walletId)
           throw new Error('تعذّر تأكيد الشحن. أعد المحاولة بنفس البيانات.');
+        if(state.session!==session)return;
         if(pendingCredits.get(signature)===reference)pendingCredits.delete(signature);
       }catch(error){
-        if(error.status>=400&&error.status<500&&![408,409,429].includes(error.status)&&pendingCredits.get(signature)===reference)pendingCredits.delete(signature);
+        if(state.session===session&&error.status>=400&&error.status<500&&![408,409,429].includes(error.status)&&pendingCredits.get(signature)===reference)pendingCredits.delete(signature);
         throw error;
       }
     } else {
@@ -895,32 +901,37 @@ $('actionForm').addEventListener('submit', async (event) => {
       const source = state.wallets.find(w => w.id === walletId);
       if (!source) throw new Error('اختر محفظة مصدر صالحة.');
       if (destination.toLowerCase() === walletId.toLowerCase()) throw new Error('اختر محفظة مستلم مختلفة.');
-      if (BigInt(amount) > BigInt(source.balanceMinor || '0')) throw new Error('الرصيد التجريبي غير كافٍ.');
       const signature = [walletId, destination.toLowerCase(), amount, source.currency].join('|');
-      if (pendingTransferSignature !== signature) { pendingTransferSignature = signature; pendingTransferKey = crypto.randomUUID(); }
-      confirmation=await api('/transfers', { method:'POST', headers:{'Idempotency-Key':pendingTransferKey}, body:JSON.stringify({ fromWalletId:walletId, toWalletId:destination, amountMinor:amount, currency:source.currency }) });
-      if (state.session!==session) return;
+      let key=pendingTransfers.get(signature);
+      if(!key){
+        if(BigInt(amount)>BigInt(source.balanceMinor||'0'))throw new Error('الرصيد التجريبي غير كافٍ.');
+        if(pendingTransfers.size>=40)throw new Error('راجع العمليات المعلّقة قبل بدء عملية جديدة.');
+        key=crypto.randomUUID();pendingTransfers.set(signature,key);
+      }
+      confirmation=await api('/transfers', { method:'POST', headers:{'Idempotency-Key':key}, body:JSON.stringify({ fromWalletId:walletId, toWalletId:destination, amountMinor:amount, currency:source.currency }) });
+      if(state.session!==session)return;
+      if(confirmation?.status!=='COMPLETED'||typeof confirmation.journalEntryId!=='string'||!confirmation.journalEntryId||
+        confirmation.amountMinor!==amount||confirmation.currency!==source.currency||
+        confirmation.fromWalletId!==walletId||String(confirmation.toWalletId).toLowerCase()!==destination.toLowerCase())
+        throw new Error('تعذّر تأكيد التحويل. أعد المحاولة بنفس البيانات.');
+      pendingTransfers.delete(signature);
       confirmedDestination=destination;
       rememberTransferSender(confirmation,walletId,destination,sender);
       $('transferSenderName').value='';
       rememberRecipient(confirmation, destination);
-      pendingTransferSignature = null; pendingTransferKey = null;
     }
     if (state.session!==session) return;
     $('actionDialog').close();
     if (confirmation) showReceipt(confirmation, confirmedDestination,walletId);
-    await refreshData();
-    if(state.session===session&&state.token)toast(type==='credit'?'تم شحن الرصيد التجريبي.':'تم التحويل التجريبي.','success');
+    const synced=await refreshData(confirmation?.journalEntryId);
+    if(state.session===session&&state.token)toast(synced?(type==='credit'?'تم شحن الرصيد التجريبي.':'تم التحويل التجريبي.'):'تم تسجيل العملية؛ تعذرت مطابقة السجل. حدّث سجل المعاملات قبل بدء عملية أخرى.',synced?'success':'error');
   } catch (error) { if(state.session===session&&state.token){message('actionMessage', error.message);toast(error.message,'error');} }
-  finally { button.disabled = false; }
+  finally { if(actionAttempt===attempt){actionAttempt=null;button.disabled=false;} }
 });
 $('refreshBtn').addEventListener('click', refreshData);
-// A network failure never tells the client whether the server already
-// committed the transfer, so a retry of the *same* transfer must reuse the
-// same Idempotency-Key instead of minting a new one (which would let the
-// retry create a second, duplicate transfer if the first actually landed).
-let pendingTransferSignature = null;
-let pendingTransferKey = null;
+// Retain each uncertain request key for this authenticated session, even
+// when another amount is attempted before the original is retried.
+$('appView').addEventListener('sapay:logout',()=>{pendingTransfers.clear();pendingCredits.clear();actionAttempt=null;$('actionSubmit').disabled=false;});
 if (state.token) {
   api('/demo/wallets').then(async () => { state.user = { email: 'حسابك' }; await showDashboard(); }).catch(() => logout(false));
 }
@@ -1346,7 +1357,7 @@ if (state.token) {
     renderDemoCards();renderCardDetails();
   });
   pages.transfers.innerHTML=screenTitle('تحويل الأموال','home')+
-    '<div class="sa-transfer-tabs" role="group" aria-label="نوع التحويل"><button type="button" data-transfer-mode="internal" aria-pressed="true">إلى حساب داخلي</button><button type="button" data-transfer-mode="external" aria-pressed="false">إلى بنك آخر</button></div>'+
+    '<div class="sa-transfer-tabs" role="group" aria-label="نوع التحويل"><button type="button" data-transfer-mode="internal" aria-pressed="true">إلى حساب داخلي</button><button type="button" data-transfer-mode="external" aria-pressed="false">مصرفي ودولي تجريبي</button></div>'+
     '<form id="inlineTransfer" class="sa-transfer-form"><label for="inlineSource">محفظة المصدر</label><select id="inlineSource" required></select>'+
     '<label for="inlineDestination">معرّف محفظة المستلم</label><input id="inlineDestination" dir="ltr" required autocomplete="off" spellcheck="false">'+
     '<label for="inlineAmount">المبلغ</label><input id="inlineAmount" dir="ltr" inputmode="numeric" pattern="[1-9][0-9]*" required>'+
@@ -1424,7 +1435,7 @@ if (state.token) {
     '<p class="directory-footnote">الأسماء دليل أولي للتصنيف فقط. لم يتم ربط أي جامعة بنظام تحصيل الرسوم، ويجب اعتماد المؤسسات والبرامج والرسوم رسميًا قبل إتاحة الدفع.</p></section></div></details>';
   const bankDirectory=document.createElement('section');
   bankDirectory.className='directory-panel'; bankDirectory.dataset.directory='bank';
-  bankDirectory.innerHTML='<h3>دليل البنوك السودانية</h3><p>أمثلة تعريفية غير مرتبطة بنظام دفع. لا تمثل قائمة رسمية محدثة.</p><div class="institution-chips">'+['بنك الخرطوم','بنك فيصل الإسلامي السوداني','بنك أم درمان الوطني','بنك النيل','بنك البركة السودان','بنك التضامن الإسلامي','بنك السودان الفرنسي'].map(name=>'<span class="institution-chip">'+escapeHtml(name)+'</span>').join('')+'</div><p>التحويل المصرفي والدولي غير متاحين من هذه الواجهة حاليًا.</p>';
+  bankDirectory.innerHTML='<h3>دليل البنوك السودانية</h3><p>أمثلة تعريفية غير مرتبطة بنظام دفع. لا تمثل قائمة رسمية محدثة.</p><div class="institution-chips">'+['بنك الخرطوم','بنك فيصل الإسلامي السوداني','بنك أم درمان الوطني','بنك النيل','بنك البركة السودان','بنك التضامن الإسلامي','بنك السودان الفرنسي'].map(name=>'<span class="institution-chip">'+escapeHtml(name)+'</span>').join('')+'</div><p>تتيح هذه الواجهة معاينة تحويل مصرفي أو دولي فقط، من دون خصم أو إرسال.</p>';
   pages.government.innerHTML=screenTitle('الخدمات الحكومية','services')+
     '<div class="service-grid sa-service-grid sa-government-grid" aria-label="فئات الخدمات الحكومية">'+
       govtTiles.map(([key,label])=>serviceTile('data-govt="'+key+'"',key,label)).join('')+'</div>'+
@@ -1456,7 +1467,7 @@ if (state.token) {
     simAmount=simulation.querySelector('#simAmount'), simReview=simulation.querySelector('#simReview'), simWallet=simulation.querySelector('#simWallet');
   const simOptions={
     electricity:['فاتورة كهرباء تجريبية'],water:['فاتورة مياه تجريبية'],internet:['زين','سوداني','MTN','كنار'],
-    bank:['بنك الخرطوم','بنك فيصل الإسلامي','بنك أم درمان الوطني','بنك النيل'],
+    bank:['بنك الخرطوم','بنك فيصل الإسلامي','بنك أم درمان الوطني','بنك النيل','بنك البركة السودان','بنك التضامن الإسلامي','بنك السودان الفرنسي'],
     international:['مصر','السعودية','الإمارات'],telecom:['زين','سوداني','MTN','كنار'],
     government:govtTiles.map(([,label])=>label),
     education:['جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا','جامعة الجزيرة']
@@ -1513,7 +1524,7 @@ if (state.token) {
     syncPaymentWallet(simWallet,isDemoBill(key));
     simulation.querySelector('#simNotice').textContent=isDemoBill(key)
       ? 'الخصم من الرصيد التجريبي فقط. لا تُرسل أموال إلى أي جهة.'
-      : 'هذه معاينة محلية فقط.';
+      : 'هذه معاينة محلية فقط. لا تدخل بيانات مصرفية حقيقية.';
     simulation.querySelector('#simTitle').textContent=destination || sourceText(simType.options[simType.selectedIndex]);
     if(key==='education') populateInstitutionsForSimulation(destination);
     else simProvider.replaceChildren(...simOptions[key].map(name=>new Option(name,name)));
@@ -1537,7 +1548,7 @@ if (state.token) {
     externalSlot.hidden=!external;
     bankDetails.hidden=true;
     if(external) paintSimulation('bank');
-    else if(simulation.parentElement===externalSlot) { simAmount.value=''; simReview.replaceChildren(); }
+    else if(simulation.parentElement===externalSlot) { simAmount.value=''; clearBillDraft(); }
   }
   pages.transfers.addEventListener('click',event=>{
     const mode=event.target.closest('[data-transfer-mode]');
@@ -1628,10 +1639,29 @@ if (state.token) {
       simReview.append(details,confirm,cancel,feedback);
       return;
     }
-    const details=document.createElement('p'); details.textContent=simProvider.value+' · '+money(amount)+' وحدة افتراضية · لا خصم أو إرسال.';
-    const confirm=document.createElement('button'); confirm.type='button'; confirm.className='primary'; confirm.textContent='تأكيد المعاينة';
-    confirm.addEventListener('click',()=>{simReview.textContent='اكتملت المعاينة المحلية. لم تُنفذ معاملة مالية.';},{once:true});
-    simReview.append(details,confirm);
+    // External transfers are a local demonstration, never a real transfer
+    // or ledger debit. Do not present a fake quote, bank fee, or issued receipt.
+    if(!externalTypes.includes(kind)||!state.token||root.dataset.currentPage!=='transfers'||externalSlot.hidden)return;
+    const session=state.session,generation=billDraftGeneration;
+    const current=()=>state.token&&state.session===session&&generation===billDraftGeneration&&
+      root.dataset.currentPage==='transfers'&&!externalSlot.hidden&&simType.value===kind&&simProvider.value===provider&&simAmount.value===amount;
+    const display=()=>'<dl class="sa-facts"><div><dt>نوع الخدمة</dt><dd>'+escapeHtml(kind==='bank'?'تحويل مصرفي تجريبي':'تحويل دولي تجريبي')+'</dd></div>'+
+      '<div><dt>الجهة أو الخدمة التجريبية</dt><dd>'+escapeHtml(provider)+'</dd></div>'+
+      '<div><dt>المبلغ الافتراضي</dt><dd dir="ltr">'+money(amount)+' SDG</dd></div>'+
+      '<div><dt>الرسوم وسعر الصرف</dt><dd>غير متاحين في المعاينة</dd></div></dl>';
+    simReview.innerHTML=display()+'<p class="sa-detail">لا خصم ولا إرسال إلى أي بنك أو جهة.</p>';
+    const confirm=document.createElement('button');confirm.type='button';confirm.className='primary';confirm.textContent='تأكيد المعاينة';
+    const cancel=document.createElement('button');cancel.type='button';cancel.className='outline-btn';cancel.textContent='إلغاء';
+    cancel.addEventListener('click',()=>{if(current())clearBillDraft();},{once:true});
+    confirm.addEventListener('click',()=>{
+      if(!current()||!confirm.isConnected||confirm.disabled)return;
+      confirm.disabled=cancel.disabled=true;
+      const ref='DEMO-PREVIEW-'+crypto.randomUUID();
+      simReview.innerHTML='<h4>ملخص معاينة محلية</h4>'+display()+
+        '<p>اكتملت المعاينة المحلية. لم تُنفذ معاملة مالية.</p><p>معرّف المعاينة فقط</p><bdi class="sa-statement-ref" dir="ltr">'+escapeHtml(ref)+'</bdi>'+
+        '<p class="sa-detail">هذا ليس إيصال تحويل ولا يظهر في سجل المعاملات.</p>';
+    },{once:true});
+    simReview.append(confirm,cancel);
   });
   paintSimulation('electricity');
   root.addEventListener('sapay:logout',()=>{setTransferMode('internal');paintSimulation('electricity');go('home','reset');});
@@ -2074,7 +2104,10 @@ if (state.token) {
   const pg=(key,title,back,content)=>{ pages[key].innerHTML=screenTitle(title,back)+content; };
 
   pg('notifications','الإشعارات','home',
-    '<section id="demoNotifications" class="sa-feed" aria-live="polite">'+info(bell,'لا توجد إشعارات','ستظهر هنا أحداث عملياتك التجريبية.')+'</section>');
+    '<section class="panel sa-reference-section"><p class="sa-detail">إشعارات العمليات المسجّلة داخل التطبيق فقط. لا تُرسل إشعارات دفع خارج التطبيق.</p>'+
+    '<label for="notificationFilter">نوع الإشعار</label><select id="notificationFilter" class="directory-search"><option value="all">الكل</option><option value="transfer">التحويلات</option><option value="bill">فواتير</option><option value="credit">الشحن التجريبي</option><option value="pos">مبيعات تجريبية</option></select>'+
+    '<p id="notificationCount" class="sa-detail" role="status"></p><div id="demoNotifications" class="history-list sa-feed" aria-live="polite"></div>'+
+    '<button id="notificationMore" type="button" class="outline-btn full" hidden>عرض المزيد</button></section>');
   pg('profile-stats','الملف الشخصي والإحصاءات','account',
     '<section class="sa-card sa-reference-person">'+emptyIcon(profileIcon)+'<h3 class="sa-title">حسابك التجريبي</h3><p id="profileStatsEmail" dir="ltr">—</p></section>'+
     '<div class="sa-summary-grid" id="profileStatsCounts"></div>'+
@@ -2089,7 +2122,7 @@ if (state.token) {
       '<section class="'+cls+' sa-offer-card">'+emptyIcon(gift)+'<div><h3 class="sa-title">'+title+'</h3><p>'+copy+'</p></div></section>').join('')+
     '</div>');
   pg('monthly-stats','الإحصاءات الشهرية','statistics',
-    '<section class="'+cls+' sa-monthly-report"><h3 class="sa-title">عمليات هذا الشهر</h3><div id="monthlyStatsBody"></div></section>'+
+    '<section class="'+cls+' sa-monthly-report"><h3 class="sa-title">تقرير العمليات الشهرية</h3><label for="reportMonth">اختر الشهر</label><select id="reportMonth" class="directory-search"></select><div id="monthlyStatsBody" aria-live="polite"></div></section>'+
     '<div class="sa-reference-actions">'+goBtn('statistics','نظرة عامة')+'</div>');
   const identityScan='<svg viewBox="0 0 80 80" width="74" height="74" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
     '<path d="M7 24V7h17m32 0h17v17m0 32v17H56m-32 0H7V56"/><rect x="29" y="37" width="22" height="18" rx="4"/><path d="M33 37v-5a7 7 0 0 1 14 0v5m-7 8v3"/></svg>';
@@ -2138,7 +2171,6 @@ if (state.token) {
     for(const row of rows) if(row && Object.hasOwn(values,row.type)) values[row.type]++;
     return values;
   }
-  function matchMonth(row,today){return Boolean(row?.createdAt)&&posDay(row.createdAt).slice(0,7)===posDay(today).slice(0,7);}
   const chartColors=['#32D9FF','#86EFAC','#537BE5','#B5C8F3','#FCA5A5'];
   function monthOutput(count,total) {
     let at=0;
@@ -2163,32 +2195,52 @@ if (state.token) {
         '<small>أسبوع '+(index+1)+'</small><b>'+value+'</b></div>';
     }).join('')+'</div>';
   }
+  let notificationLimit=10,selectedReportMonth='';
+  const notificationFilter=pages.notifications.querySelector('#notificationFilter'),reportMonth=pages['monthly-stats'].querySelector('#reportMonth');
+  notificationFilter.addEventListener('change',()=>{notificationLimit=10;paintExpanded('notifications');});
+  pages.notifications.querySelector('#notificationMore').addEventListener('click',()=>{notificationLimit+=10;paintExpanded('notifications');});
+  reportMonth.addEventListener('change',()=>{selectedReportMonth=reportMonth.value;paintExpanded('monthly-stats');});
+  pages.notifications.querySelector('#demoNotifications').addEventListener('click',event=>{
+    if(!state.token||journalPending||journalError)return;
+    const generic=event.target.closest?.('[data-journal-receipt]');
+    if(generic){showJournalReceipt(journalReceiptModel(journalRows.find(row=>row.id===generic.dataset.journalReceipt)));return;}
+    const transfer=event.target.closest?.('[data-transfer-receipt]');
+    if(transfer)openTransferReceipt(transferReceiptFromRow(journalRows.find(row=>row.id===transfer.dataset.transferReceipt)));
+  });
   function paintExpanded(key) {
     const target=pages[key];
     const current=journalRows.filter(row=>row&&typeof row.type==='string');
     const emails=state.user?.email||'حساب تجريبي';
     const count=countActivity(current);
     const now=new Date();
-    const month=current.filter(row=>Object.hasOwn(count,row.type)&&matchMonth(row,now));
+    const posted=current.filter(row=>row.status==='POSTED'&&Object.hasOwn(count,row.type)&&Number.isFinite(Date.parse(row.createdAt)));
+    const currentMonth=posDay(now).slice(0,7);
+    if(key==='monthly-stats'){
+      if(journalPending||journalError||!state.token){reportMonth.replaceChildren();reportMonth.disabled=true;}
+      else{
+        const months=[...new Set([currentMonth,...posted.map(row=>posDay(row.createdAt).slice(0,7))])].sort().reverse();
+        if(!months.includes(selectedReportMonth))selectedReportMonth=currentMonth;
+        reportMonth.replaceChildren(...months.map(value=>new Option(value,value)));
+        reportMonth.value=selectedReportMonth;reportMonth.disabled=false;
+      }
+    }
+    const month=posted.filter(row=>posDay(row.createdAt).slice(0,7)===(key==='monthly-stats'?selectedReportMonth||currentMonth:currentMonth));
     const monthCount=countActivity(month);
     const monthTotal=Object.values(monthCount).reduce((a,b)=>a+b,0);
     const copyBalance=target=>{if($('totalBalance').hidden){target.textContent=localized('الرصيد مخفي');return;}target.replaceChildren(...Array.from($('totalBalance').childNodes,node=>node.cloneNode(true)));};
     if(key==='notifications') {
       const outlet=target.querySelector('#demoNotifications');
-      const items=current.filter(row=>Object.hasOwn(journalLabels,row.type)).slice(0,6);
-      outlet.replaceChildren();
+      const more=$('notificationMore'),result=$('notificationCount');
+      outlet.replaceChildren();more.hidden=true;result.textContent='';notificationFilter.disabled=journalPending||Boolean(journalError)||!state.token;
+      if(!state.token)return;
       if(journalPending){outlet.innerHTML=journalSkeleton('جارٍ تحميل الإشعارات…');return;}
-      if(!items.length){outlet.innerHTML=journalError?info(bell,'تعذّر تحديث الإشعارات','لا تُرسل إشعارات دفع خارج التطبيق.'):journalEmpty('لا توجد إشعارات');return;}
-      for(const row of items){
-        const item=document.createElement('article'); item.className='sa-card sa-feed-row';
-        const date=new Date(row.createdAt);
-        const title=document.createElement('strong');title.textContent=journalLabels[row.type];
-        const time=document.createElement('small');
-        if(row.createdAt&&!Number.isNaN(date.getTime()))time.innerHTML=dateMarkup(date,'long');
-        else time.textContent='عملية تجريبية';
-        const body=document.createElement('span');body.append(title,time);
-        item.innerHTML=emptyIcon(bell);item.append(body);outlet.append(item);
-      }
+      if(journalError){outlet.innerHTML=info(bell,'تعذّر تحديث الإشعارات','لا تُرسل إشعارات دفع خارج التطبيق.');return;}
+      const allowed={transfer:['TRANSFER','EXTERNAL_TRANSFER'],bill:['DEMO_BILL'],credit:['DEMO_CREDIT'],pos:['DEMO_POS']};
+      const items=current.filter(row=>Object.hasOwn(journalLabels,row.type)&&
+        (notificationFilter.value==='all'||allowed[notificationFilter.value]?.includes(row.type)));
+      paintHistory(outlet,items.slice(0,notificationLimit),'لا توجد إشعارات مطابقة.');
+      result.textContent=localized('النتائج')+': '+Math.min(notificationLimit,items.length)+' / '+items.length;
+      more.hidden=items.length<=notificationLimit;
     }
     if(key==='monthly-stats'||key==='profile-stats') {
       if(journalPending){
@@ -2200,8 +2252,8 @@ if (state.token) {
         }
         return;
       }
-      const body=monthTotal ? '<p class="sa-detail">توزيع عدد العمليات بحسب النوع، وليس قيمة المصروفات.</p>'+monthOutput(monthCount,monthTotal):
-        '<p class="sa-detail">'+(journalError?'تعذّر تحديث سجل العمليات.':'لا توجد عمليات مسجّلة هذا الشهر.')+'</p>';
+      const body=monthTotal&&!journalError ? '<p class="sa-detail">توزيع عدد العمليات المكتملة بحسب النوع، وليس قيمة المصروفات.</p>'+monthOutput(monthCount,monthTotal):
+        '<p class="sa-detail">'+(journalError?'تعذّر تحديث سجل العمليات.':'لا توجد عمليات مكتملة في الشهر المحدد.')+'</p>';
       if(key==='monthly-stats') $('monthlyStatsBody').innerHTML=body;
       else {
         $('profileStatsEmail').textContent=emails;
@@ -2292,6 +2344,7 @@ if (state.token) {
     if(dynamicPages.includes(key))paintExpanded(key);
   });
   root.addEventListener('sapay:logout',()=>{
+    notificationLimit=10;notificationFilter.value='all';notificationFilter.disabled=true;$('notificationMore').hidden=true;$('notificationCount').textContent='';selectedReportMonth='';reportMonth.replaceChildren();reportMonth.disabled=true;
     for(const id of ['profileStatsEmail','customerCardEmail','customerWalletCount','customerCardBalance','statisticsBalance']) $(id).textContent='—';
     for(const id of ['profileStatsCounts','profileStatsChart','monthlyStatsBody','statisticsCounts','demoNotifications']) $(id).replaceChildren();
   });
@@ -2338,7 +2391,7 @@ if (state.token) {
       if(earlier!==-1) backPath.splice(earlier);
       else if(pages[previous]) backPath.push(previous);
     }
-    if(root.dataset.currentPage!==key && ['bill-detail','government-detail'].includes(root.dataset.currentPage)){
+    if(root.dataset.currentPage!==key && ['bill-detail','government-detail','transfers'].includes(root.dataset.currentPage)){
       simPhone.value='';
       clearBillDraft();
     }

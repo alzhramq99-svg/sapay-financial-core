@@ -46,7 +46,7 @@ async function run(lang:'ar'|'en',native=false){
         assert.ok(opt.headers['Idempotency-Key']);
         assert.doesNotMatch(opt.body,/مرسل تجريبي/);
         balance-=125n;
-        const result={status:'COMPLETED',amountMinor:'125',currency:'SDG',journalEntryId:'QA-TRANSFER-125'};
+        const result={status:'COMPLETED',fromWalletId:wallet,toWalletId:destination,amountMinor:'125',currency:'SDG',journalEntryId:'QA-TRANSFER-125'};
         journal.push({id:result.journalEntryId,type:'TRANSFER',status:'POSTED',createdAt:'2026-12-14T22:04:00Z',
           metadata:{fromWalletId:wallet,toWalletId:destination},postings:[{side:'CREDIT',currency:'SDG',amountMinor:'125'}]});
         return json(result);
@@ -122,7 +122,15 @@ async function run(lang:'ar'|'en',native=false){
     go('transfers');D.querySelector<HTMLElement>('[data-transfer-mode="external"]')!.click();
     submit();
     await until(()=>review.querySelector<HTMLButtonElement>('button.primary')!,'missing preview button');
-    review.querySelector<HTMLButtonElement>('button.primary')!.click();assert.equal(sent.length,2);
+    assert.match(review.textContent!,/125 SDG/);
+    const cancelled=review.querySelector<HTMLButtonElement>('button.primary')!;
+    review.querySelector<HTMLButtonElement>('button.outline-btn')!.click();
+    cancelled.click();assert.equal(review.textContent,'');
+    submit();
+    await until(()=>review.querySelector<HTMLButtonElement>('button.primary')!,'missing preview button');
+    review.querySelector<HTMLButtonElement>('button.primary')!.click();
+    assert.match(review.textContent!,/DEMO-PREVIEW-/);assert.equal(sent.length,2);
+    assert.equal(balance,875n);assert.equal(transferPosts,0);assert.equal(journal.length,1);
     assert.equal(errors.length,0,errors.map(e=>e.message).join('\n'));
     go('services');D.querySelector<HTMLElement>('[data-bill="telecom"]')!.click();
     const phone=$<HTMLInputElement>('simPhone');
