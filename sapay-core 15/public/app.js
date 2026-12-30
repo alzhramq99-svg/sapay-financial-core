@@ -1015,7 +1015,7 @@ if (state.token) {
   const modalScreens={receipt:'receiptDialog','transfer-review':'actionDialog',auth:'authView'};
   const numbers=Object.fromEntries(orderedScreens.map(([key],index)=>[key,String(index+1).padStart(2,'0')]));
   Object.entries(modalScreens).forEach(([key,id])=>{$(id).dataset.handoffScreen=numbers[key];});
-  const definitions=[...orderedScreens.filter(([key])=>!Object.hasOwn(modalScreens,key)),['wallets','محافظي'],['wallet-statement','كشف حساب المحفظة'],['receive','استقبال تجريبي'],['bill-detail','محاكاة الفاتورة'],['government-detail','محاكاة الخدمة'],['merchant-sale','نقطة البيع التجريبية'],['merchant-statement','كشف حساب التاجر'],['merchant-profile','ملف التاجر التجريبي']];
+  const definitions=[...orderedScreens.filter(([key])=>!Object.hasOwn(modalScreens,key)),['wallets','محافظي'],['wallet-statement','كشف حساب المحفظة'],['receive','استقبال تجريبي'],['bill-detail','محاكاة الفاتورة'],['government-detail','محاكاة الخدمة'],['merchant-sale','نقطة البيع التجريبية'],['merchant-statement','كشف حساب التاجر'],['merchant-profile','ملف التاجر التجريبي'],['edit-profile','تعديل الملف الشخصي'],['bank-accounts','إدارة الحسابات المصرفية'],['beneficiaries','إدارة المستفيدين'],['bank-request','طلب حساب بنكي'],['electric-meters','عدادات الكهرباء'],['locations','محدد المواقع'],['exchange-rates','أسعار صرف العملات'],['demo-terms','الشروط والأحكام'],['about','نبذة عن SApay']];
   const navPaths = {
     home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
     history: '<path d="M6 6h12M6 12h12M6 18h8"/>',
@@ -2203,17 +2203,19 @@ if (state.token) {
   const settingInfo=(label,value)=>'<div class="setting-row sa-setting-status"><b>'+label+'</b><span>'+value+'</span></div>';
   pages.settings.innerHTML=screenTitle('الإعدادات','account')+
     '<div class="settings-list sa-spec-settings" aria-label="الحساب والمساعدة">'+
-    settingLink('الملف الشخصي','account')+
+    settingLink('تعديل الملف الشخصي','edit-profile')+
     '<div class="setting-row"><label for="appLanguage">اللغة</label><select id="appLanguage" data-sapay-locale><option lang="ar" value="ar" data-i18n-raw>العربية</option><option lang="en" value="en" data-i18n-raw>English</option></select></div>'+
+    '<button type="button" class="setting-row" id="settingsGlow" aria-pressed="false"><b>الإضاءة</b><span id="settingsGlowState">عادية</span></button>'+
     settingLink('الإشعارات','notifications')+
     '<a class="setting-row" href="/privacy.html"><b>سياسة الخصوصية</b>'+rowIcon+'</a>'+
-    '<details class="sa-setting-disclosure" open><summary class="setting-row"><b>الأمان</b>'+rowIcon+'</summary><p>لا تشارك كلمة المرور أو رموز الدخول.</p><div class="setting-row"><b>Face ID</b><span id="faceIdSettingsStatus" role="status">—</span></div><button type="button" class="setting-row" id="settingsBalanceVisibility" aria-pressed="false"><b>إخفاء إجمالي الرصيد في الرئيسية</b><span id="settingsBalanceState">—</span></button></details>'+
+    '<details class="sa-setting-disclosure" open><summary class="setting-row"><b>الأمان</b>'+rowIcon+'</summary><p>لا تشارك كلمة المرور أو رموز الدخول.</p><div class="setting-row"><b>تسجيل الدخول البيومتري (Face ID)</b><span id="faceIdSettingsStatus" role="status">—</span></div><button type="button" class="setting-row" id="faceIdSettingsAction" disabled>إدارة Face ID</button><button type="button" class="setting-row" id="settingsBalanceVisibility" aria-pressed="false"><b>إخفاء إجمالي الرصيد في الرئيسية</b><span id="settingsBalanceState">—</span></button></details>'+
+    settingLink('إدارة الحسابات المصرفية','bank-accounts')+settingLink('إدارة المستفيدين','beneficiaries')+settingLink('طلب حساب بنكي','bank-request')+settingLink('عدادات الكهرباء','electric-meters')+settingLink('محدد المواقع','locations')+settingLink('أسعار صرف العملات','exchange-rates')+
     settingInfo('الدفع التلقائي','غير متاح')+
     settingInfo('حدود التحويل','غير محدد في المعاينة')+
     settingLink('الدعم والمساعدة','support')+
     '<details class="sa-setting-disclosure"><summary class="setting-row"><b>عن التطبيق</b>'+rowIcon+'</summary>'+
     '<p>معاينة SApay التجريبية. لا توجد أموال حقيقية.</p><div class="setting-row"><b>مظهر الواجهة</b><strong id="settingsAppearance">—</strong></div></details>'+
-    settingInfo('الشروط والأحكام','غير منشورة')+
+    settingLink('الشروط والأحكام','demo-terms')+settingLink('نبذة عن SApay','about')+
     '</div><button id="settingsLogout" type="button" class="outline-btn sa-signout">تسجيل الخروج</button>';
   const settingsVisibility=pages.settings.querySelector('#settingsBalanceVisibility');
   const syncVisibility=()=>{
@@ -2224,16 +2226,93 @@ if (state.token) {
   settingsVisibility.addEventListener('click',()=>{if(state.token){$('toggleBalance').click();syncVisibility();}});
   root.addEventListener('sapay:data',syncVisibility);
   const paintSecurityStatus=async()=>{
-    const output=$('faceIdSettingsStatus'),session=state.session;
+    const output=$('faceIdSettingsStatus'),action=$('faceIdSettingsAction'),session=state.session;
+    action.disabled=true;delete action.dataset.enrolled;
     if(!window.SApayBiometric?.isNative){output.textContent='متاح في تطبيق iOS فقط';return;}
     output.textContent='جارٍ التحقق…';
     try{
       const available=await window.SApayBiometric.isAvailable();
       const saved=available&&await window.SApayBiometric.hasCredentials(biometricServer);
-      if(state.session===session&&state.token)output.textContent=!available?'غير متاح على الجهاز':saved?'مفعّل على الجهاز':'غير مفعّل على الجهاز';
+      if(state.session===session&&state.token){output.textContent=!available?'غير متاح على الجهاز':saved?'مفعّل على الجهاز':'غير مفعّل على الجهاز';action.disabled=!available;action.dataset.enrolled=String(Boolean(saved));action.textContent=saved?'تعطيل Face ID':'تفعيل Face ID عند تسجيل الدخول';}
     }catch{if(state.session===session&&state.token)output.textContent='تعذّر التحقق من Face ID';}
   };
-  root.addEventListener('sapay:logout',()=>{pages.settings.querySelector('#faceIdSettingsStatus').textContent='—';});
+  pages.settings.querySelector('#faceIdSettingsAction').addEventListener('click',async()=>{const action=$('faceIdSettingsAction'),session=state.session;
+    if(!state.token||action.disabled||!window.SApayBiometric?.isNative)return;
+    if(action.dataset.enrolled!=='true'){toast(localized('سجّل الدخول بكلمة المرور ووافق على تفعيل Face ID.'));return;}
+    action.disabled=true;try{await queueFaceIdWrite(()=>session===state.session?window.SApayBiometric.clearCredentials():undefined);if(session===state.session){$('faceIdLogin').hidden=true;await paintSecurityStatus();}}catch{if(session===state.session){toast(localized('تعذّر تعطيل Face ID.'));await paintSecurityStatus();}}
+  });
+  root.addEventListener('sapay:logout',()=>{pages.settings.querySelector('#faceIdSettingsStatus').textContent='—';$('faceIdSettingsAction').disabled=true;delete $('faceIdSettingsAction').dataset.enrolled;});
+  const glow=pages.settings.querySelector('#settingsGlow');glow.addEventListener('click',()=>{const reduced=glow.getAttribute('aria-pressed')!=='true';glow.setAttribute('aria-pressed',String(reduced));document.documentElement.toggleAttribute('data-sapay-reduced-glow',reduced);$('settingsGlowState').textContent=localized(reduced?'مخففة':'عادية');});
+  // Settings expansion: all data here stays in this authenticated demo session.
+  // Never collect real bank numbers, government IDs, meter numbers or location.
+  const settingsExtraRoutes=['edit-profile','bank-accounts','beneficiaries','bank-request','electric-meters','locations','exchange-rates','demo-terms','about'];
+  const sampleNotice='بيانات تجريبية فقط، لا تدخل معلومات حقيقية.';
+  const extPanel=(title,copy,body='')=>'<section class="sa-card sa-settings-extra"><h3 class="sa-title">'+title+'</h3><p class="sa-detail">'+copy+'</p>'+body+'</section>';
+  const extPage=(key,title,copy,body)=>{pages[key].innerHTML=screenTitle(title,'settings')+extPanel(title,copy,body);};
+  const sampleSelect=(id,items)=>'<select id="'+id+'">'+items.map((item,i)=>'<option value="'+i+'">'+escapeHtml(item)+'</option>').join('')+'</select>';
+  let profileAlias='', demoBanks=[], demoBeneficiaries=[], demoMeters=[], demoRequest=null;
+  const exampleMeters=['عداد تجريبي 0001','عداد تجريبي 0002','عداد تجريبي 0003'];
+  const locationCities=['الخرطوم','ود مدني','بورتسودان','كسلا','عطبرة','الأبيض'];
+  const extGet=id=>$(id)||settingsExtraRoutes.map(key=>pages[key].querySelector('#'+id)).find(Boolean);
+  const selectedSample=(id,items)=>items[Number(extGet(id).value)];
+  const applyAlias=()=>{const el=pages.account.querySelector('.sa-reference-person h3');el.textContent=profileAlias||localized('حسابك التجريبي');if(profileAlias)el.setAttribute('data-i18n-raw','');else el.removeAttribute('data-i18n-raw');};
+  extPage('edit-profile','تعديل الملف الشخصي','عدّل الاسم الظاهر في محاكاة حسابك فقط. لا تغيّر بيانات التسجيل الفعلية.',
+    '<form id="demoProfileForm"><label for="demoProfileAlias">الاسم الظاهر التجريبي</label><input id="demoProfileAlias" maxlength="48" autocomplete="off" placeholder="حساب تجريبي"><button class="primary full" type="submit">حفظ التعديل</button><p id="demoProfileStatus" class="sa-detail" role="status"></p></form>');
+  extGet('demoProfileForm').addEventListener('submit',e=>{e.preventDefault();if(!state.token)return;const name=extGet('demoProfileAlias').value.trim();if(name.length>48)return;profileAlias=name;applyAlias();extGet('demoProfileStatus').textContent=localized('حُفظ للجلسة فقط.');});
+  const listModel=(key,title,copy,id,label,items)=>{
+    extPage(key,title,copy,'<form id="'+id+'Form"><label for="'+id+'Select">'+label+'</label>'+sampleSelect(id+'Select',items)+'<button class="primary full" type="submit">إضافة نموذج تجريبي</button></form><div id="'+id+'List" class="sa-settings-managed-list" aria-live="polite"></div>');
+  };
+  listModel('bank-accounts','إدارة الحسابات المصرفية',sampleNotice+' لا توجد حسابات مصرفية مرتبطة فعليًا.','demoBank','اختر بنكًا سودانيًا',bankNames);
+  listModel('electric-meters','عدادات الكهرباء',sampleNotice+' لا تتصل العدادات بنظام الكهرباء.','demoMeter','اختر عدادًا تجريبيًا',exampleMeters);
+  function renderManaged(id,items,remove){
+    const rootList=extGet(id+'List');rootList.replaceChildren();
+    if(!items.length){const p=document.createElement('p');p.className='sa-detail';p.textContent=localized('لا توجد عناصر محفوظة في هذه الجلسة.');rootList.append(p);return;}
+    items.forEach((value,index)=>{const row=document.createElement('div');row.className='sa-settings-managed-row';
+      const label=document.createElement('strong');label.textContent=value;
+      const btn=document.createElement('button');btn.className='outline-btn';btn.type='button';btn.textContent=localized('إزالة');btn.addEventListener('click',()=>{if(state.token)remove(index);});
+      row.append(label,btn);rootList.append(row);});
+  }
+  const renderBanks=()=>renderManaged('demoBank',demoBanks,i=>{demoBanks.splice(i,1);renderBanks();});
+  const renderMeters=()=>renderManaged('demoMeter',demoMeters,i=>{demoMeters.splice(i,1);renderMeters();});
+  extGet('demoBankForm').addEventListener('submit',e=>{e.preventDefault();const name=selectedSample('demoBankSelect',bankNames);if(state.token&&name&&!demoBanks.includes(name)){demoBanks.push(name);renderBanks();}});
+  extGet('demoMeterForm').addEventListener('submit',e=>{e.preventDefault();const name=selectedSample('demoMeterSelect',exampleMeters);if(state.token&&name&&!demoMeters.includes(name)){demoMeters.push(name);renderMeters();}});
+  extPage('beneficiaries','إدارة المستفيدين','أضف محفظة من محافظك التجريبية إلى القائمة. لا تُرسل أموالًا عند الحفظ.',
+    '<form id="demoBeneficiaryForm"><label for="demoBeneficiarySelect">اختر محفظة تجريبية</label><select id="demoBeneficiarySelect"></select><button class="primary full" id="demoBeneficiaryAdd" type="submit">إضافة مستفيد</button></form><div id="demoBeneficiaryList" class="sa-settings-managed-list" aria-live="polite"></div>');
+  function renderBeneficiaries(){
+    const available=state.token&&!journalPending&&!journalError?state.wallets.filter(w=>w.status==='ACTIVE'&&typeof w.id==='string'):[];
+    const select=extGet('demoBeneficiarySelect');select.replaceChildren(...available.map(w=>new Option('…'+w.id.slice(-6)+' · '+w.currency,w.id)));select.disabled=!available.length;extGet('demoBeneficiaryAdd').disabled=!available.length;
+    if(state.token&&!journalPending&&!journalError)demoBeneficiaries=demoBeneficiaries.filter(id=>available.some(w=>w.id===id));
+    const box=extGet('demoBeneficiaryList');box.replaceChildren();
+    if(!demoBeneficiaries.length){const p=document.createElement('p');p.className='sa-detail';p.textContent=localized('لا توجد عناصر محفوظة في هذه الجلسة.');box.append(p);}
+    for(const id of demoBeneficiaries){const row=document.createElement('div');row.className='sa-settings-managed-row';const label=document.createElement('bdi');label.dir='ltr';label.textContent='…'+id.slice(-6);
+      const use=document.createElement('button');use.type='button';use.className='outline-btn';use.textContent=localized('تحويل');use.addEventListener('click',()=>{if(!state.token||!state.wallets.some(w=>w.id===id))return;go('transfers');const destination=state.wallets.find(w=>w.id===id),source=$('inlineSource');const compatible=state.wallets.find(w=>w.id!==id&&w.currency===destination?.currency&&w.status==='ACTIVE');if(!compatible){toast(localized('أنشئ محفظة مصدر أخرى بالعملة نفسها.'));return;}source.value=compatible.id;source.dispatchEvent(new Event('change',{bubbles:true}));const own=$('inlineOwnDestination');own.value=id;own.dispatchEvent(new Event('change',{bubbles:true}));$('inlineAmount').focus();});
+      const remove=document.createElement('button');remove.type='button';remove.className='outline-btn';remove.textContent=localized('إزالة');remove.addEventListener('click',()=>{demoBeneficiaries=demoBeneficiaries.filter(x=>x!==id);renderBeneficiaries();});
+      row.append(label,use,remove);box.append(row);}
+  }
+  extGet('demoBeneficiaryForm').addEventListener('submit',e=>{e.preventDefault();const id=extGet('demoBeneficiarySelect').value;if(state.token&&!journalPending&&!journalError&&state.wallets.some(w=>w.id===id&&w.status==='ACTIVE')&&!demoBeneficiaries.includes(id)){demoBeneficiaries.push(id);renderBeneficiaries();}});
+  extPage('bank-request','طلب حساب بنكي','هذا نموذج طلب محلي للمعاينة. لا يُرسل الطلب لأي بنك ولا يفتح حسابًا.',
+    '<form id="demoBankRequestForm"><label for="demoRequestBank">البنك</label>'+sampleSelect('demoRequestBank',bankNames)+'<label for="demoRequestKind">نوع الحساب</label>'+sampleSelect('demoRequestKind',['حساب شخصي تجريبي','حساب تجاري تجريبي'])+'<button class="primary full" type="submit">معاينة الطلب</button></form><div id="demoRequestResult" role="status" aria-live="polite"></div>');
+  extGet('demoBankRequestForm').addEventListener('change',()=>{demoRequest=null;extGet('demoRequestResult').replaceChildren();});
+  extGet('demoBankRequestForm').addEventListener('submit',e=>{e.preventDefault();if(!state.token)return;const bank=selectedSample('demoRequestBank',bankNames),kind=selectedSample('demoRequestKind',['حساب شخصي تجريبي','حساب تجاري تجريبي']);if(!bank||!kind)return;demoRequest={bank,kind};
+    const target=extGet('demoRequestResult');target.replaceChildren();const p=document.createElement('p');p.textContent=bank+' · '+localized(kind);const save=document.createElement('button');save.type='button';save.className='primary full';save.textContent=localized('حفظ المعاينة فقط');const cancel=document.createElement('button');cancel.type='button';cancel.className='outline-btn full';cancel.textContent=localized('إلغاء');
+    save.addEventListener('click',()=>{if(state.token&&demoRequest?.bank===bank&&demoRequest?.kind===kind){target.textContent=localized('حُفظ للجلسة فقط. لم يُرسل الطلب لبنك.');demoRequest=null;}},{once:true});
+    cancel.addEventListener('click',()=>{demoRequest=null;target.replaceChildren();},{once:true});target.append(p,save,cancel);});
+  extPage('locations','محدد المواقع','استعراض المدن السودانية للمعاينة فقط. لا توجد فروع أو نقاط خدمة موثقة ولا نطلب موقعك.',
+    '<label for="demoLocationCity">اختر مدينة</label>'+sampleSelect('demoLocationCity',locationCities)+'<p id="demoLocationResult" class="sa-detail" role="status"></p>');
+  const renderLocation=()=>{const city=selectedSample('demoLocationCity',locationCities);extGet('demoLocationResult').textContent=city?localized(city)+' · '+localized('لا توجد مواقع خدمة موثقة في المعاينة.'):'';};
+  extGet('demoLocationCity').addEventListener('change',renderLocation);
+  extPage('exchange-rates','أسعار صرف العملات','لا توجد أسعار صرف مباشرة أو معتمدة. احسب مثالًا افتراضيًا بسعر تدخله بنفسك، دون تحويل أموال.',
+    '<form id="demoFxForm"><label for="demoFxAmount">المبلغ بالدولار الافتراضي (USD)</label><input id="demoFxAmount" type="number" inputmode="decimal" min="0.01" max="1000000" step="0.01" required><label for="demoFxRate">السعر الافتراضي (SDG لكل USD)</label><input id="demoFxRate" type="number" inputmode="decimal" min="0.01" max="1000000" step="0.01" required><button class="primary full" type="submit">احسب المثال</button></form><p id="demoFxResult" class="sa-detail" role="status" dir="auto"></p>');
+  const fxForm=extGet('demoFxForm');fxForm.addEventListener('input',()=>{extGet('demoFxResult').textContent='';});
+  fxForm.addEventListener('submit',e=>{e.preventDefault();if(!state.token)return;const a=Number(extGet('demoFxAmount').value),r=Number(extGet('demoFxRate').value);if(!fxForm.checkValidity()||!Number.isFinite(a*r)||a<=0||r<=0||a>1e6||r>1e6){extGet('demoFxResult').textContent=localized('أدخل قيمًا افتراضية صحيحة.');return;}extGet('demoFxResult').textContent=localized('ناتج حساب افتراضي، وليس عرض سعر:')+' '+(a*r).toLocaleString('en-US',{maximumFractionDigits:2})+' SDG';});
+  extPage('demo-terms','الشروط والأحكام','إرشادات المعاينة فقط، وليست شروط استخدام قانونية معتمدة.',
+    '<ul class="sa-settings-terms"><li>جميع الأرصدة والعمليات تجريبية.</li><li>لا تُدخل أرقام بطاقات أو حسابات أو وثائق حقيقية.</li><li>لا تُنفذ مدفوعات أو تحويلات حقيقية.</li><li>الشروط الرسمية غير منشورة بعد.</li></ul>');
+  extPage('about','نبذة عن SApay','محفظة رقمية سودانية في مرحلة النسخة التجريبية.',
+    '<div class="sa-settings-about"><img src="/icons/sapay-handoff-circular.jpg" width="72" height="72" alt="SApay"><strong dir="ltr">SApay</strong><p>محاكاة المحافظ والرسوم والتحويلات ونقطة البيع؛ لا توجد خدمات مصرفية حقيقية مفعّلة.</p></div>');
+  const renderSettingsExtra=key=>{if(key==='edit-profile')extGet('demoProfileAlias').value=profileAlias;if(key==='bank-accounts')renderBanks();if(key==='electric-meters')renderMeters();if(key==='beneficiaries')renderBeneficiaries();if(key==='locations')renderLocation();if(key==='bank-request'){demoRequest=null;extGet('demoRequestResult').replaceChildren();}if(key==='exchange-rates')extGet('demoFxResult').textContent='';};
+  root.addEventListener('sapay:data',()=>{if(root.dataset.currentPage==='beneficiaries')renderBeneficiaries();});
+  root.addEventListener('sapay:logout',()=>{profileAlias='';demoBanks=[];demoBeneficiaries=[];demoMeters=[];demoRequest=null;applyAlias();['demoProfileAlias','demoFxAmount','demoFxRate'].forEach(id=>extGet(id).value='');['demoProfileStatus','demoRequestResult','demoFxResult','demoLocationResult'].forEach(id=>extGet(id).replaceChildren());renderBanks();renderMeters();renderBeneficiaries();});
+
   // Remaining handoff pages. Do not infer rates, KYC, payment availability, or private
   // identities from mockup art. Use only existing, authenticated demo data.
   const emptyIcon=(icon)=>'<span class="sa-empty-icon" aria-hidden="true">'+icon+'</span>';
@@ -2552,6 +2631,7 @@ if (state.token) {
     definitions.forEach(([name])=>pages[name].classList.toggle('active',name===key));
     if(key!==previous&&previous==='digital-id')clearIdentityDemo();
     if(key!==previous&&previous==='merchant-profile'&&merchantDraft)clearMerchantDraft();
+    if(key!==previous&&previous==='bank-request'){demoRequest=null;extGet('demoRequestResult').replaceChildren();}
     if(key==='merchant-profile'&&!merchantSaved&&!merchantDraft)clearMerchantDraft();
     if(key!==root.dataset.currentPage){clearPosWebA4();if(posQrDialog.open)posQrDialog.close();}
     root.dataset.currentPage=key;
@@ -2560,7 +2640,7 @@ if (state.token) {
     if(key==='wallet-statement')renderWalletStatement();
     if(key==='merchant-sale')renderPosBalances();
     if(key==='merchant-statement')renderMerchantStatement();
-    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','receive','wallet-statement','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement','merchant-profile'].includes(key)));
+    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||settingsExtraRoutes.includes(key)||['cards','history','account','receive','wallet-statement','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement','merchant-profile'].includes(key)));
     const mainPages=['home','cards','history','account'];
     const activeKey=mainPages.includes(key)?key:backPath.find(k=>mainPages.includes(k))||(['transfers','receive','notifications'].includes(key)?'home':'account');
     document.querySelectorAll('.app-nav [data-page],.sa-dialog-nav [data-page]').forEach(button=>{
@@ -2573,6 +2653,7 @@ if (state.token) {
     if(key==='history'&&state.token&&!walletRefreshPending)void refreshData();
     if(dynamicPages.includes(key)) paintExpanded(key);
     if(key==='account') $('accountEmail').textContent=state.user?.email||'حسابك التجريبي';
+    if(settingsExtraRoutes.includes(key))renderSettingsExtra(key);
     if(key==='settings'){ $('settingsAppearance').textContent=document.documentElement.dataset.theme==='dark'?'داكن':'فاتح';syncVisibility();void paintSecurityStatus();}
     window.scrollTo(0,0);
     pages[key].querySelector('.sa-ref-heading h2')?.focus({preventScroll:true});

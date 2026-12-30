@@ -389,3 +389,20 @@ html[data-sapay-cyan] [data-directory="education"] .institution-chips{max-height
 html[data-sapay-cyan] [data-directory="education"] .institution-chip,
 html[data-sapay-cyan] [data-directory="bank"] .institution-chip{min-height:44px;text-align:start}
 html[data-sapay-cyan] [data-directory="education"] .directory-search{margin-bottom:10px}
+
+
+/* Expanded settings use the established cyan palette and normal card controls. */
+html[data-sapay-cyan] .sa-settings-extra{display:grid;gap:12px;padding:16px}
+html[data-sapay-cyan] .sa-settings-extra .sa-title{margin:0}
+html[data-sapay-cyan] .sa-settings-extra form{display:grid;gap:8px;min-width:0}
+html[data-sapay-cyan] .sa-settings-extra form label{margin:0}
+html[data-sapay-cyan] .sa-settings-extra form .full{margin-top:6px}
+html[data-sapay-cyan] .sa-settings-managed-list{display:grid;gap:10px}
+html[data-sapay-cyan] .sa-settings-managed-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px;border:1px solid var(--sa-card-border);border-radius:12px}
+html[data-sapay-cyan] .sa-settings-managed-row :is(strong,bdi){flex:1;min-width:0;overflow-wrap:anywhere}
+html[data-sapay-cyan] .sa-settings-managed-row button{min-height:44px;padding:7px 12px}
+html[data-sapay-cyan] .sa-settings-terms{margin:0;padding-inline-start:22px;line-height:1.9}
+html[data-sapay-cyan] .sa-settings-about{display:grid;justify-items:center;text-align:center;gap:8px}
+html[data-sapay-cyan] .sa-settings-about img{border-radius:50%}
+html[data-sapay-cyan][data-sapay-reduced-glow] :is(.sa-home-balance,.sa-card-design,.cyan-quick-icon,.app-nav .nav-item){box-shadow:none!important}
+html[data-sapay-cyan][data-sapay-reduced-glow] :is(.cyan-line,.cyan-quick-icon svg,.app-nav svg){filter:none!important}
