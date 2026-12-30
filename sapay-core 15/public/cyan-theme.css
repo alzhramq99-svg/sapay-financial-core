@@ -413,3 +413,17 @@ html[data-sapay-cyan] #advancedRequestQr{width:min(210px,100%);margin:12px auto}
 html[data-sapay-cyan] #advancedCardOptions .setting-row[aria-pressed="true"]{border-color:#32D9FF;background:#0C304A}
 html[data-sapay-cyan] #advancedCardOptions .setting-row span{font-size:12px;text-align:end}
 html[data-sapay-cyan] #advancedSpendResult .sa-facts{margin-block:12px}
+
+/* Account overview: genuine session metadata, optional local-only test image. */
+html[data-sapay-cyan] .sa-profile-avatar{width:92px;height:92px;display:grid;place-items:center;border-radius:50%;border:1px solid #32D9FF;background:#0D3559;overflow:hidden}
+html[data-sapay-cyan] .sa-profile-avatar .account-icon{width:100%;height:100%;border-radius:50%;border:0}
+html[data-sapay-cyan] .sa-profile-avatar img,html[data-sapay-cyan] .sa-profile-edit-photo img{width:92px;height:92px;object-fit:cover;border-radius:50%}
+html[data-sapay-cyan] .sa-profile-avatar [hidden],html[data-sapay-cyan] .sa-profile-edit-photo [hidden]{display:none!important}
+html[data-sapay-cyan] .sa-profile-badge{display:inline-block;margin-top:8px;padding:5px 11px;border-radius:20px;border:1px solid #32637B;color:#9EEAFF;font-size:12px}
+html[data-sapay-cyan] .sa-profile-facts{width:100%;text-align:start;min-width:0;margin:0}
+html[data-sapay-cyan] .sa-profile-facts > div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid #23445D;align-items:center}
+html[data-sapay-cyan] .sa-profile-facts dd{margin:0;text-align:end;overflow-wrap:anywhere}
+html[data-sapay-cyan] .sa-profile-security{margin-block-end:16px}
+html[data-sapay-cyan] .sa-profile-edit-photo{display:grid;gap:8px;min-width:0;margin-block-end:16px}
+html[data-sapay-cyan] .sa-profile-edit-photo img{justify-self:center}
+html[data-sapay-cyan] #demoProfilePhoto{max-width:100%;min-width:0;font-size:12px}

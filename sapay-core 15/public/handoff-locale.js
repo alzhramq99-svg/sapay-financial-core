@@ -1,6 +1,24 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "صورة الملف الشخصي": "Profile photo",
+  "غير مسجل": "Not registered",
+  "غير محدد": "Not specified",
+  "حالة التحقق من الهوية": "Identity verification status",
+  "لم يتم التحقق رسميًا": "Not officially verified",
+  "الأمان والتحقق": "Security and verification",
+  "بصمة الوجه (Face ID)": "Face ID",
+  "بصمة الوجه يديرها نظام iOS. الصورة الشخصية ليست وسيلة للتحقق من الهوية.": "Face ID is managed by iOS. A profile photo does not verify identity.",
+  "إدارة الأمان والخصوصية": "Manage security and privacy",
+  "عدّل الملف في هذه الجلسة التجريبية فقط. لا تغيّر بيانات التسجيل الفعلية.": "Edit this demo session only. Registration details are unchanged.",
+  "صورة تجريبية للملف الشخصي": "Demo profile photo",
+  "استخدم صورة اختبار فقط (JPEG أو PNG أو WebP، حتى 2 MB). تبقى محليًا ولا تُرفع إلى الخادم.": "Use a test image only (JPEG, PNG or WebP, up to 2 MB). It remains local and is not uploaded.",
+  "إزالة الصورة": "Remove photo",
+  "اختر صورة JPEG أو PNG أو WebP لا تتجاوز 2 MB.": "Choose a JPEG, PNG or WebP image up to 2 MB.",
+  "تعذّر قراءة الصورة.": "Could not read the image.",
+  "أبعاد الصورة غير مناسبة.": "Image dimensions are unsuitable.",
+  "حُفظت الصورة لهذه الجلسة فقط.": "Photo saved for this session only.",
+
   "محاكاة التعريف الرقمي": "Digital identification simulation",
   "نموذج تعليمي لرمز تعريف عشوائي. لا يمثل شخصًا أو وثيقة، ولا يصلح للتحقق من الهوية.": "An instructional sample random identifier. It does not represent a person or document and cannot verify identity.",
   "عرض نموذج التعريف التجريبي": "Show demo identifier sample",

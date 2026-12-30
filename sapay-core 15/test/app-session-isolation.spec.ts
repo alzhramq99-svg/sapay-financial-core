@@ -91,6 +91,7 @@ describe('public/app.js session isolation (issue #58)', () => {
     await app.byId('logoutBtn').dispatch('click');
 
     expect(app.storage.has('sapay_access_token')).toBe(false);
+    expect(app.storage.has('sapay_profile_session_v1')).toBe(false);
     expect(app.byId('appView').hidden).toBe(true);
     expect(app.byId('authView').hidden).toBe(false);
     expect(app.byId('password').value).toBe('');

@@ -22,6 +22,17 @@ document.addEventListener('sapay:language',()=>{
     time.textContent=localDate(time.getAttribute('datetime'),time.dataset.saDateStyle);
 });
 const state = { token: sessionStorage.getItem('sapay_access_token') || '', user: null, wallets: [], authMode: 'login', session: 0 };
+// Minimal display-only metadata is scoped to the existing authenticated tab.
+// It is never used for authorization and is restored only after API validation.
+const profileSessionKey='sapay_profile_session_v1';
+function cacheSessionProfile(){
+  try{sessionStorage.setItem(profileSessionKey,JSON.stringify({token:state.token,email:state.user?.email,id:state.user?.id}));}catch{}
+}
+function readSessionProfile(token){
+  try{const p=JSON.parse(sessionStorage.getItem(profileSessionKey)||'null');if(p?.token===token&&token&&typeof p.email==='string')return {email:p.email,id:typeof p.id==='string'?p.id:undefined};}catch{}
+  return null;
+}
+
 const money = (minor) => { try { return BigInt(minor || '0').toLocaleString('en-US'); } catch { return '0'; } };
 const headers = () => ({ 'Content-Type': 'application/json', ...(state.token ? { Authorization: 'Bearer ' + state.token } : {}) });
 // Capacitor iOS WebViews commonly use https://localhost, not capacitor://. Detect the native bridge explicitly.
@@ -117,7 +128,7 @@ $('faceIdLogin').addEventListener('click',async()=>{
     const result=await api('/auth/login',{method:'POST',body:JSON.stringify({email:credentials.username,password:credentials.password})});
     if(!authCurrent(attempt))return;
     state.token=result.accessToken;state.user=result.user;
-    sessionStorage.setItem('sapay_access_token',state.token);
+    sessionStorage.setItem('sapay_access_token',state.token);cacheSessionProfile();
     await showDashboard();
   }catch(error){
     if(!authCurrent(attempt))return;
@@ -178,7 +189,7 @@ $('authForm').addEventListener('submit', async (event) => {
   try {
     const result = await api('/auth/' + (mode === 'login' ? 'login' : 'register'), { method: 'POST', body: JSON.stringify({ email, password }) });
     if(!authCurrent(attempt))return;
-    state.token = result.accessToken; state.user = result.user; sessionStorage.setItem('sapay_access_token', state.token);
+    state.token = result.accessToken; state.user = result.user; sessionStorage.setItem('sapay_access_token', state.token);cacheSessionProfile();
     $('password').value='';
     await showDashboard();
     if(mode==='login' && authCurrent(attempt)) await enrollFaceId(email,password,attempt.session);
@@ -294,7 +305,7 @@ function logout(show = true) {
       }
     });
   }
-  state.token = ''; state.user = null; state.wallets = []; walletRefreshPending=false; sessionStorage.removeItem('sapay_access_token');
+  state.token = ''; state.user = null; state.wallets = []; walletRefreshPending=false; sessionStorage.removeItem('sapay_access_token');sessionStorage.removeItem(profileSessionKey);
   showRecoveryScreen('login',false);
   setAuthMode('login');
   $('password').value = ''; $('password').type = 'password';
@@ -972,7 +983,8 @@ $('refreshBtn').addEventListener('click', refreshData);
 // when another amount is attempted before the original is retried.
 $('appView').addEventListener('sapay:logout',()=>{pendingTransfers.clear();pendingCredits.clear();actionAttempt=null;$('actionSubmit').disabled=false;});
 if (state.token) {
-  api('/demo/wallets').then(async () => { state.user = { email: 'حسابك' }; await showDashboard(); }).catch(() => logout(false));
+  const resumedToken=state.token,resumedSession=state.session;
+  api('/demo/wallets').then(async () => { if(state.token!==resumedToken||state.session!==resumedSession)return;state.user=readSessionProfile(resumedToken)||{email:'حسابك'};await showDashboard(); }).catch(() => {if(state.token===resumedToken&&state.session===resumedSession)logout(false);});
 }
 
 /* Handoff matches the iPhone appearance without changing account preferences. */
@@ -2180,13 +2192,16 @@ if (state.token) {
   const accountLink=(label,route)=>'<button data-go="'+route+'" type="button">'+label+' '+rowIcon+'</button>';
   const accountGroup=(title,content)=>'<section class="sa-account-section"><h3 class="sa-title">'+title+'</h3><div class="account-links">'+content+'</div></section>';
   pages.account.innerHTML=screenTitle('الملف الشخصي','home')+
-    '<section class="sa-card sa-reference-person"><span class="account-icon">'+profileIcon+'</span>'+
-    '<div><h3 class="sa-title">حسابك التجريبي</h3><p id="accountEmail" dir="ltr">—</p></div></section>'+
+    '<section class="sa-card sa-reference-person sa-customer-profile"><div class="sa-profile-avatar"><span class="account-icon" id="accountAvatarIcon">'+profileIcon+'</span><img id="accountAvatarPhoto" alt="صورة الملف الشخصي" hidden></div>'+
+    '<div><h3 class="sa-title">حسابك التجريبي</h3><p id="accountEmail" dir="ltr" data-i18n-raw>—</p><span class="sa-profile-badge">حساب تجريبي</span></div>'+
+    '<button class="outline-btn full" type="button" data-go="edit-profile">تعديل الملف الشخصي</button>'+
+    '<dl class="sa-facts sa-profile-facts"><div><dt>رقم العميل</dt><dd id="accountCustomerId" dir="ltr">—</dd></div><div><dt>رقم الهاتف</dt><dd>غير مسجل</dd></div><div><dt>المدينة والولاية</dt><dd id="accountCity">غير محدد</dd></div><div><dt>نوع الحساب</dt><dd>حساب شخصي تجريبي</dd></div><div><dt>حالة التحقق من الهوية</dt><dd>لم يتم التحقق رسميًا</dd></div></dl></section>'+
+    '<section class="sa-card sa-profile-security"><h3 class="sa-title">الأمان والتحقق</h3><div class="setting-row sa-setting-status"><b>بصمة الوجه (Face ID)</b><span id="accountFaceIdStatus" role="status">—</span></div><p class="sa-detail">بصمة الوجه يديرها نظام iOS. الصورة الشخصية ليست وسيلة للتحقق من الهوية.</p><button class="outline-btn full" type="button" data-go="settings">إدارة الأمان والخصوصية</button></section>'+
     '<div aria-label="خيارات الملف الشخصي">'+
     accountGroup('المحافظ والمدفوعات',accountLink('المحافظ','wallets')+accountLink('استقبال تجريبي','receive')+accountLink('تحويل الأموال','transfers')+accountLink('كشف حساب المحفظة','wallet-statement')+accountLink('دفع الفواتير','services')+accountLink('خدمات متقدمة','advanced-services'))+
     accountGroup('خدمات التاجر',accountLink('ملف التاجر التجريبي','merchant-profile')+accountLink('نقطة البيع التجريبية','merchant-sale')+accountLink('كشف حساب التاجر','merchant-statement'))+
     accountGroup('البطاقة والهوية والتقارير',accountLink('البطاقات','cards')+accountLink('بطاقة العميل','customer-card')+accountLink('الهوية الرقمية','digital-id')+accountLink('ملخص الحساب','profile-stats')+accountLink('تفاصيل الإحصاءات','statistics')+accountLink('التقرير الشهري','monthly-stats')+accountLink('ملخص السوق','market')+accountLink('العروض المميزة','offers'))+
-    accountGroup('الإعدادات والمساعدة',accountLink('الإشعارات','notifications')+accountLink('الإعدادات','settings')+'<a href="/privacy.html">سياسة الخصوصية '+rowIcon+'</a>'+accountLink('الدعم والمساعدة','support'))+
+    accountGroup('الإعدادات والمساعدة',accountLink('الإشعارات','notifications')+'<a href="/privacy.html">سياسة الخصوصية '+rowIcon+'</a>'+accountLink('الدعم والمساعدة','support'))+
     '</div><button id="accountLogout" type="button" class="outline-btn sa-signout">تسجيل الخروج</button>'+
     '<div class="notice">لا تشارك كلمة المرور أو رموز الدخول. لا تستخدم بيانات مصرفية حقيقية داخل النسخة التجريبية.</div>';
   pages.support.innerHTML=screenTitle('دعم العملاء والمساعدة','account')+
@@ -2227,21 +2242,22 @@ if (state.token) {
   root.addEventListener('sapay:data',syncVisibility);
   const paintSecurityStatus=async()=>{
     const output=$('faceIdSettingsStatus'),action=$('faceIdSettingsAction'),session=state.session;
+    const report=value=>{output.textContent=value;$('accountFaceIdStatus').textContent=value;};
     action.disabled=true;delete action.dataset.enrolled;
-    if(!window.SApayBiometric?.isNative){output.textContent='متاح في تطبيق iOS فقط';return;}
-    output.textContent='جارٍ التحقق…';
+    if(!window.SApayBiometric?.isNative){report('متاح في تطبيق iOS فقط');return;}
+    report('جارٍ التحقق…');
     try{
       const available=await window.SApayBiometric.isAvailable();
       const saved=available&&await window.SApayBiometric.hasCredentials(biometricServer);
-      if(state.session===session&&state.token){output.textContent=!available?'غير متاح على الجهاز':saved?'مفعّل على الجهاز':'غير مفعّل على الجهاز';action.disabled=!available;action.dataset.enrolled=String(Boolean(saved));action.textContent=saved?'تعطيل Face ID':'تفعيل Face ID عند تسجيل الدخول';}
-    }catch{if(state.session===session&&state.token)output.textContent='تعذّر التحقق من Face ID';}
+      if(state.session===session&&state.token){report(!available?'غير متاح على الجهاز':saved?'مفعّل على الجهاز':'غير مفعّل على الجهاز');action.disabled=!available;action.dataset.enrolled=String(Boolean(saved));action.textContent=saved?'تعطيل Face ID':'تفعيل Face ID عند تسجيل الدخول';}
+    }catch{if(state.session===session&&state.token)report('تعذّر التحقق من Face ID');}
   };
   pages.settings.querySelector('#faceIdSettingsAction').addEventListener('click',async()=>{const action=$('faceIdSettingsAction'),session=state.session;
     if(!state.token||action.disabled||!window.SApayBiometric?.isNative)return;
     if(action.dataset.enrolled!=='true'){toast(localized('سجّل الدخول بكلمة المرور ووافق على تفعيل Face ID.'));return;}
     action.disabled=true;try{await queueFaceIdWrite(()=>session===state.session?window.SApayBiometric.clearCredentials():undefined);if(session===state.session){$('faceIdLogin').hidden=true;await paintSecurityStatus();}}catch{if(session===state.session){toast(localized('تعذّر تعطيل Face ID.'));await paintSecurityStatus();}}
   });
-  root.addEventListener('sapay:logout',()=>{pages.settings.querySelector('#faceIdSettingsStatus').textContent='—';$('faceIdSettingsAction').disabled=true;delete $('faceIdSettingsAction').dataset.enrolled;});
+  root.addEventListener('sapay:logout',()=>{pages.settings.querySelector('#faceIdSettingsStatus').textContent='—';$('accountFaceIdStatus').textContent='—';$('faceIdSettingsAction').disabled=true;delete $('faceIdSettingsAction').dataset.enrolled;});
   const glow=pages.settings.querySelector('#settingsGlow');glow.addEventListener('click',()=>{const reduced=glow.getAttribute('aria-pressed')!=='true';glow.setAttribute('aria-pressed',String(reduced));document.documentElement.toggleAttribute('data-sapay-reduced-glow',reduced);$('settingsGlowState').textContent=localized(reduced?'مخففة':'عادية');});
   // Settings expansion: all data here stays in this authenticated demo session.
   // Never collect real bank numbers, government IDs, meter numbers or location.
@@ -2250,15 +2266,47 @@ if (state.token) {
   const extPanel=(title,copy,body='')=>'<section class="sa-card sa-settings-extra"><h3 class="sa-title">'+title+'</h3><p class="sa-detail">'+copy+'</p>'+body+'</section>';
   const extPage=(key,title,copy,body)=>{pages[key].innerHTML=screenTitle(title,'settings')+extPanel(title,copy,body);};
   const sampleSelect=(id,items)=>'<select id="'+id+'">'+items.map((item,i)=>'<option value="'+i+'">'+escapeHtml(item)+'</option>').join('')+'</select>';
-  let profileAlias='', demoBanks=[], demoBeneficiaries=[], demoMeters=[], demoRequest=null;
+  let profileAlias='', profilePhoto='', profileCity='', profileReadGeneration=0, demoBanks=[], demoBeneficiaries=[], demoMeters=[], demoRequest=null;
   const exampleMeters=['عداد تجريبي 0001','عداد تجريبي 0002','عداد تجريبي 0003'];
   const locationCities=['الخرطوم','ود مدني','بورتسودان','كسلا','عطبرة','الأبيض'];
   const extGet=id=>$(id)||settingsExtraRoutes.map(key=>pages[key].querySelector('#'+id)).find(Boolean);
   const selectedSample=(id,items)=>items[Number(extGet(id).value)];
-  const applyAlias=()=>{const el=pages.account.querySelector('.sa-reference-person h3');el.textContent=profileAlias||localized('حسابك التجريبي');if(profileAlias)el.setAttribute('data-i18n-raw','');else el.removeAttribute('data-i18n-raw');};
-  extPage('edit-profile','تعديل الملف الشخصي','عدّل الاسم الظاهر في محاكاة حسابك فقط. لا تغيّر بيانات التسجيل الفعلية.',
-    '<form id="demoProfileForm"><label for="demoProfileAlias">الاسم الظاهر التجريبي</label><input id="demoProfileAlias" maxlength="48" autocomplete="off" placeholder="حساب تجريبي"><button class="primary full" type="submit">حفظ التعديل</button><p id="demoProfileStatus" class="sa-detail" role="status"></p></form>');
-  extGet('demoProfileForm').addEventListener('submit',e=>{e.preventDefault();if(!state.token)return;const name=extGet('demoProfileAlias').value.trim();if(name.length>48)return;profileAlias=name;applyAlias();extGet('demoProfileStatus').textContent=localized('حُفظ للجلسة فقط.');});
+  const profileCities=['غير محدد','الخرطوم · ولاية الخرطوم','ود مدني · ولاية الجزيرة','بورتسودان · ولاية البحر الأحمر','كسلا','عطبرة','الأبيض'];
+  function paintProfilePhoto(){
+    const photo=$('accountAvatarPhoto'),icon=$('accountAvatarIcon');
+    photo.hidden=!profilePhoto;icon.hidden=Boolean(profilePhoto);
+    if(profilePhoto)photo.src=profilePhoto;else photo.removeAttribute('src');
+    const preview=$('demoProfilePhotoPreview');preview.hidden=!profilePhoto;
+    if(profilePhoto)preview.src=profilePhoto;else preview.removeAttribute('src');
+    $('demoProfileRemovePhoto').disabled=!profilePhoto;
+  }
+  const applyAlias=()=>{
+    const el=pages.account.querySelector('.sa-reference-person h3');el.textContent=profileAlias||localized('حسابك التجريبي');
+    if(profileAlias)el.setAttribute('data-i18n-raw','');else el.removeAttribute('data-i18n-raw');
+    $('accountCity').textContent=localized(profileCity||'غير محدد');
+    const id=state.user?.id;
+    $('accountCustomerId').textContent=state.token&&typeof id==='string'&&id.length>=6?'…'+id.slice(-6):'—';
+    $('accountEmail').textContent=state.token&&typeof state.user?.email==='string'&&state.user.email.includes('@')?state.user.email:'—';
+    paintProfilePhoto();
+  };
+  extPage('edit-profile','تعديل الملف الشخصي','عدّل الملف في هذه الجلسة التجريبية فقط. لا تغيّر بيانات التسجيل الفعلية.',
+    '<form id="demoProfileForm"><div class="sa-profile-edit-photo"><img id="demoProfilePhotoPreview" alt="صورة الملف الشخصي" hidden><label for="demoProfilePhoto">صورة تجريبية للملف الشخصي</label><input id="demoProfilePhoto" type="file" accept="image/jpeg,image/png,image/webp"><p class="sa-detail">استخدم صورة اختبار فقط (JPEG أو PNG أو WebP، حتى 2 MB). تبقى محليًا ولا تُرفع إلى الخادم.</p><button id="demoProfileRemovePhoto" class="outline-btn full" type="button" disabled>إزالة الصورة</button><p id="demoProfilePhotoStatus" class="sa-detail" role="status"></p></div>'+
+    '<label for="demoProfileAlias">الاسم الظاهر التجريبي</label><input id="demoProfileAlias" maxlength="48" autocomplete="off" placeholder="حساب تجريبي"><label for="demoProfileCity">المدينة والولاية</label>'+sampleSelect('demoProfileCity',profileCities)+'<button class="primary full" type="submit">حفظ التعديل</button><p id="demoProfileStatus" class="sa-detail" role="status"></p></form>');
+  extGet('demoProfileForm').addEventListener('submit',e=>{e.preventDefault();if(!state.token)return;const name=extGet('demoProfileAlias').value.trim();if(name.length>48)return;profileAlias=name;profileCity=selectedSample('demoProfileCity',profileCities)||'';applyAlias();extGet('demoProfileStatus').textContent=localized('حُفظ للجلسة فقط.');});
+  extGet('demoProfilePhoto').addEventListener('change',()=>{
+    const input=$('demoProfilePhoto'),file=input.files?.[0],session=state.session,generation=++profileReadGeneration;
+    input.value='';$('demoProfilePhotoStatus').textContent='';
+    if(!state.token||!file)return;
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>2*1024*1024||file.size===0){$('demoProfilePhotoStatus').textContent=localized('اختر صورة JPEG أو PNG أو WebP لا تتجاوز 2 MB.');return;}
+    const reader=new FileReader();
+    const current=()=>state.token&&state.session===session&&generation===profileReadGeneration;
+    reader.onerror=()=>{if(current())$('demoProfilePhotoStatus').textContent=localized('تعذّر قراءة الصورة.');};
+    reader.onload=()=>{if(!current())return;const data=reader.result;if(typeof data!=='string'||!/^data:image\/(jpeg|png|webp);base64,/.test(data))return;const image=new Image();
+      image.onload=()=>{if(!current())return;if(image.naturalWidth>4096||image.naturalHeight>4096||!image.naturalWidth||!image.naturalHeight){$('demoProfilePhotoStatus').textContent=localized('أبعاد الصورة غير مناسبة.');return;}profilePhoto=data;paintProfilePhoto();$('demoProfilePhotoStatus').textContent=localized('حُفظت الصورة لهذه الجلسة فقط.');};
+      image.onerror=()=>{if(current())$('demoProfilePhotoStatus').textContent=localized('تعذّر قراءة الصورة.');};image.src=data;
+    };reader.readAsDataURL(file);
+  });
+  extGet('demoProfileRemovePhoto').addEventListener('click',()=>{if(!state.token)return;profileReadGeneration++;profilePhoto='';paintProfilePhoto();$('demoProfilePhotoStatus').textContent='';});
   const listModel=(key,title,copy,id,label,items)=>{
     extPage(key,title,copy,'<form id="'+id+'Form"><label for="'+id+'Select">'+label+'</label>'+sampleSelect(id+'Select',items)+'<button class="primary full" type="submit">إضافة نموذج تجريبي</button></form><div id="'+id+'List" class="sa-settings-managed-list" aria-live="polite"></div>');
   };
@@ -2309,9 +2357,9 @@ if (state.token) {
     '<ul class="sa-settings-terms"><li>جميع الأرصدة والعمليات تجريبية.</li><li>لا تُدخل أرقام بطاقات أو حسابات أو وثائق حقيقية.</li><li>لا تُنفذ مدفوعات أو تحويلات حقيقية.</li><li>الشروط الرسمية غير منشورة بعد.</li></ul>');
   extPage('about','نبذة عن SApay','محفظة رقمية سودانية في مرحلة النسخة التجريبية.',
     '<div class="sa-settings-about"><img src="/icons/sapay-handoff-circular.jpg" width="72" height="72" alt="SApay"><strong dir="ltr">SApay</strong><p>محاكاة المحافظ والرسوم والتحويلات ونقطة البيع؛ لا توجد خدمات مصرفية حقيقية مفعّلة.</p></div>');
-  const renderSettingsExtra=key=>{if(key==='edit-profile')extGet('demoProfileAlias').value=profileAlias;if(key==='bank-accounts')renderBanks();if(key==='electric-meters')renderMeters();if(key==='beneficiaries')renderBeneficiaries();if(key==='locations')renderLocation();if(key==='bank-request'){demoRequest=null;extGet('demoRequestResult').replaceChildren();}if(key==='exchange-rates')extGet('demoFxResult').textContent='';};
+  const renderSettingsExtra=key=>{if(key==='edit-profile'){extGet('demoProfileAlias').value=profileAlias;extGet('demoProfileCity').value=String(Math.max(0,profileCities.indexOf(profileCity)));paintProfilePhoto();}if(key==='bank-accounts')renderBanks();if(key==='electric-meters')renderMeters();if(key==='beneficiaries')renderBeneficiaries();if(key==='locations')renderLocation();if(key==='bank-request'){demoRequest=null;extGet('demoRequestResult').replaceChildren();}if(key==='exchange-rates')extGet('demoFxResult').textContent='';};
   root.addEventListener('sapay:data',()=>{if(root.dataset.currentPage==='beneficiaries')renderBeneficiaries();});
-  root.addEventListener('sapay:logout',()=>{profileAlias='';demoBanks=[];demoBeneficiaries=[];demoMeters=[];demoRequest=null;applyAlias();['demoProfileAlias','demoFxAmount','demoFxRate'].forEach(id=>extGet(id).value='');['demoProfileStatus','demoRequestResult','demoFxResult','demoLocationResult'].forEach(id=>extGet(id).replaceChildren());renderBanks();renderMeters();renderBeneficiaries();});
+  root.addEventListener('sapay:logout',()=>{profileAlias='';profilePhoto='';profileCity='';profileReadGeneration++;$('demoProfilePhoto').value='';$('demoProfileCity').value='0';$('demoProfilePhotoStatus').textContent='';demoBanks=[];demoBeneficiaries=[];demoMeters=[];demoRequest=null;applyAlias();['demoProfileAlias','demoFxAmount','demoFxRate'].forEach(id=>extGet(id).value='');['demoProfileStatus','demoRequestResult','demoFxResult','demoLocationResult'].forEach(id=>extGet(id).replaceChildren());renderBanks();renderMeters();renderBeneficiaries();});
 
   // Competitive feature rehearsal: no live cash-out, provider contact or
   // background execution. Keep sample requests local to this login session.
@@ -2739,7 +2787,7 @@ if (state.token) {
     if(key==='transfers') { populateTransfer(); setTransferMode('internal'); }
     if(key==='history'&&state.token&&!walletRefreshPending)void refreshData();
     if(dynamicPages.includes(key)) paintExpanded(key);
-    if(key==='account') $('accountEmail').textContent=state.user?.email||'حسابك التجريبي';
+    if(key==='account'){applyAlias();void paintSecurityStatus();}
     if(settingsExtraRoutes.includes(key))renderSettingsExtra(key);
     if(advancedRoutes.includes(key))renderAdvanced(key);
     if(key==='settings'){ $('settingsAppearance').textContent=document.documentElement.dataset.theme==='dark'?'داكن':'فاتح';syncVisibility();void paintSecurityStatus();}
