@@ -976,7 +976,7 @@ if (state.token) {
   const modalScreens={receipt:'receiptDialog','transfer-review':'actionDialog',auth:'authView'};
   const numbers=Object.fromEntries(orderedScreens.map(([key],index)=>[key,String(index+1).padStart(2,'0')]));
   Object.entries(modalScreens).forEach(([key,id])=>{$(id).dataset.handoffScreen=numbers[key];});
-  const definitions=[...orderedScreens.filter(([key])=>!Object.hasOwn(modalScreens,key)),['wallets','محافظي'],['wallet-statement','كشف حساب المحفظة'],['receive','استقبال تجريبي'],['bill-detail','محاكاة الفاتورة'],['government-detail','محاكاة الخدمة'],['merchant-sale','نقطة البيع التجريبية'],['merchant-statement','كشف حساب التاجر']];
+  const definitions=[...orderedScreens.filter(([key])=>!Object.hasOwn(modalScreens,key)),['wallets','محافظي'],['wallet-statement','كشف حساب المحفظة'],['receive','استقبال تجريبي'],['bill-detail','محاكاة الفاتورة'],['government-detail','محاكاة الخدمة'],['merchant-sale','نقطة البيع التجريبية'],['merchant-statement','كشف حساب التاجر'],['merchant-profile','ملف التاجر التجريبي']];
   const navPaths = {
     home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
     history: '<path d="M6 6h12M6 12h12M6 18h8"/>',
@@ -1726,7 +1726,7 @@ if (state.token) {
     '</div></div><div class="sa-pos-machine-bottom"><span dir="ltr">SApay</span><span class="sa-pos-machine-reader" aria-hidden="true"></span><span>محاكاة</span></div>'+
     '<div id="posTerminalPaper" class="sa-pos-terminal-paper" hidden></div></div>'+
     shop+'<div id="posBalances"></div><div id="posResult" aria-live="polite"></div></section>'+
-    '<button class="outline-btn full" type="button" data-go="merchant-statement">كشف حساب التاجر</button>';
+    '<button class="outline-btn full" type="button" data-go="merchant-statement">كشف حساب التاجر</button><button class="outline-btn full" type="button" data-go="merchant-profile">ملف التاجر التجريبي</button>';
   merchantStatement.innerHTML=screenTitle('كشف حساب التاجر','merchant-sale')+posNotice+
     '<section class="panel sa-pos-section"><form id="merchantStatementForm" class="sa-statement-form"><div class="sa-statement-dates">'+
     '<div><label for="posFrom">'+calendar+'من تاريخ</label><input id="posFrom" type="date" aria-describedby="posDateError"></div>'+
@@ -2049,19 +2049,56 @@ if (state.token) {
 
   const rowIcon='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';
   const profileIcon='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg>';
+  // The onboarding rehearsal is separate from the fixed demo merchant used
+  // by the posted POS ledger. No real identifiers are requested or persisted.
+  const merchantSamples={
+    merchantExample:['متجر تجريبي 1','متجر تجريبي 2'],
+    merchantActivity:['تجارة التجزئة','مطعم تجريبي','خدمات تجريبية'],
+    merchantLocation:['الخرطوم · ولاية الخرطوم','ود مدني · ولاية الجزيرة','بورتسودان · ولاية البحر الأحمر']
+  };
+  const merchantSelect=(id,label)=>'<label for="'+id+'">'+label+'</label><select id="'+id+'" required class="directory-search">'+merchantSamples[id].map((v,i)=>'<option value="'+i+'">'+v+'</option>').join('')+'</select>';
+  pages['merchant-profile'].innerHTML=screenTitle('ملف التاجر التجريبي','merchant-sale')+
+    '<section class="panel sa-pos-section"><p class="sa-detail">تدريب على تسجيل تاجر فقط. لا تستخدم بيانات حقيقية. لا يغيّر هذا الملف هوية التاجر المسجّلة في نقطة البيع أو الإيصالات.</p>'+
+    '<form id="merchantProfileForm">'+merchantSelect('merchantExample','اسم المحل')+merchantSelect('merchantActivity','النشاط التجاري')+
+    merchantSelect('merchantLocation','المدينة والولاية')+
+    '<dl class="sa-facts"><div><dt>رقم الرخصة الافتراضي</dt><dd dir="ltr">DEMO-LIC-001</dd></div><div><dt>الحساب البنكي الافتراضي</dt><dd dir="ltr">DEMO-ACCOUNT-001</dd></div></dl>'+
+    '<button type="submit" class="primary full">مراجعة ملف التاجر</button></form>'+
+    '<p id="merchantProfileStatus" class="sa-detail" role="status"></p><div id="merchantProfileResult" aria-live="polite"></div>'+
+    '<button type="button" class="outline-btn full" data-go="merchant-sale">نقطة البيع التجريبية</button></section>';
+  const mp=id=>pages['merchant-profile'].querySelector('#'+id);
+  let merchantDraft=null,merchantSaved=null;
+  const merchantValues=()=>Object.keys(merchantSamples).map(id=>/^\d+$/.test(mp(id).value)?merchantSamples[id][Number(mp(id).value)]:undefined);
+  const merchantMarkup=values=>'<dl class="sa-facts"><div><dt>اسم المحل</dt><dd>'+escapeHtml(values[0])+'</dd></div><div><dt>النشاط التجاري</dt><dd>'+escapeHtml(values[1])+'</dd></div><div><dt>المدينة والولاية</dt><dd>'+escapeHtml(values[2])+'</dd></div><div><dt>رقم الرخصة الافتراضي</dt><dd dir="ltr">DEMO-LIC-001</dd></div><div><dt>الحساب البنكي الافتراضي</dt><dd dir="ltr">DEMO-ACCOUNT-001</dd></div></dl>';
+  const clearMerchantDraft=()=>{merchantDraft=null;mp('merchantProfileResult').replaceChildren();mp('merchantProfileStatus').textContent=merchantSaved?'ملف محفوظ للجلسة؛ راجع التغييرات لحفظها.':'لم يُحفظ ملف تجريبي بعد.';};
+  mp('merchantProfileForm').addEventListener('change',clearMerchantDraft);
+  mp('merchantProfileForm').addEventListener('submit',event=>{
+    event.preventDefault();if(!state.token||root.dataset.currentPage!=='merchant-profile')return;
+    const values=merchantValues();
+    if(values.some(v=>!v))return;
+    merchantDraft={values,session:state.session};
+    const draft=merchantDraft;
+    mp('merchantProfileResult').innerHTML=merchantMarkup(values)+'<button id="merchantProfileSave" type="button" class="primary full">حفظ الملف التجريبي</button><button id="merchantProfileCancel" type="button" class="outline-btn full">إلغاء</button>';
+    mp('merchantProfileStatus').textContent='راجع البيانات الافتراضية قبل الحفظ.';
+    mp('merchantProfileCancel').addEventListener('click',()=>{if(draft===merchantDraft)clearMerchantDraft();},{once:true});
+    mp('merchantProfileSave').addEventListener('click',()=>{
+      if(!state.token||state.session!==draft.session||merchantDraft!==draft||root.dataset.currentPage!=='merchant-profile'||merchantValues().some((v,i)=>v!==draft.values[i]))return;
+      merchantSaved=draft.values.slice();merchantDraft=null;
+      mp('merchantProfileResult').innerHTML=merchantMarkup(merchantSaved);
+      mp('merchantProfileStatus').textContent='حُفظ للجلسة فقط. لم يُسجّل تاجر فعلي.';
+    },{once:true});
+  });
+  root.addEventListener('sapay:logout',()=>{merchantSaved=null;merchantDraft=null;mp('merchantProfileForm').reset();clearMerchantDraft();});
+  const accountLink=(label,route)=>'<button data-go="'+route+'" type="button">'+label+' '+rowIcon+'</button>';
+  const accountGroup=(title,content)=>'<section class="sa-account-section"><h3 class="sa-title">'+title+'</h3><div class="account-links">'+content+'</div></section>';
   pages.account.innerHTML=screenTitle('الملف الشخصي','home')+
     '<section class="sa-card sa-reference-person"><span class="account-icon">'+profileIcon+'</span>'+
     '<div><h3 class="sa-title">حسابك التجريبي</h3><p id="accountEmail" dir="ltr">—</p></div></section>'+
-    '<nav class="account-links" aria-label="خيارات الملف الشخصي">'+
-      '<button data-go="wallets" type="button">المحافظ '+rowIcon+'</button>'+
-      '<button data-go="wallet-statement" type="button">كشف حساب المحفظة '+rowIcon+'</button>'+
-      '<button data-go="services" type="button">دفع الفواتير '+rowIcon+'</button>'+
-      '<button data-go="merchant-sale" type="button">نقطة البيع التجريبية '+rowIcon+'</button>'+
-      '<button data-go="cards" type="button">البطاقات '+rowIcon+'</button>'+
-      '<button data-go="settings" type="button">الإعدادات '+rowIcon+'</button>'+
-      '<a href="/privacy.html">سياسة الخصوصية '+rowIcon+'</a>'+
-      '<button data-go="support" type="button">الدعم والمساعدة '+rowIcon+'</button>'+
-    '</nav><button id="accountLogout" type="button" class="outline-btn sa-signout">تسجيل الخروج</button>'+
+    '<div aria-label="خيارات الملف الشخصي">'+
+    accountGroup('المحافظ والمدفوعات',accountLink('المحافظ','wallets')+accountLink('استقبال تجريبي','receive')+accountLink('تحويل الأموال','transfers')+accountLink('كشف حساب المحفظة','wallet-statement')+accountLink('دفع الفواتير','services'))+
+    accountGroup('خدمات التاجر',accountLink('ملف التاجر التجريبي','merchant-profile')+accountLink('نقطة البيع التجريبية','merchant-sale')+accountLink('كشف حساب التاجر','merchant-statement'))+
+    accountGroup('البطاقة والهوية والتقارير',accountLink('البطاقات','cards')+accountLink('بطاقة العميل','customer-card')+accountLink('الهوية الرقمية','digital-id')+accountLink('ملخص الحساب','profile-stats')+accountLink('تفاصيل الإحصاءات','statistics')+accountLink('التقرير الشهري','monthly-stats')+accountLink('ملخص السوق','market')+accountLink('العروض المميزة','offers'))+
+    accountGroup('الإعدادات والمساعدة',accountLink('الإشعارات','notifications')+accountLink('الإعدادات','settings')+'<a href="/privacy.html">سياسة الخصوصية '+rowIcon+'</a>'+accountLink('الدعم والمساعدة','support'))+
+    '</div><button id="accountLogout" type="button" class="outline-btn sa-signout">تسجيل الخروج</button>'+
     '<div class="notice">لا تشارك كلمة المرور أو رموز الدخول. لا تستخدم بيانات مصرفية حقيقية داخل النسخة التجريبية.</div>';
   pages.support.innerHTML=screenTitle('دعم العملاء والمساعدة','account')+
     '<section class="sa-card sa-support-faq"><h3 class="sa-title">الأسئلة الشائعة</h3><div class="faq-list">'+
@@ -2071,8 +2108,8 @@ if (state.token) {
     '<details class="faq-item"><summary>نسيت كلمة المرور، ماذا أفعل؟</summary><p>إذا لم يصلك رابط الاستعادة، راجع صفحة الدعم. إرسال بريد الاستعادة غير مؤكّد في هذه النسخة.</p></details>'+
     '<details class="faq-item"><summary>كيف أضيف بطاقة؟</summary><p>قسم البطاقات للمعاينة فقط. لا تُصدر هذه النسخة بطاقات ولا تربط بطاقات حقيقية.</p></details>'+
     '<details class="faq-item"><summary>ما حدود التحويل اليومية؟</summary><p>لا تعرض المعاينة حدًا مصرفيًا معتمدًا، ولا تنفذ تحويلات فعلية.</p></details>'+
-    '<details class="faq-item"><summary>هل التحويل إلى البنوك أو شركات الاتصالات متاح؟</summary><p>لا. تظهر هذه الخدمات ضمن خارطة الطريق فقط، ولا توجد تكاملات مصرفية أو حكومية فعالة.</p></details>'+
-    '</div></section><div class="support-contact panel"><h3>تحتاج إلى مساعدة إضافية؟</h3><p>راجع صفحة الدعم لمعرفة حالة قنوات التواصل الرسمية.</p><a class="primary support-link" href="/support.html">فتح صفحة الدعم</a></div>';
+    '<details class="faq-item"><summary>هل التحويل إلى البنوك أو شركات الاتصالات متاح؟</summary><p>البنوك والدولي للمعاينة فقط؛ الاتصالات والفواتير تخص الرصيد التجريبي دون أي إرسال حقيقي إلى الجهات.</p></details>'+
+    '<details class="faq-item"><summary>ماذا أفعل إذا انقطع الإنترنت أثناء عملية؟</summary><p>حدّث السجل أولًا وابحث عن الإيصال. إذا لم يتأكد الطلب، أعد المحاولة بنفس البيانات دون إنشاء عملية إضافية.</p></details></div></section><section class="panel sa-reference-section"><h3>مساعدة في العمليات</h3><div class="account-links">'+accountLink('العمليات','history')+accountLink('كشف حساب المحفظة','wallet-statement')+accountLink('كشف حساب التاجر','merchant-statement')+'</div></section><div class="support-contact panel"><h3>تحتاج إلى مساعدة إضافية؟</h3><p>راجع صفحة الدعم لمعرفة حالة قنوات التواصل الرسمية.</p><a class="primary support-link" href="/support.html">فتح صفحة الدعم</a></div>';
   const settingLink=(label,route)=>'<button class="setting-row" type="button" data-go="'+route+'"><b>'+label+'</b>'+rowIcon+'</button>';
   const settingInfo=(label,value)=>'<div class="setting-row sa-setting-status"><b>'+label+'</b><span>'+value+'</span></div>';
   pages.settings.innerHTML=screenTitle('الإعدادات','account')+
@@ -2081,7 +2118,7 @@ if (state.token) {
     '<div class="setting-row"><label for="appLanguage">اللغة</label><select id="appLanguage" data-sapay-locale><option lang="ar" value="ar" data-i18n-raw>العربية</option><option lang="en" value="en" data-i18n-raw>English</option></select></div>'+
     settingLink('الإشعارات','notifications')+
     '<a class="setting-row" href="/privacy.html"><b>سياسة الخصوصية</b>'+rowIcon+'</a>'+
-    '<details class="sa-setting-disclosure"><summary class="setting-row"><b>الأمان</b>'+rowIcon+'</summary><p>لا تشارك كلمة المرور أو رموز الدخول.</p></details>'+
+    '<details class="sa-setting-disclosure" open><summary class="setting-row"><b>الأمان</b>'+rowIcon+'</summary><p>لا تشارك كلمة المرور أو رموز الدخول.</p><div class="setting-row"><b>Face ID</b><span id="faceIdSettingsStatus" role="status">—</span></div><button type="button" class="setting-row" id="settingsBalanceVisibility" aria-pressed="false"><b>إخفاء إجمالي الرصيد في الرئيسية</b><span id="settingsBalanceState">—</span></button></details>'+
     settingInfo('الدفع التلقائي','غير متاح')+
     settingInfo('حدود التحويل','غير محدد في المعاينة')+
     settingLink('الدعم والمساعدة','support')+
@@ -2089,6 +2126,25 @@ if (state.token) {
     '<p>معاينة SApay التجريبية. لا توجد أموال حقيقية.</p><div class="setting-row"><b>مظهر الواجهة</b><strong id="settingsAppearance">—</strong></div></details>'+
     settingInfo('الشروط والأحكام','غير منشورة')+
     '</div><button id="settingsLogout" type="button" class="outline-btn sa-signout">تسجيل الخروج</button>';
+  const settingsVisibility=pages.settings.querySelector('#settingsBalanceVisibility');
+  const syncVisibility=()=>{
+    const hidden=$('totalBalance').hidden;
+    settingsVisibility.setAttribute('aria-pressed',String(hidden));
+    pages.settings.querySelector('#settingsBalanceState').textContent=hidden?'مخفي':'ظاهر';
+  };
+  settingsVisibility.addEventListener('click',()=>{if(state.token){$('toggleBalance').click();syncVisibility();}});
+  root.addEventListener('sapay:data',syncVisibility);
+  const paintSecurityStatus=async()=>{
+    const output=$('faceIdSettingsStatus'),session=state.session;
+    if(!window.SApayBiometric?.isNative){output.textContent='متاح في تطبيق iOS فقط';return;}
+    output.textContent='جارٍ التحقق…';
+    try{
+      const available=await window.SApayBiometric.isAvailable();
+      const saved=available&&await window.SApayBiometric.hasCredentials(biometricServer);
+      if(state.session===session&&state.token)output.textContent=!available?'غير متاح على الجهاز':saved?'مفعّل على الجهاز':'غير مفعّل على الجهاز';
+    }catch{if(state.session===session&&state.token)output.textContent='تعذّر التحقق من Face ID';}
+  };
+  root.addEventListener('sapay:logout',()=>{pages.settings.querySelector('#faceIdSettingsStatus').textContent='—';});
   // Remaining handoff pages. Do not infer rates, KYC, payment availability, or private
   // identities from mockup art. Use only existing, authenticated demo data.
   const emptyIcon=(icon)=>'<span class="sa-empty-icon" aria-hidden="true">'+icon+'</span>';
@@ -2099,7 +2155,6 @@ if (state.token) {
   const cls='sa-card sa-reference-section';
   const info=(icon,title,copy)=>'<section class="'+cls+' sa-reference-empty">'+emptyIcon(icon)+'<h3 class="sa-title">'+title+'</h3><p>'+copy+'</p></section>';
   const goBtn=(key,label)=>'<button type="button" class="outline-btn sa-reference-button" data-go="'+key+'">'+label+'</button>';
-  const sectionLink=(key,label)=>'<button type="button" data-go="'+key+'">'+label+' '+rowIcon+'</button>';
   const tile=(title,val)=>'<div class="sa-card sa-summary-tile"><span>'+title+'</span><strong>'+val+'</strong></div>';
   const pg=(key,title,back,content)=>{ pages[key].innerHTML=screenTitle(title,back)+content; };
 
@@ -2148,14 +2203,6 @@ if (state.token) {
     '<dl class="sa-stat-grid" id="statisticsCounts" aria-live="polite"></dl>'+
     '<div class="sa-reference-actions"><button type="button" class="primary sa-reference-button" data-go="monthly-stats">التقرير الشهري</button></div>');
 
-  pages.account.querySelector('.account-links').insertAdjacentHTML('beforeend',
-    sectionLink('notifications','الإشعارات')+
-    '<details class="sa-profile-group"><summary>البطاقة والهوية</summary><div class="account-links">'+
-    sectionLink('customer-card','بطاقة العميل')+sectionLink('digital-id','الهوية الرقمية')+'</div></details>'+
-    '<details class="sa-profile-group"><summary>الإحصاءات والتقارير</summary><div class="account-links">'+
-    sectionLink('profile-stats','ملخص الحساب')+sectionLink('statistics','تفاصيل الإحصاءات')+'</div></details>'+
-    '<details class="sa-profile-group"><summary>السوق والعروض</summary><div class="account-links">'+
-    sectionLink('market','ملخص السوق')+sectionLink('offers','العروض المميزة')+'</div></details>');
   const notify=document.createElement('button');
   notify.type='button'; notify.className='sa-home-notifications'; notify.dataset.go='notifications';
   notify.setAttribute('aria-label','فتح الإشعارات'); notify.innerHTML=bell;
@@ -2396,6 +2443,8 @@ if (state.token) {
       clearBillDraft();
     }
     definitions.forEach(([name])=>pages[name].classList.toggle('active',name===key));
+    if(key!==previous&&previous==='merchant-profile'&&merchantDraft)clearMerchantDraft();
+    if(key==='merchant-profile'&&!merchantSaved&&!merchantDraft)clearMerchantDraft();
     if(key!==root.dataset.currentPage){clearPosWebA4();if(posQrDialog.open)posQrDialog.close();}
     root.dataset.currentPage=key;
     if(!root.hidden) document.documentElement.dataset.sapayDashboard=key;
@@ -2403,7 +2452,7 @@ if (state.token) {
     if(key==='wallet-statement')renderWalletStatement();
     if(key==='merchant-sale')renderPosBalances();
     if(key==='merchant-statement')renderMerchantStatement();
-    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','receive','wallet-statement','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement'].includes(key)));
+    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','receive','wallet-statement','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement','merchant-profile'].includes(key)));
     const mainPages=['home','cards','history','account'];
     const activeKey=mainPages.includes(key)?key:backPath.find(k=>mainPages.includes(k))||(['transfers','receive','notifications'].includes(key)?'home':'account');
     document.querySelectorAll('.app-nav [data-page],.sa-dialog-nav [data-page]').forEach(button=>{
@@ -2416,7 +2465,7 @@ if (state.token) {
     if(key==='history'&&state.token&&!walletRefreshPending)void refreshData();
     if(dynamicPages.includes(key)) paintExpanded(key);
     if(key==='account') $('accountEmail').textContent=state.user?.email||'حسابك التجريبي';
-    if(key==='settings') $('settingsAppearance').textContent=document.documentElement.dataset.theme==='dark'?'داكن':'فاتح';
+    if(key==='settings'){ $('settingsAppearance').textContent=document.documentElement.dataset.theme==='dark'?'داكن':'فاتح';syncVisibility();void paintSecurityStatus();}
     window.scrollTo(0,0);
     pages[key].querySelector('.sa-ref-heading h2')?.focus({preventScroll:true});
   };

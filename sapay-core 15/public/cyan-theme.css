@@ -315,3 +315,12 @@ html[data-sapay-cyan] .sa-receive-address bdi{overflow-wrap:anywhere;color:#F1F7
 html[data-sapay-cyan] .sa-wallet-statement-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-block:8px;padding:12px}
 html[data-sapay-cyan] .sa-wallet-statement-row :is(time,.sa-statement-ref){font-size:11px;color:#A7BDD4;overflow-wrap:anywhere}
 html[data-sapay-cyan] .sa-wallet-statement-row .sa-statement-ref{grid-column:1/-1;user-select:all}
+
+/* Distinct account categories, with comfortable tap targets and predictable RTL. */
+html[data-sapay-cyan] .sa-account-section{margin-block:14px 18px}
+html[data-sapay-cyan] .sa-account-section > h3{margin-block:0 6px;padding-inline:12px;color:var(--sa-secondary)}
+html[data-sapay-handoff][data-sapay-cyan] [data-view="account"] .sa-account-section .account-links{background:var(--sa-card);border:1px solid var(--sa-card-border);border-radius:16px;overflow:hidden}
+html[data-sapay-cyan] [data-view="merchant-profile"] select{margin-block:4px 12px}
+html[data-sapay-cyan] [data-view="merchant-profile"] .sa-facts{margin-block:12px}
+html[data-sapay-cyan] #settingsBalanceVisibility{gap:8px;text-align:start}
+html[data-sapay-cyan] #settingsBalanceState{flex-shrink:0;color:var(--sa-secondary)}

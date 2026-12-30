@@ -73,7 +73,8 @@ w.fetch=async(url:string,opt:{method?:string}={})=>{
   assert.ok(d.querySelector('[data-view=home] .sa-home-balance'));
   assert.equal(new Set([...d.querySelectorAll('[data-handoff-screen]')].map((e:any)=>e.dataset.handoffScreen)).size,20);
   d.querySelector('nav.app-nav [data-page=account]').click();
-  assert.equal(d.querySelectorAll('.sa-profile-group').length,3);
+  assert.equal(d.querySelectorAll('[data-view=account] .sa-account-section').length,4);
+  for (const route of ['customer-card','digital-id','profile-stats','statistics','market','offers','merchant-profile']) assert.ok(d.querySelector('[data-view=account] [data-go='+route+']'));
   assert.ok(d.querySelector('[data-view=account] [data-go=merchant-sale]'));
   d.querySelector('[data-view=account] [data-go=settings]').click();
   assert.ok(d.querySelector('[data-view=settings] .sa-spec-settings'));
