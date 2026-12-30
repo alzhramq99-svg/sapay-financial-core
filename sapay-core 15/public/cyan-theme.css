@@ -324,3 +324,56 @@ html[data-sapay-cyan] [data-view="merchant-profile"] select{margin-block:4px 12p
 html[data-sapay-cyan] [data-view="merchant-profile"] .sa-facts{margin-block:12px}
 html[data-sapay-cyan] #settingsBalanceVisibility{gap:8px;text-align:start}
 html[data-sapay-cyan] #settingsBalanceState{flex-shrink:0;color:var(--sa-secondary)}
+
+
+/* Physical-card outline: a single crisp perimeter, standard card proportions. */
+html[data-sapay-handoff][data-sapay-cyan] .sa-home-balance{
+ aspect-ratio:1.586/1;height:auto;min-height:184px;justify-content:space-between;
+ border:1px solid #4CE7FF;border-radius:14px;
+ box-shadow:0 4px 12px #0005;
+}
+html[data-sapay-handoff][data-sapay-cyan] [data-view="cards"] .sa-card-design{
+ box-sizing:border-box;width:100%;aspect-ratio:1.586/1;border:1px solid #4CE7FF;
+ border-radius:14px;background:#062855;box-shadow:0 4px 12px #0005;
+}
+html[data-sapay-handoff][data-sapay-cyan] .sa-payment-face{
+ border:0!important;border-radius:inherit;box-shadow:none;overflow:hidden;
+}
+html[data-sapay-handoff][data-sapay-cyan] .sa-payment-face::before{display:none}
+
+/* Keep the reference abbreviated in everyday views, with full data on demand. */
+html[data-sapay-cyan] .wallet-id-value{font-size:14px;font-weight:650;white-space:nowrap}
+html[data-sapay-cyan] .sa-receive-address #receiveWalletId{
+ font-size:20px;font-weight:750;letter-spacing:.04em;white-space:nowrap;
+}
+html[data-sapay-cyan] .sa-receive-address summary{cursor:pointer;min-height:44px;padding-block:10px}
+html[data-sapay-cyan] .sa-receive-address #receiveFullId{display:block;overflow-wrap:anywhere;white-space:normal;user-select:all}
+
+/* Receipt layout: separate labels and values so even long references never collide. */
+html[data-sapay-cyan] :is(.sa-receipt-details,.sa-receipt-ledger,.sa-pos-receipt){
+ display:grid;gap:0;padding:12px;border:1px solid var(--sa-card-border);border-radius:12px;
+ background:var(--sa-card);text-align:start;min-width:0;margin-block:12px;
+}
+html[data-sapay-cyan] :is(.sa-receipt-details,.sa-receipt-ledger,.sa-pos-receipt,.sa-pos-paper .sa-facts)>div{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:3px;padding:9px 0;border-block-end:1px solid var(--sa-card-border);
+ justify-items:stretch;min-width:0;
+}
+html[data-sapay-cyan] :is(.sa-receipt-details,.sa-receipt-ledger,.sa-pos-receipt,.sa-pos-paper .sa-facts)>div:last-child{border-block-end:0}
+html[data-sapay-cyan] :is(.sa-receipt-details,.sa-receipt-ledger,.sa-pos-receipt,.sa-pos-paper .sa-facts) dt{font-size:12px;font-weight:500;color:var(--sa-secondary)}
+html[data-sapay-cyan] :is(.sa-receipt-details,.sa-receipt-ledger,.sa-pos-receipt,.sa-pos-paper .sa-facts) dd{
+ min-width:0;max-width:100%;margin:0;font-size:14px;font-weight:700;overflow-wrap:anywhere;word-break:normal;text-align:start;
+}
+html[data-sapay-cyan] :is(.sa-receipt-details,.sa-receipt-ledger,.sa-pos-receipt,.sa-pos-paper .sa-facts) dd[dir="ltr"]{text-align:start;unicode-bidi:isolate}
+html[data-sapay-cyan] .sa-receipt .sa-dialog-header{gap:8px}
+html[data-sapay-cyan] .sa-receipt .sa-dialog-header :is(h2,h3){font-size:17px;min-width:0;flex:1}
+html[data-sapay-cyan] .sa-receipt .sa-dialog-header .close-btn{flex:none}
+html[data-sapay-cyan] .sa-pos-paper{height:auto;min-height:0;aspect-ratio:210/297;border-radius:4px;padding:14px;text-align:center}
+html[data-sapay-cyan] .sa-pos-paper :is(.sa-receipt-ledger,.sa-pos-receipt){background:#fff;border-color:#D4D8E0}
+html[data-sapay-cyan] .sa-pos-paper .sa-facts>div{border-color:#D4D8E0;text-align:start}
+html[data-sapay-cyan] .sa-receipt-actions{gap:8px}
+html[data-sapay-cyan] .sa-receipt-actions .full,#journalReceiptDialog .full{margin-top:8px}
+@media print{
+ html[data-sapay-cyan] #sapayPosPrintPage :is(.sa-receipt-ledger,.sa-pos-receipt){background:white!important;border-color:#D4D8E0!important}
+ html[data-sapay-cyan] #sapayPosPrintPage .sa-facts>div{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:8px;border-color:#D4D8E0!important;break-inside:avoid}
+ html[data-sapay-cyan] #sapayPosPrintPage .sa-facts dd{overflow-wrap:anywhere;min-width:0}
+}

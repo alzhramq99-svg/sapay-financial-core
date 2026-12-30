@@ -640,7 +640,7 @@ function demoMoney(amount) {
   return '<bdi dir="ltr">'+money(amount)+' SDG</bdi>';
 }
 function billReceiptMarkup(receipt) {
-  return '<dl class="sa-facts">'+
+  return '<dl class="sa-facts sa-receipt-ledger">'+
     (receipt.provider?'<div><dt>الجهة أو الخدمة التجريبية</dt><dd>'+escapeHtml(receipt.provider)+'</dd></div>':'')+
     '<div><dt>المبلغ المخصوم من رصيد المحاكاة</dt><dd>'+demoMoney(receipt.amountMinor)+'</dd></div>'+
     (receipt.phoneSuffix?'<div><dt>رقم الهاتف التجريبي</dt><dd><bdi dir="ltr">•••• '+escapeHtml(receipt.phoneSuffix)+'</bdi></dd></div>':'')+
@@ -749,7 +749,7 @@ let journalReceipt=null;
 function showJournalReceipt(model){
   const dialog=$('journalReceiptDialog');if(!model||!dialog||!state.token)return;
   journalReceipt=model;
-  const markup='<dl class="sa-facts">'+model.fields.map(f=>'<div><dt>'+escapeHtml(f.label)+'</dt><dd'+(f.ltr?' dir="ltr"':'')+'>'+escapeHtml(f.value)+'</dd></div>').join('')+'</dl>';
+  const markup='<dl class="sa-facts sa-receipt-ledger">'+model.fields.map(f=>'<div><dt>'+escapeHtml(f.label)+'</dt><dd'+(f.ltr?' dir="ltr"':'')+'>'+escapeHtml(f.value)+'</dd></div>').join('')+'</dl>';
   $('journalReceiptDetails').innerHTML=markup;
   $('journalReceiptPaper').innerHTML='<div class="sa-pos-paper"><img src="/icons/sapay-handoff-circular.jpg" alt="SApay" width="48" height="48"><h3>'+escapeHtml(localized('إيصال عملية تجريبية'))+'</h3>'+markup+'<p>'+escapeHtml(localized('إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.'))+'</p></div>';
   $('journalReceiptFeedback').textContent='';
@@ -1182,19 +1182,19 @@ if (state.token) {
     '<section class="sa-card sa-receive-card"><h3 class="sa-title">استقبال إلى محفظتك</h3><p class="sa-detail">شارك معرّف محفظتك مع مرسل تجريبي. رمز QR للتعريف داخل المحاكاة فقط ولا ينفّذ دفعًا.</p>'+
     '<label for="receiveWallet">اختر محفظة الاستقبال</label><select id="receiveWallet"></select>'+
     '<div id="receiveQr" class="sa-pos-qr" role="img" aria-label="رمز تعريف المحفظة التجريبي" hidden></div>'+
-    '<div class="sa-receive-address"><span>معرّف المحفظة الكامل</span><bdi id="receiveWalletId" dir="ltr">—</bdi></div>'+
+    '<div class="sa-receive-address"><span>معرّف المحفظة</span><bdi id="receiveWalletId" dir="ltr">—</bdi><details id="receiveFullDetails" hidden><summary>عرض المعرّف الكامل</summary><bdi id="receiveFullId" dir="ltr" data-i18n-raw></bdi></details></div>'+
     '<button type="button" id="receiveCopy" class="primary full" disabled>نسخ معرّف الاستقبال</button><p id="receiveMessage" class="sa-detail" role="status"></p>'+
     '<button type="button" id="receiveCreate" class="outline-btn full" data-go="wallets" hidden>إدارة المحافظ</button></section>';
   const receiveGet=id=>pages.receive.querySelector('#'+id);
   const receiveWallet=receiveGet('receiveWallet'),receiveId=receiveGet('receiveWalletId'),receiveQr=receiveGet('receiveQr'),receiveCopy=receiveGet('receiveCopy'),receiveMessage=receiveGet('receiveMessage'),receiveCreate=receiveGet('receiveCreate');
   const ownReceiveWallets=()=>state.wallets.filter(w=>w.status==='ACTIVE'&&typeof w.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(w.id));
-  const clearReceive=()=>{receiveQr.replaceChildren();receiveQr.hidden=true;receiveId.textContent='—';receiveCopy.disabled=true;receiveMessage.textContent='';};
+  const clearReceive=()=>{receiveQr.replaceChildren();receiveQr.hidden=true;receiveId.textContent='—';receiveGet('receiveFullDetails').open=false;receiveGet('receiveFullDetails').hidden=true;receiveGet('receiveFullId').textContent='';receiveCopy.disabled=true;receiveMessage.textContent='';};
   function paintReceiveSelection(){
     clearReceive();
     if(!state.token||journalPending||journalError)return;
     const wallet=ownReceiveWallets().find(w=>w.id===receiveWallet.value);
     if(!wallet){receiveMessage.textContent='اختر محفظة استقبال صالحة.';return;}
-    receiveId.textContent=wallet.id;receiveCopy.disabled=false;
+    receiveId.textContent='…'+wallet.id.slice(-6);receiveGet('receiveFullId').textContent=wallet.id;receiveGet('receiveFullDetails').hidden=false;receiveCopy.disabled=false;
     if(typeof window.qrcode==='function'){
       try{
         const code=window.qrcode(0,'M');
@@ -1218,7 +1218,7 @@ if (state.token) {
   receiveWallet.addEventListener('change',paintReceiveSelection);
   receiveCopy.addEventListener('click',async()=>{const wallet=ownReceiveWallets().find(w=>w.id===receiveWallet.value);if(!state.token||journalPending||journalError||!wallet||receiveCopy.disabled)return;const session=state.session;
     try{await navigator.clipboard.writeText(wallet.id);if(state.session===session)receiveMessage.textContent=localized('تم نسخ معرّف المحفظة.');}
-    catch{if(state.session===session)receiveMessage.textContent=localized('تعذّر النسخ. يمكنك تحديد المعرّف ونسخه.');}
+    catch{if(state.session===session){receiveGet('receiveFullDetails').open=true;receiveMessage.textContent=localized('تعذّر النسخ. يمكنك تحديد المعرّف ونسخه.');}}
   });
   root.addEventListener('sapay:data',()=>{if(root.dataset.currentPage==='receive')renderReceive();});
   root.addEventListener('sapay:logout',()=>{clearReceive();receiveWallet.replaceChildren();receiveWallet.disabled=true;receiveCreate.hidden=true;});
@@ -1248,7 +1248,7 @@ if (state.token) {
   const more=document.createElement('button');more.id='historyMore';more.type='button';more.className='outline-btn full';more.hidden=true;more.textContent='عرض المزيد من العمليات';
   more.addEventListener('click',()=>{journalLimit+=20;renderHistory()});pages.history.append(more);
   const journalDialog=document.createElement('dialog');journalDialog.id='journalReceiptDialog';journalDialog.className='dialog sa-receipt';journalDialog.setAttribute('aria-labelledby','journalReceiptTitle');
-  journalDialog.innerHTML='<header class="dialog-head"><h3 id="journalReceiptTitle">إيصال عملية تجريبية</h3><button id="journalReceiptClose" type="button" class="close-btn" aria-label="إغلاق">×</button></header><p class="sa-detail">إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.</p><div id="journalReceiptDetails"></div><div id="journalReceiptPaper" hidden></div><button id="journalReceiptCopy" type="button" class="outline-btn full">نسخ مرجع العملية</button><button id="journalReceiptPrint" type="button" class="outline-btn full">طباعة A4</button><p id="journalReceiptFeedback" role="status"></p>';
+  journalDialog.innerHTML='<header class="dialog-head sa-dialog-header"><span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" width="32" height="32" alt="SApay"></span><h3 id="journalReceiptTitle">إيصال عملية تجريبية</h3><button id="journalReceiptClose" type="button" class="close-btn" aria-label="إغلاق">×</button></header><p class="sa-detail">إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.</p><div id="journalReceiptDetails"></div><div id="journalReceiptPaper" hidden></div><button id="journalReceiptCopy" type="button" class="outline-btn full">نسخ مرجع العملية</button><button id="journalReceiptPrint" type="button" class="outline-btn full">طباعة A4</button><p id="journalReceiptFeedback" role="status"></p>';
   document.body.append(journalDialog);
   const jget=id=>journalDialog.querySelector('#'+id);
   jget('journalReceiptClose').addEventListener('click',()=>journalDialog.close());

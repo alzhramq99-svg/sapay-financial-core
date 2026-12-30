@@ -22,14 +22,14 @@ test('receive shortcut creates only an owned demo-wallet address and QR, then cl
     $('authForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
     await waitFor(()=>$('totalBalance').textContent!.includes('1,200'));
     (d.querySelector('.cyan-quick-grid [data-go="receive"]') as HTMLButtonElement).click();
-    expect($('appView').dataset.currentPage).toBe('receive');expect($('receiveWalletId').textContent).toBe(A);
+    expect($('appView').dataset.currentPage).toBe('receive');expect($('receiveWalletId').textContent).toBe('…aaaaaa');expect($('receiveFullId').textContent).toBe(A);expect(($('receiveFullDetails') as HTMLDetailsElement).open).toBe(false);
     expect($('receiveQr').querySelector('svg')).not.toBeNull();
     const select=$('receiveWallet') as HTMLSelectElement;select.value=B;select.dispatchEvent(new w.Event('change'));
-    expect($('receiveWalletId').textContent).toBe(B);expect($('receiveQr').querySelector('svg')).not.toBeNull();
+    expect($('receiveWalletId').textContent).toBe('…bbbbbb');expect($('receiveFullId').textContent).toBe(B);expect($('receiveQr').querySelector('svg')).not.toBeNull();
     $('receiveCopy').click();await waitFor(()=>copied===B);expect(writes).toBe(0);
     // Forged selection can't yield another wallet's QR or address.
     const fake=d.createElement('option');fake.value='cccccccc-cccc-4ccc-8ccc-cccccccccccc';select.append(fake);select.value=fake.value;select.dispatchEvent(new w.Event('change'));
-    expect($('receiveWalletId').textContent).not.toContain(fake.value);expect($('receiveQr').querySelector('svg')).toBeNull();
-    $('logoutBtn').click();expect($('receiveWalletId').textContent).not.toContain(B);expect($('receiveQr').querySelector('svg')).toBeNull();expect(errors).toEqual([]);
+    expect($('receiveWalletId').textContent).toBe('—');expect($('receiveFullId').textContent).toBe('');expect($('receiveQr').querySelector('svg')).toBeNull();
+    $('logoutBtn').click();expect($('receiveWalletId').textContent).toBe('—');expect($('receiveFullId').textContent).toBe('');expect($('receiveQr').querySelector('svg')).toBeNull();expect(errors).toEqual([]);
   }finally{dom.window.close()}
 },30000);

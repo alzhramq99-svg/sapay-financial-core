@@ -92,6 +92,8 @@ const english = Object.freeze({
   "اختر محفظة الاستقبال": "Choose receiving wallet",
   "رمز تعريف المحفظة التجريبي": "Demo wallet identifier QR",
   "معرّف المحفظة الكامل": "Full wallet identifier",
+  "معرّف المحفظة": "Wallet identifier",
+  "عرض المعرّف الكامل": "Show full identifier",
   "نسخ معرّف الاستقبال": "Copy receiving identifier",
   "إدارة المحافظ": "Manage wallets",
   "اختر محفظة استقبال صالحة.": "Choose a valid receiving wallet.",
