@@ -1,6 +1,7 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "محفظة الخصم": "Debit wallet",
   "استقبال تجريبي": "Demo receive",
   "استقبال إلى محفظتك": "Receive into your wallet",
   "شارك معرّف محفظتك مع مرسل تجريبي. رمز QR للتعريف داخل المحاكاة فقط ولا ينفّذ دفعًا.": "Share your wallet identifier with a demo sender. This QR identifies the wallet only; it does not process payment.",

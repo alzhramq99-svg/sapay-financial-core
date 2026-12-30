@@ -487,10 +487,29 @@ const demoBillKinds=Object.freeze({
 const demoPaymentStorage='sapay_pending_demo_retries_v2';
 const demoPendingPayments=new Map();
 const demoRetryWindowMs=7*24*60*60*1000;
-function demoPaymentWallet(){
-  // Select the oldest active SDG wallet consistently for bills and POS.
+function demoPaymentWallets(){
   return state.wallets.filter(w=>w.currency==='SDG'&&w.status==='ACTIVE'&&/^\d+$/.test(w.balanceMinor))
-    .sort((a,b)=>String(a.createdAt??'').localeCompare(String(b.createdAt??''))||a.id.localeCompare(b.id))[0];
+    .sort((a,b)=>String(a.createdAt??'').localeCompare(String(b.createdAt??''))||a.id.localeCompare(b.id));
+}
+function demoPaymentWallet(id){
+  const eligible=demoPaymentWallets();
+  return typeof id==='string'?eligible.find(w=>w.id===id):eligible[0];
+}
+// Keep the chosen owned wallet through refresh, but do not show old balances
+// as current or offer a debit while the account snapshot is unavailable.
+function syncPaymentWallet(select,active=true){
+  if(!select)return;
+  const previous=select.value||select.dataset.selectedWallet;
+  if(!state.token||journalPending||journalError||!active){
+    if(!state.token)delete select.dataset.selectedWallet;
+    else if(previous)select.dataset.selectedWallet=previous;
+    select.replaceChildren();select.disabled=true;return;
+  }
+  const wallets=demoPaymentWallets();
+  select.innerHTML=wallets.map(w=>'<option value="'+escapeHtml(w.id)+'" dir="ltr">…'+escapeHtml(w.id.slice(-6))+' · '+money(w.balanceMinor)+' SDG</option>').join('');
+  select.disabled=!wallets.length;
+  select.value=wallets.some(w=>w.id===previous)?previous:(wallets[0]?.id||'');
+  select.dataset.selectedWallet=select.value;
 }
 function saveDemoPending(){
   try{localStorage.setItem(demoPaymentStorage,JSON.stringify([...demoPendingPayments]));}catch{/* session memory remains usable */}
@@ -1349,10 +1368,11 @@ if (state.token) {
     '<option value="bank">تحويل مصرفي تجريبي</option><option value="international">تحويل دولي تجريبي</option>'+
     '</select></div><label for="simProvider">الجهة أو الخدمة التجريبية</label><select id="simProvider" class="directory-search" required></select>'+
     '<div id="simPhoneWrap" hidden><label for="simPhone">رقم الهاتف التجريبي</label><input id="simPhone" class="directory-search" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="0900000000" dir="ltr" disabled></div>'+
+    '<div id="simWalletWrap"><label for="simWallet">محفظة الخصم</label><select id="simWallet" class="directory-search" required></select></div>'+
     '<label for="simAmount">المبلغ الافتراضي</label><input id="simAmount" class="directory-search" inputmode="numeric" pattern="[1-9][0-9]{0,11}" maxlength="12" required>'+
     '<button class="primary" type="submit">مراجعة المحاكاة</button></form><div id="simReview" aria-live="polite"></div>';
   const simType=simulation.querySelector('#simType'), simProvider=simulation.querySelector('#simProvider'),
-    simAmount=simulation.querySelector('#simAmount'), simReview=simulation.querySelector('#simReview');
+    simAmount=simulation.querySelector('#simAmount'), simReview=simulation.querySelector('#simReview'), simWallet=simulation.querySelector('#simWallet');
   const simOptions={
     electricity:['فاتورة كهرباء تجريبية'],water:['فاتورة مياه تجريبية'],internet:['زين','سوداني','MTN','كنار'],
     bank:['بنك الخرطوم','بنك فيصل الإسلامي','بنك أم درمان الوطني','بنك النيل'],
@@ -1408,6 +1428,8 @@ if (state.token) {
     simPhoneWrap.hidden=key!=='telecom';
     simPhone.disabled=key!=='telecom';
     simPhone.value='';
+    simulation.querySelector('#simWalletWrap').hidden=!isDemoBill(key);
+    syncPaymentWallet(simWallet,isDemoBill(key));
     simulation.querySelector('#simNotice').textContent=isDemoBill(key)
       ? 'الخصم من الرصيد التجريبي فقط. لا تُرسل أموال إلى أي جهة.'
       : 'هذه معاينة محلية فقط.';
@@ -1459,6 +1481,9 @@ if (state.token) {
     if(simulation.parentElement===governmentSlot) simulation.querySelector('#simTitle').textContent=simProvider.value;
   });
   const simulationForm=simulation.querySelector('#serviceSimulation');
+  root.addEventListener('sapay:data',()=>syncPaymentWallet(simWallet,isDemoBill(simType.value)));
+  root.addEventListener('sapay:logout',()=>syncPaymentWallet(simWallet,false));
+  simWallet.addEventListener('change',()=>{simWallet.dataset.selectedWallet=simWallet.value;});
   simulationForm.addEventListener('input',clearBillDraft);
   simulationForm.addEventListener('change',clearBillDraft);
   simulationForm.addEventListener('submit',async event=>{
@@ -1467,8 +1492,8 @@ if (state.token) {
     clearBillDraft();
     if(!/^[1-9][0-9]{0,11}$/.test(amount)||!Object.hasOwn(simOptions,kind)||!simOptions[kind].includes(provider))return;
     if(isDemoBill(kind)){
-      if(!state.token)return;
-      const wallet=demoPaymentWallet();
+      if(!state.token||journalPending||journalError)return;
+      const wallet=demoPaymentWallet(simWallet.value);
       if(!wallet){simReview.textContent='أنشئ محفظة بالجنيه السوداني أولًا.';return;}
       const phone=simPhone.value.trim();
       if(kind==='telecom'&&!/^0[0-9]{9}$/.test(phone)){
@@ -1479,7 +1504,7 @@ if (state.token) {
       const session=state.session,generation=billDraftGeneration;
       const page=kind==='government'?'government-detail':'bill-detail';
       const current=()=>state.token&&state.session===session&&root.dataset.currentPage===page&&
-        generation===billDraftGeneration&&simType.value===kind&&simProvider.value===provider&&simAmount.value===amount&&
+        generation===billDraftGeneration&&simType.value===kind&&simProvider.value===provider&&simAmount.value===amount&&simWallet.value===wallet.id&&!journalPending&&!journalError&&
         (kind!=='telecom'||simPhone.value.trim()===phone);
       let retry;
       try{retry=await hasPendingDemoPayment(draft);}catch{
@@ -1494,7 +1519,8 @@ if (state.token) {
       const providerName=document.createElement('span');providerName.textContent=provider;
       details.append(providerName,document.createTextNode(' · '));
       const value=document.createElement('bdi');value.dir='ltr';value.textContent=money(amount)+' SDG';
-      details.append(value);
+      details.append(value,document.createTextNode(' · '+localized('المحفظة')+' '));
+      const walletRef=document.createElement('bdi');walletRef.dir='ltr';walletRef.textContent='…'+wallet.id.slice(-6);details.append(walletRef);
       const confirm=document.createElement('button');confirm.type='button';confirm.className='primary';confirm.textContent='تأكيد خصم تجريبي';
       const cancel=document.createElement('button');cancel.type='button';cancel.className='outline-btn';cancel.textContent='إلغاء';
       const feedback=document.createElement('p');feedback.setAttribute('role','status');
@@ -1582,7 +1608,7 @@ if (state.token) {
     '<header class="sa-pos-display-head"><span>استقبال الدفع التجريبي</span><svg viewBox="0 0 32 32" width="25" height="25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.1" aria-hidden="true"><path d="M10 11a7 7 0 0 1 0 10M16 7a13 13 0 0 1 0 18M22 3a19 19 0 0 1 0 26"/></svg></header>'+
     '<div class="sa-pos-machine-amount"><span class="sa-pos-amount-label">مبلغ البيع الحالي</span><output id="posTerminalAmount" dir="ltr">—</output><p id="posTerminalStatus" role="status">جاهزة لاستقبال الدفع التجريبي</p><p id="posTerminalMethod" class="sa-detail">عرض QR</p></div>'+
     '<div id="posTerminalQr" class="sa-pos-terminal-qr" hidden></div>'+
-    '<form id="posForm"><label for="posAmount">مبلغ البيع (جنيه سوداني)</label><input id="posAmount" type="text" inputmode="numeric" maxlength="12" required dir="ltr" placeholder="مثال: 5000" aria-describedby="posAmountHint"><p class="sa-detail" id="posAmountHint">أدخل المبلغ المراد خصمه من رصيد العميل وإضافته إلى رصيد التاجر عند التأكيد فقط.</p>'+
+    '<form id="posForm"><label for="posWallet">محفظة الخصم</label><select id="posWallet" required></select><label for="posAmount">مبلغ البيع (جنيه سوداني)</label><input id="posAmount" type="text" inputmode="numeric" maxlength="12" required dir="ltr" placeholder="مثال: 5000" aria-describedby="posAmountHint"><p class="sa-detail" id="posAmountHint">أدخل المبلغ المراد خصمه من رصيد العميل وإضافته إلى رصيد التاجر عند التأكيد فقط.</p>'+
     '<label for="posMethod">وسيلة التحصيل</label><select id="posMethod"><option value="qr">عرض QR</option><option value="nfc">محاكاة NFC</option><option value="number">رقم العميل</option></select>'+
     '<div id="posCustomerWrap" hidden><label for="posCustomer">رقم العميل التجريبي</label><input id="posCustomer" type="text" inputmode="numeric" maxlength="10" dir="ltr" autocomplete="off" placeholder="'+posFixture.customerNo+'"><small class="muted">رقم العميل التجريبي: <bdi dir="ltr">'+posFixture.customerNo+'</bdi></small></div>'+
     '<button class="primary" type="submit">إنشاء بيع تجريبي</button></form>'+
@@ -1598,7 +1624,7 @@ if (state.token) {
     '</form><div id="posStatement" aria-live="polite"></div></section>';
   const posGet=id=>merchantPage.querySelector('#'+id);
   const stmtGet=id=>merchantStatement.querySelector('#'+id);
-  const posForm=posGet('posForm'), posAmount=posGet('posAmount'), posMethod=posGet('posMethod'),
+  const posForm=posGet('posForm'), posAmount=posGet('posAmount'), posMethod=posGet('posMethod'),posWallet=posGet('posWallet'),
     posCustomer=posGet('posCustomer'), posCustomerWrap=posGet('posCustomerWrap'), posResult=posGet('posResult');
   const posFrom=stmtGet('posFrom'),posTo=stmtGet('posTo'),statementOutput=stmtGet('posStatement'),posDateError=stmtGet('posDateError');
   const terminal=posGet('posTerminal'),terminalAmount=posGet('posTerminalAmount'),terminalStatus=posGet('posTerminalStatus'),
@@ -1628,6 +1654,7 @@ if (state.token) {
     if(field){field.setAttribute('aria-invalid','true');field.focus();}
     toast(message,'error');
   };
+  posWallet.addEventListener('change',()=>{posWallet.dataset.selectedWallet=posWallet.value;clearPosValidation();renderPosBalances();});
   posAmount.addEventListener('input',clearPosValidation);
   posMethod.addEventListener('change',clearPosValidation);
   posCustomer.addEventListener('input',clearPosValidation);
@@ -1654,10 +1681,12 @@ if (state.token) {
       '<div><dt>مرجع العملية</dt><dd>'+posRefDetails(receipt.ref)+'</dd></div></dl>';
   }
   function renderPosBalances() {
+    syncPaymentWallet(posWallet);
     const today=pos.today(),statement=posStatement(),available=!journalPending&&!journalError;
+    const customer=demoPaymentWallet(posWallet.value);
     posGet('posBalances').innerHTML='<dl class="sa-statement-totals"><div><dt>مبيعات اليوم (UTC+02)</dt><dd>'+(available?posMoney(today.sales):'—')+'</dd></div>'+
       '<div><dt>عمليات البيع المكتملة اليوم</dt><dd><bdi dir="ltr">'+(available?today.rows.length:'—')+'</bdi></dd></div>'+
-      '<div><dt>رصيد العميل في المحاكاة</dt><dd>'+(available&&demoPaymentWallet()?posMoney(demoPaymentWallet().balanceMinor):'—')+'</dd></div>'+
+      '<div><dt>رصيد العميل في المحاكاة</dt><dd>'+(available&&customer?posMoney(customer.balanceMinor):'—')+'</dd></div>'+
       '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+(available?posMoney(statement.balance):'—')+'</dd></div></dl>'+
       '<p class="sa-detail">'+(available?'إجمالي عمليات البيع المكتملة: <bdi dir="ltr">'+statement.rows.length+'</bdi> · رصيد التاجر يشمل جميع الأيام.':journalError?'تعذّر تحديث سجل العمليات.':'جارٍ تحميل السجل…')+'</p>';
   }
@@ -1868,8 +1897,8 @@ if (state.token) {
   }
   posForm.addEventListener('submit',async event=>{
     event.preventDefault();
-    if(!state.token||root.dataset.currentPage!=='merchant-sale'||pos.pending)return;
-    const wallet=demoPaymentWallet(),method=posMethod.value,amount=normalizePosDigits(posAmount.value);
+    if(!state.token||journalPending||journalError||root.dataset.currentPage!=='merchant-sale'||pos.pending)return;
+    const wallet=demoPaymentWallet(posWallet.value),method=posMethod.value,amount=normalizePosDigits(posAmount.value);
     if(!wallet){rejectPos('أنشئ محفظة بالجنيه السوداني أولًا.');return;}
     if(!Object.hasOwn(posMethods,method)||!/^[1-9][0-9]{0,11}$/.test(amount)||BigInt(amount)>250000n){
       rejectPos('أدخل مبلغًا صحيحًا ضمن سقف العملية التجريبية.',posAmount);return;
@@ -1883,7 +1912,7 @@ if (state.token) {
       if(draftSession===state.session)rejectPos('تعذّر تجهيز البيع التجريبي بأمان.');return;
     }
     if(draftSession!==state.session||!state.token||root.dataset.currentPage!=='merchant-sale'||pos.pending||
-      posMethod.value!==method||normalizePosDigits(posAmount.value)!==amount||
+      posWallet.value!==wallet.id||posMethod.value!==method||normalizePosDigits(posAmount.value)!==amount||
       method==='number'&&normalizePosDigits(posCustomer.value)!==posFixture.customerNo)return;
     if(!retry&&BigInt(amount)>BigInt(wallet.balanceMinor)){rejectPos('رصيد المحفظة التجريبي غير كافٍ.',posAmount);return;}
     const sale=Object.freeze({ref:'POS-DEMO-'+crypto.randomUUID(),method,total:BigInt(amount),walletId:wallet.id,
