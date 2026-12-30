@@ -299,3 +299,9 @@ html[data-sapay-cyan] .wallet-id-value{flex:1;min-width:0;overflow-wrap:anywhere
 html[data-sapay-cyan] .wallet-id button{flex:none;min-height:44px;padding:8px 12px}
 html[data-sapay-cyan] .sa-card-design-type{border:1px solid #8DE7FF;border-radius:8px;padding:6px 8px;background:#061529;color:#E5F8FF}
 html[data-sapay-cyan] .sa-pos-amount-label{display:block;text-align:center;color:#A7BDD4;font-size:12px;margin-bottom:4px}
+
+html[data-sapay-cyan] .sa-history-tools{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin-block:10px}
+html[data-sapay-cyan] .sa-history-tools label{margin:0;font-size:12px}
+html[data-sapay-cyan] #historyCount{margin:2px 0;min-height:1em}
+html[data-sapay-handoff][data-sapay-cyan] .sa-history-filters{grid-template-columns:repeat(5,minmax(0,1fr)) 44px}
+@media(max-width:360px){html[data-sapay-handoff][data-sapay-cyan] .sa-history-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}

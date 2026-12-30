@@ -1,6 +1,15 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "البحث في المعاملات": "Search transactions",
+  "الجهة أو مرجع العملية": "Provider or transaction reference",
+  "تصفية حسب المحفظة": "Filter by wallet",
+  "جميع المحافظ": "All wallets",
+  "النتائج": "Results",
+  "لا توجد عمليات مطابقة.": "No matching transactions.",
+  "عرض المزيد من العمليات": "Show more transactions",
+  "إيصال عملية تجريبية": "Demo transaction receipt",
+  "بيع": "Sale",
   "تم تسجيل العملية؛ تعذرت مطابقة السجل. حدّث سجل المعاملات قبل بدء عملية أخرى.": "Transaction posted; history could not be reconciled. Refresh transactions before starting another.",
   "إجمالي رصيد محافظك التجريبية": "Total demo wallet balance",
   "نموذج للعرض فقط": "Demo card — preview only",

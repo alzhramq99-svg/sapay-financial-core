@@ -307,7 +307,12 @@ function logout(show = true) {
   sessionRecipients.clear();
   senderSnapshots.clear();
   try { sessionStorage.removeItem(senderSnapshotKey); } catch { /* optional storage */ } sessionTransferReferences.clear();
-  journalRows = []; journalFilter = 'all'; journalError = ''; journalPending = true; receipt = null;
+  journalRows = []; journalFilter = 'all'; journalQuery=''; journalWallet=''; journalLimit=20; journalError = ''; journalPending = true; receipt = null;
+  if($('historySearch'))$('historySearch').value='';
+  if($('historyWallet'))$('historyWallet').replaceChildren();
+  if($('journalReceiptDialog')?.open)$('journalReceiptDialog').close();
+  if($('journalReceiptDetails'))$('journalReceiptDetails').replaceChildren();
+  if($('journalReceiptPaper'))$('journalReceiptPaper').replaceChildren();
   $('shareReceiptBtn').disabled = false;
   $('transferPaper').open=false;
   clearPosWebA4();
@@ -420,6 +425,9 @@ function escapeHtml(value) { return String(value ?? '').replace(/[&<>"']/g, c =>
 const journalLabels = {DEMO_POS:'بيع تجريبي',DEMO_BILL:'فاتورة تجريبية',DEMO_CREDIT:'شحن رصيد تجريبي',TRANSFER:'تحويل بين محافظ',EXTERNAL_TRANSFER:'محاكاة تحويل خارجي'};
 let journalRows = [];
 let journalFilter = 'all';
+let journalQuery='';
+let journalWallet='';
+let journalLimit=20;
 let journalError = '';
 let journalPending = true;
 function journalSkeleton(label='جارٍ تحميل السجل…') {
@@ -659,20 +667,75 @@ function paintHistory(root, rows, emptyText) {
       ['DEMO_BILL','DEMO_POS'].includes(row.type)&&'<bdi dir="ltr" title="'+escapeHtml(row.id)+'">…'+escapeHtml(String(row.id).slice(-6))+'</bdi>'
     ].filter(Boolean).join(' · ');
     const reopen=!home&&transferReceiptFromRow(row)
-      ? '<button class="text-btn" type="button" data-transfer-receipt="'+escapeHtml(row.id)+'">عرض الإيصال</button>' : '';
+      ? '<button class="text-btn" type="button" data-transfer-receipt="'+escapeHtml(row.id)+'">عرض الإيصال</button>'
+      : !home&&journalReceiptModel(row)?'<button class="text-btn" type="button" data-journal-receipt="'+escapeHtml(row.id)+'">عرض الإيصال</button>':'';
     return `<div class="history-item"><div class="sa-history-description">${icon}<div><div class="history-title">${label}</div>${detail ? `<div class="history-meta">${detail}</div>` : ''}${reopen}</div></div><div class="history-amount ${tone}"><bdi dir="ltr">${sign}${money(amount)} ${escapeHtml(currency)}</bdi></div></div>`;
   }).join('');
 }
+function historyWalletIds(row){
+  const m=row?.metadata||{};
+  return [m.walletId,m.fromWalletId,m.toWalletId].filter(id=>typeof id==='string').map(id=>id.toLowerCase());
+}
+const normalizeHistorySearch=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0670]/g,'').replace(/[أإآ]/g,'ا').trim();
 function renderHistory() {
   const filterButtons = document.querySelectorAll('[data-history-filter]');
   filterButtons.forEach(button => button.setAttribute('aria-pressed',String(button.dataset.historyFilter===journalFilter)));
-  const root=$('history');
+  const root=$('history'),more=$('historyMore'),count=$('historyCount'),walletSelect=$('historyWallet');
+  if(more)more.hidden=true;
+  if(count)count.textContent='';
+  if(walletSelect){
+    if(journalWallet&&!state.wallets.some(w=>w.id===journalWallet))journalWallet='';
+    walletSelect.innerHTML='<option value="">جميع المحافظ</option>'+state.wallets.map(w=>'<option value="'+escapeHtml(w.id)+'" dir="ltr">…'+escapeHtml(w.id.slice(-6))+' · '+escapeHtml(w.currency)+'</option>').join('');
+    walletSelect.value=journalWallet;
+  }
   if(journalPending){root.innerHTML=journalSkeleton();return;}
-  if(!journalError&&!journalRows.length&&journalFilter==='all'){root.innerHTML=journalEmpty('لا توجد عمليات مسجلة حتى الآن.');return;}
-  const results = journalFilter==='all' ? journalRows : journalRows.filter(row=>
-    journalFilter==='transfer' ? ['TRANSFER','EXTERNAL_TRANSFER'].includes(row.type) : journalFilter==='bill' ? row.type==='DEMO_BILL' : journalFilter==='credit' && row.type==='DEMO_CREDIT'
-  );
-  paintHistory($('history'),results.slice(0,20),journalError || (journalFilter==='all'?'لا توجد عمليات مسجلة حتى الآن.':'لا توجد عمليات من هذا النوع.'));
+  if(journalError){paintHistory(root,[],journalError);return;}
+  if(!journalRows.length&&journalFilter==='all'&&!journalQuery&&!journalWallet){root.innerHTML=journalEmpty('لا توجد عمليات مسجلة حتى الآن.');return;}
+  const allowed={transfer:['TRANSFER','EXTERNAL_TRANSFER'],bill:['DEMO_BILL'],credit:['DEMO_CREDIT'],pos:['DEMO_POS']};
+  const query=normalizeHistorySearch(journalQuery);
+  const results=journalRows.filter(row=>{
+    if(journalFilter!=='all'&&!allowed[journalFilter]?.includes(row.type))return false;
+    if(journalWallet&&!historyWalletIds(row).includes(journalWallet.toLowerCase()))return false;
+    if(!query)return true;
+    const m=row.metadata||{},label=journalLabels[row.type]||'';
+    return normalizeHistorySearch([row.id,row.reference,m.provider,label,localized(label),...historyWalletIds(row)].filter(Boolean).join(' ')).includes(query);
+  });
+  paintHistory(root,results.slice(0,journalLimit),'لا توجد عمليات مطابقة.');
+  if(more)more.hidden=results.length<=journalLimit;
+  if(count)count.textContent=localized('النتائج')+': '+Math.min(journalLimit,results.length)+' / '+results.length;
+}
+// Build receipts only from the authenticated, posted journal. Never invent
+// missing balance/metadata or cause another financial request when reopened.
+function journalReceiptModel(row){
+  if(!state.token||journalPending||journalError||!row||row.status!=='POSTED'||
+    !['DEMO_POS','DEMO_BILL','DEMO_CREDIT'].includes(row.type)||typeof row.id!=='string'||!row.id)return null;
+  const m=row.metadata||{},wallet=state.wallets.find(w=>w.id===m.walletId);
+  if(!wallet||!Array.isArray(row.postings))return null;
+  const posting=row.postings.find(p=>p.currency===wallet.currency&&/^[1-9][0-9]*$/.test(p.amountMinor));
+  if(!posting)return null;
+  const fields=[printField('نوع العملية',localized(journalLabels[row.type])),printField('الحالة',localized('مكتمل')),
+    printField('المبلغ',money(posting.amountMinor)+' '+wallet.currency,true),
+    printField('المحفظة','…'+wallet.id.slice(-6),true)];
+  if(row.type==='DEMO_BILL'&&typeof m.provider==='string'&&m.provider)fields.push(printField('الجهة أو الخدمة التجريبية',localized(m.provider)));
+  if(row.type==='DEMO_POS'){
+    fields.push(printField('اسم المحل',localized(posFixture.merchant)));
+    if(Object.hasOwn(posMethods,m.method))fields.push(printField('وسيلة التحصيل',localized(posMethods[m.method])));
+  }
+  if(typeof m.phoneSuffix==='string'&&/^\d{4}$/.test(m.phoneSuffix))fields.push(printField('رقم الهاتف التجريبي','•••• '+m.phoneSuffix,true));
+  fields.push(printField('رصيد المحفظة بعد العملية',typeof m.remainingMinor==='string'&&/^\d+$/.test(m.remainingMinor)?money(m.remainingMinor)+' '+wallet.currency:'',true));
+  fields.push(printField('وقت تسجيل العملية',posReceiptTime(row.createdAt),true),printField('مرجع العملية',row.id,true));
+  return {reference:row.id,fields};
+}
+let journalReceipt=null;
+function showJournalReceipt(model){
+  const dialog=$('journalReceiptDialog');if(!model||!dialog||!state.token)return;
+  journalReceipt=model;
+  const markup='<dl class="sa-facts">'+model.fields.map(f=>'<div><dt>'+escapeHtml(f.label)+'</dt><dd'+(f.ltr?' dir="ltr"':'')+'>'+escapeHtml(f.value)+'</dd></div>').join('')+'</dl>';
+  $('journalReceiptDetails').innerHTML=markup;
+  $('journalReceiptPaper').innerHTML='<div class="sa-pos-paper"><img src="/icons/sapay-handoff-circular.jpg" alt="SApay" width="48" height="48"><h3>'+escapeHtml(localized('إيصال عملية تجريبية'))+'</h3>'+markup+'<p>'+escapeHtml(localized('إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.'))+'</p></div>';
+  $('journalReceiptFeedback').textContent='';
+  $('journalReceiptPrint').hidden=nativeRuntime?!getNativeA4Printer():typeof window.print!=='function';
+  if(!dialog.open)dialog.showModal();
 }
 function transferReceiptFromRow(row) {
   if(!state.token||row?.type!=='TRANSFER'||row.status!=='POSTED'||typeof row.id!=='string'||!row.id)return null;
@@ -711,8 +774,11 @@ function showReceipt(result,destination,source) {
   openTransferReceipt({amountMinor:result.amountMinor,currency:result.currency,from:source,to:destination,reference:result.journalEntryId});
 }
 $('history').addEventListener('click',event=>{
+  if(!state.token)return;
+  const generic=event.target.closest?.('[data-journal-receipt]');
+  if(generic){showJournalReceipt(journalReceiptModel(journalRows.find(row=>row.id===generic.dataset.journalReceipt)));return;}
   const button=event.target.closest?.('[data-transfer-receipt]');
-  if(!button||!state.token)return;
+  if(!button)return;
   const posted=journalRows.find(row=>row.id===button.dataset.transferReceipt);
   openTransferReceipt(transferReceiptFromRow(posted));
 });
@@ -964,11 +1030,11 @@ if (state.token) {
   const refresh=historyHeading?.querySelector('#refreshBtn');
   const filters=document.createElement('div'); filters.className='sa-history-filters';
   filters.setAttribute('role','group'); filters.setAttribute('aria-label','تصفية سجل العمليات');
-  for (const [key,label] of [['all','الكل'],['transfer','تحويل'],['bill','فواتير'],['credit','شحن']]) {
+  for (const [key,label] of [['all','الكل'],['transfer','تحويل'],['bill','فواتير'],['credit','شحن'],['pos','بيع']]) {
     const button=document.createElement('button'); button.type='button';
     button.dataset.historyFilter=key; button.textContent=label;
     button.setAttribute('aria-pressed',String(key==='all'));
-    button.addEventListener('click',()=>{journalFilter=key;renderHistory();});
+    button.addEventListener('click',()=>{journalFilter=key;journalLimit=20;renderHistory();});
     filters.append(button);
   }
   if(refresh){
@@ -977,8 +1043,25 @@ if (state.token) {
     filters.append(refresh);
   }
   if(historyHeading)historyHeading.remove?.();
-  pages.history.append(filters);
+  const tools=document.createElement('div');tools.className='sa-history-tools';
+  tools.innerHTML='<label for="historySearch">البحث في المعاملات</label><input id="historySearch" type="search" placeholder="الجهة أو مرجع العملية" autocomplete="off"><label for="historyWallet">تصفية حسب المحفظة</label><select id="historyWallet"><option value="">جميع المحافظ</option></select><p id="historyCount" class="sa-detail" role="status"></p>';
+  tools.querySelector('#historySearch').addEventListener('input',e=>{journalQuery=e.target.value;journalLimit=20;renderHistory();});
+  tools.querySelector('#historyWallet').addEventListener('change',e=>{journalWallet=e.target.value;journalLimit=20;renderHistory();});
+  pages.history.append(tools,filters);
   if(history) pages.history.append(history);
+  const more=document.createElement('button');more.id='historyMore';more.type='button';more.className='outline-btn full';more.hidden=true;more.textContent='عرض المزيد من العمليات';
+  more.addEventListener('click',()=>{journalLimit+=20;renderHistory()});pages.history.append(more);
+  const journalDialog=document.createElement('dialog');journalDialog.id='journalReceiptDialog';journalDialog.className='dialog sa-receipt';journalDialog.setAttribute('aria-labelledby','journalReceiptTitle');
+  journalDialog.innerHTML='<header class="dialog-head"><h3 id="journalReceiptTitle">إيصال عملية تجريبية</h3><button id="journalReceiptClose" type="button" class="close-btn" aria-label="إغلاق">×</button></header><p class="sa-detail">إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.</p><div id="journalReceiptDetails"></div><div id="journalReceiptPaper" hidden></div><button id="journalReceiptCopy" type="button" class="outline-btn full">نسخ مرجع العملية</button><button id="journalReceiptPrint" type="button" class="outline-btn full">طباعة A4</button><p id="journalReceiptFeedback" role="status"></p>';
+  document.body.append(journalDialog);
+  const jget=id=>journalDialog.querySelector('#'+id);
+  jget('journalReceiptClose').addEventListener('click',()=>journalDialog.close());
+  journalDialog.addEventListener('close',()=>{journalReceipt=null;clearPosWebA4();jget('journalReceiptDetails').replaceChildren();jget('journalReceiptPaper').replaceChildren();jget('journalReceiptFeedback').textContent='';});
+  jget('journalReceiptCopy').addEventListener('click',async()=>{const shown=journalReceipt;if(!shown||!state.token||!journalDialog.open)return;try{await navigator.clipboard.writeText(shown.reference);if(journalReceipt===shown)jget('journalReceiptFeedback').textContent=localized('تم نسخ مرجع العملية.');}catch{if(journalReceipt===shown)jget('journalReceiptFeedback').textContent=localized('تعذّر النسخ. يمكنك تحديد المرجع الكامل ونسخه.');}});
+  jget('journalReceiptPrint').addEventListener('click',()=>{const shown=journalReceipt,current=()=>Boolean(shown&&journalReceipt===shown&&state.token&&journalDialog.open);if(!current())return;
+    if(nativeRuntime)void requestNativeA4({title:localized('إيصال عملية تجريبية'),notice:localized('إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.'),rtl:language()==='ar',rows:shown.fields},jget('journalReceiptPrint'),jget('journalReceiptFeedback'),current);
+    else try{printPosWebA4(jget('journalReceiptPaper'));}catch{jget('journalReceiptFeedback').textContent=localized('تعذّر فتح طباعة A4 على هذا الجهاز.');}
+  });
   const intro=(eyebrow,title,description)=>'<div class="page-intro"><div class="eyebrow">'+eyebrow+'</div><h2>'+title+'</h2><p>'+description+'</p></div>';
   // Card controls are a browser-session-only UI simulation; no card API or financial operations.
   const demoCardKey='sapay_demo_card_ui_v1';
