@@ -311,3 +311,7 @@ html[data-sapay-cyan] .sa-receive-card label{margin:0}
 html[data-sapay-cyan] .sa-receive-card .sa-pos-qr{width:min(210px,100%);margin-inline:auto}
 html[data-sapay-cyan] .sa-receive-address{display:grid;gap:6px;min-width:0;background:#06182B;border:1px solid #345B76;border-radius:12px;padding:12px;color:#A7BDD4}
 html[data-sapay-cyan] .sa-receive-address bdi{overflow-wrap:anywhere;color:#F1F7FF;font-size:13px;user-select:all}
+
+html[data-sapay-cyan] .sa-wallet-statement-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-block:8px;padding:12px}
+html[data-sapay-cyan] .sa-wallet-statement-row :is(time,.sa-statement-ref){font-size:11px;color:#A7BDD4;overflow-wrap:anywhere}
+html[data-sapay-cyan] .sa-wallet-statement-row .sa-statement-ref{grid-column:1/-1;user-select:all}

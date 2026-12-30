@@ -1,6 +1,20 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "كشف حساب المحفظة": "Wallet statement",
+  "اختر المحفظة": "Choose wallet",
+  "كشف تجريبي. الرصيد الحالي من الخادم، وصافي الحركة للفترة المحددة فقط.": "Demo statement. Current balance comes from the server; net movement is for the selected period only.",
+  "إجمالي الوارد للفترة": "Total incoming for period",
+  "إجمالي الصادر للفترة": "Total outgoing for period",
+  "صافي الحركة للفترة": "Net movement for period",
+  "العمليات المصنّفة": "Classified transactions",
+  "توجد عمليات غير مكتملة التفاصيل، والمجاميع جزئية.": "Some transaction details are incomplete; totals are partial.",
+  "لا توجد عمليات في الفترة المحددة.": "No transactions in the selected period.",
+  "طباعة ملخص الكشف A4": "Print A4 statement summary",
+  "كشف ملخص المحفظة التجريبي": "Demo wallet statement summary",
+  "كشف محاكاة فقط، وليس كشف حساب مصرفيًا رسميًا.": "Simulation only, not an official bank statement.",
+  "تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.": "Start date must not be after end date.",
+  "الفترة": "Period",
   "محفظة الخصم": "Debit wallet",
   "استقبال تجريبي": "Demo receive",
   "استقبال إلى محفظتك": "Receive into your wallet",

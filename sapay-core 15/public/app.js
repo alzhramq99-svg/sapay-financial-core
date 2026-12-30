@@ -965,7 +965,7 @@ if (state.token) {
   const modalScreens={receipt:'receiptDialog','transfer-review':'actionDialog',auth:'authView'};
   const numbers=Object.fromEntries(orderedScreens.map(([key],index)=>[key,String(index+1).padStart(2,'0')]));
   Object.entries(modalScreens).forEach(([key,id])=>{$(id).dataset.handoffScreen=numbers[key];});
-  const definitions=[...orderedScreens.filter(([key])=>!Object.hasOwn(modalScreens,key)),['wallets','محافظي'],['receive','استقبال تجريبي'],['bill-detail','محاكاة الفاتورة'],['government-detail','محاكاة الخدمة'],['merchant-sale','نقطة البيع التجريبية'],['merchant-statement','كشف حساب التاجر']];
+  const definitions=[...orderedScreens.filter(([key])=>!Object.hasOwn(modalScreens,key)),['wallets','محافظي'],['wallet-statement','كشف حساب المحفظة'],['receive','استقبال تجريبي'],['bill-detail','محاكاة الفاتورة'],['government-detail','محاكاة الخدمة'],['merchant-sale','نقطة البيع التجريبية'],['merchant-statement','كشف حساب التاجر']];
   const navPaths = {
     home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/>',
     history: '<path d="M6 6h12M6 12h12M6 18h8"/>',
@@ -1045,6 +1045,87 @@ if (state.token) {
     pages.wallets.append(walletHeading);
   }
   if(wallets) pages.wallets.append(wallets);
+  pages.wallets.insertAdjacentHTML('beforeend','<button type="button" class="outline-btn full" data-go="wallet-statement">كشف حساب المحفظة</button>');
+  // Account statement shows movements per selected wallet. An internal
+  // transfer is negative for its sender and positive for its recipient.
+  pages['wallet-statement'].innerHTML=screenTitle('كشف حساب المحفظة','wallets')+
+    '<section class="panel sa-pos-section"><form id="walletStatementForm" class="sa-statement-form">'+
+    '<label for="statementWallet">اختر المحفظة</label><select id="statementWallet" required></select>'+
+    '<div class="sa-statement-dates"><div><label for="walletStatementFrom">من تاريخ</label><input id="walletStatementFrom" type="date"></div><div><label for="walletStatementTo">إلى تاريخ</label><input id="walletStatementTo" type="date"></div></div>'+
+    '<button type="submit" class="primary full">عرض الكشف</button><p id="walletStatementError" class="sa-detail" role="alert"></p></form>'+
+    '<p class="sa-detail">كشف تجريبي. الرصيد الحالي من الخادم، وصافي الحركة للفترة المحددة فقط.</p>'+
+    '<dl class="sa-statement-totals"><div><dt>الرصيد الحالي</dt><dd id="walletStatementCurrent">—</dd></div><div><dt>إجمالي الوارد للفترة</dt><dd id="walletStatementCredit">—</dd></div><div><dt>إجمالي الصادر للفترة</dt><dd id="walletStatementDebit">—</dd></div><div><dt>صافي الحركة للفترة</dt><dd id="walletStatementNet">—</dd></div></dl>'+
+    '<p id="walletStatementCount" class="sa-detail" role="status"></p><div id="walletStatementRows" aria-live="polite"></div>'+
+    '<div id="walletStatementPaper" hidden></div><button type="button" id="walletStatementPrint" class="outline-btn full" disabled>طباعة ملخص الكشف A4</button><p id="walletStatementPrintFeedback" class="sa-detail" role="status"></p></section>';
+  const wsGet=id=>pages['wallet-statement'].querySelector('#'+id);
+  const wsWallet=wsGet('statementWallet'),wsFrom=wsGet('walletStatementFrom'),wsTo=wsGet('walletStatementTo');
+  const wsPrint=wsGet('walletStatementPrint');
+  let wsPeriod={from:'',to:''},wsModel=null;
+  function walletMovement(row,wallet){
+    if(row?.status!=='POSTED'||!Array.isArray(row.postings)||!Number.isFinite(Date.parse(row.createdAt)))return null;
+    const m=row.metadata||{},id=wallet.id;
+    let sign;
+    if(row.type==='DEMO_CREDIT'&&m.walletId===id)sign=1n;
+    else if(['DEMO_BILL','DEMO_POS'].includes(row.type)&&m.walletId===id)sign=-1n;
+    else if(['TRANSFER','EXTERNAL_TRANSFER'].includes(row.type)){
+      const from=m.fromWalletId===id,to=m.toWalletId===id;
+      if(from===to)return null;
+      sign=from?-1n:1n;
+    }else return null;
+    const posting=row.postings?.find(p=>p.currency===wallet.currency&&/^[1-9][0-9]*$/.test(p.amountMinor));
+    if(!posting)return null;
+    return sign*BigInt(posting.amountMinor);
+  }
+  function clearWalletStatement(){
+    wsModel=null;wsPrint.disabled=true;
+    for(const id of ['walletStatementCurrent','walletStatementCredit','walletStatementDebit','walletStatementNet'])wsGet(id).textContent='—';
+    for(const id of ['walletStatementCount','walletStatementRows','walletStatementPaper','walletStatementPrintFeedback'])wsGet(id).replaceChildren();
+  }
+  function renderWalletStatement(){
+    const previous=wsWallet.value||wsWallet.dataset.selectedWallet;clearWalletStatement();
+    if(!state.token||journalPending||journalError){
+      if(state.token&&previous)wsWallet.dataset.selectedWallet=previous;
+      else if(!state.token)delete wsWallet.dataset.selectedWallet;
+      wsWallet.replaceChildren();wsWallet.disabled=true;return;
+    }
+    wsWallet.innerHTML=state.wallets.map(w=>'<option value="'+escapeHtml(w.id)+'" dir="ltr">…'+escapeHtml(w.id.slice(-6))+' · '+escapeHtml(w.currency)+'</option>').join('');
+    wsWallet.disabled=!state.wallets.length;
+    wsWallet.value=state.wallets.some(w=>w.id===previous)?previous:(state.wallets[0]?.id||'');
+    wsWallet.dataset.selectedWallet=wsWallet.value;
+    const wallet=state.wallets.find(w=>w.id===wsWallet.value);
+    if(!wallet){wsGet('walletStatementCount').textContent='لا توجد محافظ حتى الآن.';return;}
+    const {from,to}=wsPeriod,raw=journalRows.filter(r=>historyWalletIds(r).includes(wallet.id.toLowerCase())&&r.status==='POSTED'&&
+      (!from||posDay(r.createdAt)>=from)&&(!to||posDay(r.createdAt)<=to));
+    const movements=raw.flatMap(r=>{const delta=walletMovement(r,wallet);return delta===null?[]:[{row:r,delta}];});
+    const credited=movements.reduce((sum,x)=>sum+(x.delta>0n?x.delta:0n),0n),
+      debited=movements.reduce((sum,x)=>sum+(x.delta<0n?-x.delta:0n),0n);
+    const net=credited-debited,fmt=v=>(v<0n?'−'+money(-v):money(v))+' '+wallet.currency;
+    wsGet('walletStatementCurrent').innerHTML='<bdi dir="ltr">'+fmt(BigInt(wallet.balanceMinor))+'</bdi>';
+    wsGet('walletStatementCredit').innerHTML='<bdi dir="ltr">'+fmt(credited)+'</bdi>';
+    wsGet('walletStatementDebit').innerHTML='<bdi dir="ltr">'+fmt(debited)+'</bdi>';
+    wsGet('walletStatementNet').innerHTML='<bdi dir="ltr">'+fmt(net)+'</bdi>';
+    const partial=raw.length!==movements.length;
+    wsGet('walletStatementCount').textContent=localized('العمليات المصنّفة')+': '+movements.length+(partial?' · '+localized('توجد عمليات غير مكتملة التفاصيل، والمجاميع جزئية.'): '');
+    wsGet('walletStatementRows').innerHTML=movements.length?movements.map(({row,delta})=>'<article class="sa-card sa-wallet-statement-row"><strong>'+escapeHtml(localized(journalLabels[row.type]||'عملية تجريبية'))+'</strong><bdi dir="ltr" class="history-amount '+(delta<0n?'debit':'credit')+'">'+(delta>0n?'+':'')+escapeHtml(fmt(delta))+'</bdi><time dir="ltr">'+escapeHtml(posReceiptTime(row.createdAt))+'</time><bdi dir="ltr" class="sa-statement-ref">'+escapeHtml(row.id)+'</bdi></article>').join(''):'<p class="empty">لا توجد عمليات في الفترة المحددة.</p>';
+    if(partial)return;
+    const period=(from||'—')+' / '+(to||'—');
+    const fields=[printField('المحفظة',wallet.id,true),printField('الفترة',period,true),printField('العمليات المصنّفة',movements.length.toString(),true),printField('الرصيد الحالي',fmt(BigInt(wallet.balanceMinor)),true),printField('إجمالي الوارد للفترة',fmt(credited),true),printField('إجمالي الصادر للفترة',fmt(debited),true),printField('صافي الحركة للفترة',fmt(net),true)];
+    wsModel={fields,session:state.session,walletId:wallet.id};
+    wsGet('walletStatementPaper').innerHTML='<div class="sa-pos-paper"><img src="/icons/sapay-handoff-circular.jpg" alt="SApay" width="48" height="48"><h3>'+escapeHtml(localized('كشف ملخص المحفظة التجريبي'))+'</h3><dl class="sa-facts">'+fields.map(f=>'<div><dt>'+escapeHtml(f.label)+'</dt><dd dir="ltr">'+escapeHtml(f.value)+'</dd></div>').join('')+'</dl><p>'+escapeHtml(localized('كشف محاكاة فقط، وليس كشف حساب مصرفيًا رسميًا.'))+'</p></div>';
+    wsPrint.disabled=false;
+  }
+  wsWallet.addEventListener('change',()=>{wsWallet.dataset.selectedWallet=wsWallet.value;renderWalletStatement();});
+  wsGet('walletStatementForm').addEventListener('submit',e=>{e.preventDefault();
+    const from=wsFrom.value,to=wsTo.value;
+    if(from&&to&&from>to){wsGet('walletStatementError').textContent=localized('تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.');return;}
+    wsGet('walletStatementError').textContent='';wsPeriod={from,to};renderWalletStatement();
+  });
+  wsPrint.addEventListener('click',()=>{const model=wsModel,current=()=>Boolean(model&&wsModel===model&&state.token&&state.session===model.session&&root.dataset.currentPage==='wallet-statement');if(!current())return;
+    if(nativeRuntime)void requestNativeA4({title:localized('كشف ملخص المحفظة التجريبي'),notice:localized('كشف محاكاة فقط، وليس كشف حساب مصرفيًا رسميًا.'),rtl:language()==='ar',rows:model.fields},wsPrint,wsGet('walletStatementPrintFeedback'),current);
+    else try{printPosWebA4(wsGet('walletStatementPaper'));}catch{wsGet('walletStatementPrintFeedback').textContent=localized('تعذّر فتح طباعة A4 على هذا الجهاز.');}
+  });
+  root.addEventListener('sapay:data',()=>{if(root.dataset.currentPage==='wallet-statement')renderWalletStatement();});
+  root.addEventListener('sapay:logout',()=>{clearWalletStatement();wsWallet.replaceChildren();delete wsWallet.dataset.selectedWallet;wsWallet.disabled=true;wsFrom.value='';wsTo.value='';wsGet('walletStatementError').textContent='';wsPeriod={from:'',to:''};});
   // Receive uses the actual own-wallet address, never an invented account
   // number or a real payment request. This QR only identifies the demo wallet.
   pages.receive.innerHTML=screenTitle('استقبال تجريبي','home')+
@@ -1943,6 +2024,7 @@ if (state.token) {
     '<div><h3 class="sa-title">حسابك التجريبي</h3><p id="accountEmail" dir="ltr">—</p></div></section>'+
     '<nav class="account-links" aria-label="خيارات الملف الشخصي">'+
       '<button data-go="wallets" type="button">المحافظ '+rowIcon+'</button>'+
+      '<button data-go="wallet-statement" type="button">كشف حساب المحفظة '+rowIcon+'</button>'+
       '<button data-go="services" type="button">دفع الفواتير '+rowIcon+'</button>'+
       '<button data-go="merchant-sale" type="button">نقطة البيع التجريبية '+rowIcon+'</button>'+
       '<button data-go="cards" type="button">البطاقات '+rowIcon+'</button>'+
@@ -2265,9 +2347,10 @@ if (state.token) {
     root.dataset.currentPage=key;
     if(!root.hidden) document.documentElement.dataset.sapayDashboard=key;
     if(key==='receive')renderReceive();
+    if(key==='wallet-statement')renderWalletStatement();
     if(key==='merchant-sale')renderPosBalances();
     if(key==='merchant-statement')renderMerchantStatement();
-    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','receive','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement'].includes(key)));
+    document.documentElement.classList.toggle('sa-reference-route',(dynamicPages.includes(key)||['cards','history','account','receive','wallet-statement','services','government','transfers','settings','support','market','offers','digital-id','bill-detail','government-detail','merchant-sale','merchant-statement'].includes(key)));
     const mainPages=['home','cards','history','account'];
     const activeKey=mainPages.includes(key)?key:backPath.find(k=>mainPages.includes(k))||(['transfers','receive','notifications'].includes(key)?'home':'account');
     document.querySelectorAll('.app-nav [data-page],.sa-dialog-nav [data-page]').forEach(button=>{
