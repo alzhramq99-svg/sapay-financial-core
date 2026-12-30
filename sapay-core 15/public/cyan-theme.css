@@ -289,3 +289,13 @@ html[data-sapay-cyan] .history-amount bdi{white-space:normal;overflow-wrap:anywh
 html[data-sapay-cyan] .history-amount.neutral{color:#A7BDD4;border:0;padding:0}
 html[data-sapay-cyan] .cyan-wallet-tools{justify-content:flex-end;margin:0 0 12px}
 @media(max-width:340px){html[data-sapay-cyan] :is(#history,#homeHistory) .history-item{grid-template-columns:minmax(0,1fr) minmax(0,37%);gap:6px}}
+
+/* Account-wide wallet/transaction reconciliation and clearer mobile labels. */
+html[data-sapay-cyan][dir="rtl"] :is(.app-nav,.sa-dialog-nav){direction:rtl}
+html[data-sapay-cyan][dir="ltr"] :is(.app-nav,.sa-dialog-nav){direction:ltr}
+html[data-sapay-handoff][data-sapay-cyan][dir="ltr"] .sa-ref-head button svg{transform:none}
+html[data-sapay-cyan] .wallet-id{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;direction:inherit;text-align:start;margin-block:8px}
+html[data-sapay-cyan] .wallet-id-value{flex:1;min-width:0;overflow-wrap:anywhere;direction:ltr;text-align:start}
+html[data-sapay-cyan] .wallet-id button{flex:none;min-height:44px;padding:8px 12px}
+html[data-sapay-cyan] .sa-card-design-type{border:1px solid #8DE7FF;border-radius:8px;padding:6px 8px;background:#061529;color:#E5F8FF}
+html[data-sapay-cyan] .sa-pos-amount-label{display:block;text-align:center;color:#A7BDD4;font-size:12px;margin-bottom:4px}

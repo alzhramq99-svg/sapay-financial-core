@@ -1,6 +1,11 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "تم تسجيل العملية؛ تعذرت مطابقة السجل. حدّث سجل المعاملات قبل بدء عملية أخرى.": "Transaction posted; history could not be reconciled. Refresh transactions before starting another.",
+  "إجمالي رصيد محافظك التجريبية": "Total demo wallet balance",
+  "نموذج للعرض فقط": "Demo card — preview only",
+  "هذه البطاقة نموذج بصري فقط، وليست بطاقة صادرة أو قابلة للدفع.": "This is a visual card model, not issued or usable for payment.",
+  "مبلغ البيع الحالي": "Current sale amount",
   "بيع تجريبي": "Demo sale",
   "كهرباء": "Electricity",
   "تحويل بين محافظك": "Between your wallets",

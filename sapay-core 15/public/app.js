@@ -47,7 +47,7 @@ async function api(path, options = {}) {
   const timer = setTimeout(() => controller.abort(), 20000);
   let response;
   try {
-    response = await fetch(origin + '/api' + path, { ...options, signal: controller.signal, headers: { ...headers(), ...(options.headers || {}) } });
+    response = await fetch(origin + '/api' + path, { cache:'no-store', ...options, signal: controller.signal, headers: { ...headers(), ...(options.headers || {}) } });
   } catch (error) {
     throw new Error(error.name === 'AbortError' ? 'انتهت مهلة الاتصال بخادم SApay. حاول مرة أخرى.' : 'تعذر الاتصال بخادم SApay. تحقق من الإنترنت وحاول مرة أخرى.');
   } finally { clearTimeout(timer); }
@@ -294,7 +294,7 @@ function logout(show = true) {
       }
     });
   }
-  state.token = ''; state.user = null; state.wallets = []; sessionStorage.removeItem('sapay_access_token');
+  state.token = ''; state.user = null; state.wallets = []; walletRefreshPending=false; sessionStorage.removeItem('sapay_access_token');
   showRecoveryScreen('login',false);
   setAuthMode('login');
   $('password').value = ''; $('password').type = 'password';
@@ -331,33 +331,61 @@ async function showDashboard() {
   await refreshData();
 }
 let latestWalletRefresh=0;
-async function refreshData() {
+let walletRefreshPending=false;
+async function refreshData(expectedRef) {
+  if(!state.token)return false;
   // Capture which session started this refresh; if logout (or a new login)
   // happens while these requests are in flight, the generation will have
   // moved on by the time they resolve and the stale results must be dropped.
   const session = state.session, request=++latestWalletRefresh;
   const current=()=>state.session===session&&request===latestWalletRefresh;
-  ++latestJournal;
+  walletRefreshPending=true;
+  journalPending=true; journalError='';
   $('homeWalletStart').hidden = true;
-  $('totalBalance').classList.remove('sa-balance-empty');
+  $('totalBalance').classList.add('sa-balance-empty');
+  $('totalBalance').innerHTML=escapeHtml(localized('جارٍ تحديث المحافظ…'));
+  renderHistory();
   $('wallets').innerHTML = '<div class="panel loading">جارٍ تحديث المحافظ…</div>';
   if ($('homeHistory')) $('homeHistory').innerHTML = '<p class="muted">جارٍ تحديث السجل…</p>';
+  $('appView').dispatchEvent(new Event('sapay:data'));
   try {
     const wallets = await api('/demo/wallets');
     if (!current()) return;
+    if(!Array.isArray(wallets)||wallets.some(w=>typeof w?.id!=='string'||!w.id)||
+       new Set(wallets.map(w=>w.id)).size!==wallets.length)
+      throw new Error('تعذر تحديث رصيد المحفظة. حاول مرة أخرى.');
     const detailed = await Promise.all(wallets.map(async wallet => {
-      try { return await api('/demo/wallets/' + encodeURIComponent(wallet.id)); }
-      catch { throw new Error('تعذر تحديث رصيد المحفظة. حاول مرة أخرى.'); }
+      try {
+        const detail=await api('/demo/wallets/' + encodeURIComponent(wallet.id));
+        if(detail?.id!==wallet.id||typeof detail.balanceMinor!=='string'||!/^\d+$/.test(detail.balanceMinor)||
+          typeof detail.currency!=='string'||!/^[A-Z]{3}$/.test(detail.currency))throw Error('Invalid wallet response');
+        return detail;
+      } catch { throw new Error('تعذر تحديث رصيد المحفظة. حاول مرة أخرى.'); }
     }));
     if (!current()) return;
+    // Publish both views from a single completed refresh. Navigating to the
+    // journal must not refresh only the journal while retaining an older total.
+    // API data is authenticated and never inferred from the displayed amounts.
+    const rows=await api('/ledger/journals');
+    if(!current())return;
+    if(!Array.isArray(rows))throw new Error('بيانات سجل العمليات غير متاحة.');
+    if(typeof expectedRef==='string'&&!rows.some(row=>row?.id===expectedRef&&row.status==='POSTED'))
+      throw new Error('تم تسجيل العملية؛ تعذرت مطابقة السجل. حدّث سجل المعاملات قبل بدء عملية أخرى.');
+    const seen=new Set();
+    journalRows=rows.filter(row=>row && typeof row.id==='string' && row.id && !seen.has(row.id) && seen.add(row.id));
+    journalError=''; journalPending=false;
     state.wallets = detailed;
     renderWallets();
     const totals = {};
-    detailed.forEach(w => totals[w.currency] = (BigInt(totals[w.currency] || '0') + BigInt(w.balanceMinor || '0')).toString());
+    detailed.forEach(w => totals[w.currency] = (BigInt(totals[w.currency] || '0') + BigInt(w.balanceMinor)).toString());
     $('totalBalance').classList.toggle('sa-balance-empty', !detailed.length);
     $('homeWalletStart').hidden = detailed.length > 0;
     $('totalBalance').innerHTML = Object.keys(totals).length ? Object.entries(totals).map(([currency, value]) => `<span class="total-currency" dir="ltr"><b>${money(value)}</b> <small>${escapeHtml(currency)}</small></span>`).join('<span class="total-separator">·</span>') : 'لا توجد محافظ بعد';
-    await loadHistory(session);
+    if(receipt&&$('receiptDialog').open)paintTransferReceiptTime();
+    paintHistory($('homeHistory'),journalRows.slice(0,3),'لا توجد عمليات مسجلة حتى الآن.');
+    renderHistory();
+    $('appView').dispatchEvent(new Event('sapay:data'));
+    return true;
   } catch (error) {
     if (!current()) return;
     state.wallets = [];
@@ -366,10 +394,11 @@ async function refreshData() {
     $('totalBalance').textContent = 'الرصيد غير متاح حاليًا';
     $('wallets').innerHTML = '<div class="panel empty">' + escapeHtml(error.message) + '</div>';
     if ($('homeHistory')) $('homeHistory').textContent = 'تعذّر تحديث أحدث المعاملات.';
-    ++latestJournal; journalRows=[]; journalPending=false; journalError='تعذّر تحديث سجل العمليات.'; renderHistory();
+    journalRows=[]; journalPending=false; journalError='تعذّر تحديث سجل العمليات.'; renderHistory();
     $('appView').dispatchEvent(new Event('sapay:data'));
     if (!state.token) logout(false);
-  }
+    return false;
+  } finally { if(current())walletRefreshPending=false; }
 }
 function renderWallets() {
   const root = $('wallets');
@@ -377,7 +406,7 @@ function renderWallets() {
   root.innerHTML = state.wallets.map(w => `<article class="wallet-card">
     <div class="wallet-head"><span class="currency-icon">${escapeHtml(w.currency.slice(0,2))}</span><span class="wallet-currency">${escapeHtml(w.currency)} · محفظة تجريبية</span></div>
     <div class="wallet-balance"><bdi dir="ltr">${money(w.balanceMinor)} <small>${escapeHtml(w.currency)}</small></bdi></div>
-    <div class="wallet-id"><span dir="ltr">ID: ${escapeHtml(w.id)}</span> <button type="button" class="outline-btn" data-copy-wallet="${escapeHtml(w.id)}">نسخ المعرّف</button></div>
+    <div class="wallet-id"><bdi dir="ltr" class="wallet-id-value" title="${escapeHtml(w.id)}">ID: …${escapeHtml(w.id.slice(-6))}</bdi> <button type="button" class="outline-btn" data-copy-wallet="${escapeHtml(w.id)}">نسخ المعرّف</button></div>
     <div class="wallet-actions"><button class="outline-btn" data-credit="${escapeHtml(w.id)}">شحن تجريبي</button><button class="outline-btn" data-send="${escapeHtml(w.id)}">تحويل تجريبي</button></div>
   </article>`).join('');
   root.querySelectorAll('[data-copy-wallet]').forEach(btn => btn.addEventListener('click', async () => {
@@ -393,7 +422,6 @@ let journalRows = [];
 let journalFilter = 'all';
 let journalError = '';
 let journalPending = true;
-let latestJournal = 0;
 function journalSkeleton(label='جارٍ تحميل السجل…') {
   return '<div class="sa-journal-loading" role="status"><span>'+label+'</span>'+
     '<div aria-hidden="true">'+ '<i></i>'.repeat(3) +'</div></div>';
@@ -620,8 +648,14 @@ function paintHistory(root, rows, emptyText) {
     const icon='<span class="sa-home-history-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">'+
       (tone==='neutral'?'<path d="M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4"/>':credit ? '<path d="M12 4v14m-5-5 5 5 5-5"/>' : '<path d="m6 18 12-12M8 6h10v10"/>')+'</svg></span>';
     const billProvider=!home&&row.type==='DEMO_BILL'&&typeof row.metadata?.provider==='string' ? row.metadata.provider : '';
+    const abbreviateWallet=id=>'<bdi dir="ltr" title="'+escapeHtml(id)+'">…'+escapeHtml(id.slice(-6))+'</bdi>';
+    const m=row.metadata||{};
+    const walletDetail=transfer
+      ? [from&&abbreviateWallet(m.fromWalletId),to&&abbreviateWallet(m.toWalletId)].filter(Boolean).join(' · ')
+      : owns(m.walletId)?abbreviateWallet(m.walletId):'';
     const detail = home ? date : [date,'<span>'+escapeHtml(row.status==='POSTED'?'مكتمل':row.status||'غير متوفر')+'</span>',
       billProvider&&'<span>'+escapeHtml(billProvider)+'</span>',
+      walletDetail&&'<span>'+localized('المحفظة')+' '+walletDetail+'</span>',
       ['DEMO_BILL','DEMO_POS'].includes(row.type)&&'<bdi dir="ltr" title="'+escapeHtml(row.id)+'">…'+escapeHtml(String(row.id).slice(-6))+'</bdi>'
     ].filter(Boolean).join(' · ');
     const reopen=!home&&transferReceiptFromRow(row)
@@ -639,33 +673,6 @@ function renderHistory() {
     journalFilter==='transfer' ? ['TRANSFER','EXTERNAL_TRANSFER'].includes(row.type) : journalFilter==='bill' ? row.type==='DEMO_BILL' : journalFilter==='credit' && row.type==='DEMO_CREDIT'
   );
   paintHistory($('history'),results.slice(0,20),journalError || (journalFilter==='all'?'لا توجد عمليات مسجلة حتى الآن.':'لا توجد عمليات من هذا النوع.'));
-}
-async function loadHistory(session = state.session) {
-  const request=++latestJournal;
-  const current=()=>state.session===session&&request===latestJournal;
-  if(!current())return;
-  journalPending=true;
-  renderHistory();
-  $('appView').dispatchEvent(new Event('sapay:data'));
-  try {
-    const rows = await api('/ledger/journals');
-    if (!current()) return;
-    if (!Array.isArray(rows)) throw new Error('بيانات سجل العمليات غير متاحة.');
-    const seen=new Set();
-    journalRows=rows.filter(row=>row && typeof row.id==='string' && row.id && !seen.has(row.id) && seen.add(row.id)); journalError='';
-    if(receipt&&$('receiptDialog').open)paintTransferReceiptTime();
-    paintHistory($('homeHistory'),journalRows.slice(0,3),'لا توجد عمليات مسجلة حتى الآن.');
-  } catch (error) {
-    if (!current()) return;
-    journalRows=[]; journalError=error.message || 'تعذّر تحديث سجل العمليات.';
-    paintHistory($('homeHistory'),[],journalError);
-  } finally {
-    if(current()){
-      journalPending=false;
-      renderHistory();
-      $('appView').dispatchEvent(new Event('sapay:data'));
-    }
-  }
 }
 function transferReceiptFromRow(row) {
   if(!state.token||row?.type!=='TRANSFER'||row.status!=='POSTED'||typeof row.id!=='string'||!row.id)return null;
@@ -902,7 +909,7 @@ if (state.token) {
   const pages={}; definitions.forEach(([key])=>pages[key]=makePage(key));
   for (const node of [root.querySelector('.welcome-row'), balance]) if(node) pages.home.append(node);
   const screenTitle=(title,back)=>'<header class="sa-ref-head">'+
-    '<button type="button" data-go="'+back+'" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>'+
+    '<button type="button" data-go="'+back+'" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>'+
     '<span class="sa-ref-heading"><span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" width="32" height="32" alt=""></span><h2 tabindex="-1">'+title+'</h2></span><span></span></header>';
   pages.home.querySelector('#toggleBalance')?.addEventListener('click', (event)=>{
     const button=event.currentTarget;
@@ -1037,7 +1044,7 @@ if (state.token) {
     </div>
     <div class="sa-card-design-middle" aria-hidden="true">
       <span class="sa-card-design-chip"><svg viewBox="0 0 40 30" fill="none" aria-hidden="true"><path d="M0 9h12l5 5v16M0 21h12l5-5m23-7H28l-5 5v16m17-9H28l-5-5M17 0v8m6-8v8" stroke="currentColor" stroke-width="1.15"/></svg></span>
-      <span class="sa-card-design-type" dir="auto">بطاقة افتراضية</span>
+      <span class="sa-card-design-type" dir="auto">نموذج للعرض فقط</span>
     </div>
     <div class="sa-card-design-meta" aria-hidden="true">
       <span><small>حامل البطاقة</small><bdi class="sa-card-design-holder">${demoCardFields[key].holder}</bdi></span>
@@ -1065,7 +1072,7 @@ if (state.token) {
     '<div class="virtual-card-grid" aria-label="نماذج البطاقات">'+Object.keys(cardNames).map(cardTemplate).join('')+'</div>'+
     '<section class="panel demo-card-details" id="demoCardDetails" tabindex="-1" hidden aria-labelledby="demoCardDetailsTitle">'+
       '<h3 class="sa-title" id="demoCardDetailsTitle">تفاصيل البطاقة</h3>'+
-      '<p id="demoCardUnavailable" class="sa-detail">لم تُصدر بطاقة في هذه المعاينة.</p>'+
+      '<p id="demoCardUnavailable" class="sa-detail">هذه البطاقة نموذج بصري فقط، وليست بطاقة صادرة أو قابلة للدفع.</p>'+
       '<dl class="sa-facts"><div><dt>نوع النموذج</dt><dd id="demoCardType" dir="ltr"></dd></div>'+
       '<div><dt>الحالة</dt><dd id="demoCardState" aria-live="polite"></dd></div>'+
       '<div><dt>رقم البطاقة</dt><dd class="sa-card-masked"><bdi dir="ltr" aria-hidden="true">•••• •••• •••• ••••</bdi>'+
@@ -1375,7 +1382,10 @@ if (state.token) {
             simPhone.value='';
             simReview.innerHTML='<h4>إيصال فاتورة تجريبي</h4><p>لم تُرسل أموال إلى أي جهة.</p>'+billReceiptMarkup({...result,phoneSuffix,provider});
           }
-          if(state.token&&state.session===session){await refreshData();toast('تم دفع الفاتورة التجريبية وتحديث الرصيد.','success');}
+          if(state.token&&state.session===session){
+            const synced=await refreshData(result.journalEntryId);
+            if(state.token&&state.session===session)toast(synced?'تم دفع الفاتورة التجريبية وتحديث الرصيد.':'تم تسجيل العملية؛ تعذرت مطابقة السجل. حدّث سجل المعاملات قبل بدء عملية أخرى.',synced?'success':'error');
+          }
         }catch(error){if(current()){feedback.textContent=error.message;toast(error.message,'error');}}
         finally{if(current()&&confirm.isConnected)confirm.disabled=cancel.disabled=false;}
       });
@@ -1441,7 +1451,7 @@ if (state.token) {
     '<div class="sa-pos-machine-top"><div class="sa-pos-printer-slot" aria-hidden="true"></div><span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" alt="" width="32" height="32"></span><b dir="ltr">SApay POS</b><span class="sa-pos-machine-led" aria-hidden="true"></span></div>'+
     '<div class="sa-pos-machine-bezel"><div class="sa-pos-machine-screen">'+
     '<header class="sa-pos-display-head"><span>استقبال الدفع التجريبي</span><svg viewBox="0 0 32 32" width="25" height="25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.1" aria-hidden="true"><path d="M10 11a7 7 0 0 1 0 10M16 7a13 13 0 0 1 0 18M22 3a19 19 0 0 1 0 26"/></svg></header>'+
-    '<div class="sa-pos-machine-amount"><output id="posTerminalAmount" dir="ltr">0 SDG</output><p id="posTerminalStatus" role="status">جاهزة لاستقبال الدفع التجريبي</p><p id="posTerminalMethod" class="sa-detail">عرض QR</p></div>'+
+    '<div class="sa-pos-machine-amount"><span class="sa-pos-amount-label">مبلغ البيع الحالي</span><output id="posTerminalAmount" dir="ltr">—</output><p id="posTerminalStatus" role="status">جاهزة لاستقبال الدفع التجريبي</p><p id="posTerminalMethod" class="sa-detail">عرض QR</p></div>'+
     '<div id="posTerminalQr" class="sa-pos-terminal-qr" hidden></div>'+
     '<form id="posForm"><label for="posAmount">مبلغ البيع (جنيه سوداني)</label><input id="posAmount" type="text" inputmode="numeric" maxlength="12" required dir="ltr" placeholder="مثال: 5000" aria-describedby="posAmountHint"><p class="sa-detail" id="posAmountHint">أدخل المبلغ المراد خصمه من رصيد العميل وإضافته إلى رصيد التاجر عند التأكيد فقط.</p>'+
     '<label for="posMethod">وسيلة التحصيل</label><select id="posMethod"><option value="qr">عرض QR</option><option value="nfc">محاكاة NFC</option><option value="number">رقم العميل</option></select>'+
@@ -1467,7 +1477,7 @@ if (state.token) {
   function terminalState(status,amount,tone='ready',method=posMethod.value){
     terminal.dataset.terminalTone=tone;
     const normalized=normalizePosDigits(String(amount??''));
-    terminalAmount.textContent=(/^[0-9]{1,12}$/.test(normalized)?money(normalized):'0')+' SDG';
+    terminalAmount.textContent=/^[1-9][0-9]{0,11}$/.test(normalized)?money(normalized)+' SDG':'—';
     terminalStatus.textContent=localized(status);
     terminalMethod.textContent=localized(posMethods[method]||'عرض QR');
     terminalQr.replaceChildren();terminalQr.hidden=true;
@@ -1518,7 +1528,7 @@ if (state.token) {
     const today=pos.today(),statement=posStatement(),available=!journalPending&&!journalError;
     posGet('posBalances').innerHTML='<dl class="sa-statement-totals"><div><dt>مبيعات اليوم (UTC+02)</dt><dd>'+(available?posMoney(today.sales):'—')+'</dd></div>'+
       '<div><dt>عمليات البيع المكتملة اليوم</dt><dd><bdi dir="ltr">'+(available?today.rows.length:'—')+'</bdi></dd></div>'+
-      '<div><dt>رصيد العميل في المحاكاة</dt><dd>'+(demoPaymentWallet()?posMoney(demoPaymentWallet().balanceMinor):'—')+'</dd></div>'+
+      '<div><dt>رصيد العميل في المحاكاة</dt><dd>'+(available&&demoPaymentWallet()?posMoney(demoPaymentWallet().balanceMinor):'—')+'</dd></div>'+
       '<div><dt>رصيد التاجر في المحاكاة</dt><dd>'+(available?posMoney(statement.balance):'—')+'</dd></div></dl>'+
       '<p class="sa-detail">'+(available?'إجمالي عمليات البيع المكتملة: <bdi dir="ltr">'+statement.rows.length+'</bdi> · رصيد التاجر يشمل جميع الأيام.':journalError?'تعذّر تحديث سجل العمليات.':'جارٍ تحميل السجل…')+'</p>';
   }
@@ -1701,7 +1711,8 @@ if (state.token) {
           completedPaper=null;
           posResult.replaceChildren();posForm.hidden=false;terminalDraft();posAmount.focus();
         }));
-        await refreshData();if(state.session===session&&state.token)toast('تم البيع وتحديث الرصيد التجريبي.','success');
+        const synced=await refreshData(result.journalEntryId);
+        if(state.session===session&&state.token)toast(synced?'تم البيع وتحديث الرصيد التجريبي.':'تم تسجيل العملية؛ تعذرت مطابقة السجل. حدّث سجل المعاملات قبل بدء عملية أخرى.',synced?'success':'error');
       });
       const cancel=posButton('إلغاء','outline-btn',()=>{
         if(!isCurrent()||phase!=='review')return;
@@ -1986,7 +1997,9 @@ if (state.token) {
       const m=row.metadata||{},ps=Array.isArray(row.postings)?row.postings:[];
       const amount=side=>{const p=ps.find(p=>p.side===side&&p.currency==='SDG'&&/^[1-9][0-9]*$/.test(p.amountMinor));return p?BigInt(p.amountMinor):null;};
       let delta=null;
-      if(row.type==='DEMO_CREDIT'&&ids.has(m.walletId))delta=amount('CREDIT');
+      // The PostgreSQL journal returns only postings owned by this user;
+      // wallet funding is a DEBIT in the ledger, not its clearing CREDIT.
+      if(row.type==='DEMO_CREDIT'&&ids.has(m.walletId))delta=amount('DEBIT')??amount('CREDIT');
       else if(['DEMO_BILL','DEMO_POS'].includes(row.type)&&ids.has(m.walletId)){
         const debit=amount('DEBIT')??amount('CREDIT');if(debit!==null)delta=-debit;
       }else if(['TRANSFER','EXTERNAL_TRANSFER'].includes(row.type)&&(ids.has(m.fromWalletId)||ids.has(m.toWalletId))){
@@ -2105,7 +2118,7 @@ if (state.token) {
       else button.removeAttribute('aria-current');
     });
     if(key==='transfers') { populateTransfer(); setTransferMode('internal'); }
-    if(key==='history') loadHistory();
+    if(key==='history'&&state.token&&!walletRefreshPending)void refreshData();
     if(dynamicPages.includes(key)) paintExpanded(key);
     if(key==='account') $('accountEmail').textContent=state.user?.email||'حسابك التجريبي';
     if(key==='settings') $('settingsAppearance').textContent=document.documentElement.dataset.theme==='dark'?'داكن':'فاتح';
