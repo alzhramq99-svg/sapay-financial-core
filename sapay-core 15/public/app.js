@@ -1058,15 +1058,16 @@ if (state.token) {
   const screenTitle=(title,back)=>'<header class="sa-ref-head">'+
     '<button type="button" data-go="'+back+'" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>'+
     '<span class="sa-ref-heading"><span class="sa-logo"><img src="/icons/sapay-handoff-circular.jpg" width="32" height="32" alt=""></span><h2 tabindex="-1">'+title+'</h2></span><span></span></header>';
-  pages.home.querySelector('#toggleBalance')?.addEventListener('click', (event)=>{
-    const button=event.currentTarget;
+  const toggleBalanceVisibility=()=>{
+    const button=$('toggleBalance');
     const hide=button.getAttribute('aria-pressed')!=='true';
     button.setAttribute('aria-pressed',String(hide));
     button.setAttribute('aria-label',hide?'إظهار الرصيد':'إخفاء الرصيد');
     $('totalBalance').hidden=hide;
     $('maskedBalance').hidden=!hide;
     root.dispatchEvent(new Event('sapay:data'));
-  });
+  };
+  pages.home.querySelector('#toggleBalance')?.addEventListener('click',toggleBalanceVisibility);
   const cardArt=document.createElement('div');
   cardArt.className='cyan-card-art';
   cardArt.innerHTML='<span class="cyan-card-chip" aria-hidden="true"><svg viewBox="0 0 44 32" fill="none" stroke="currentColor" stroke-width="1"><rect x="1" y="1" width="42" height="30" rx="5"/><path d="M13 1v9l4 5-4 7v9M31 1v9l-4 5 4 7v9M1 10h12M31 10h12M1 22h12M31 22h12M17 15h10"/></svg></span><span class="cyan-masked" dir="ltr">•••• •••• •••• 4587</span><span class="cyan-card-demo">VISA <small>معاينة فقط</small></span>';
@@ -2215,7 +2216,6 @@ if (state.token) {
     '<details class="faq-item"><summary>هل التحويل إلى البنوك أو شركات الاتصالات متاح؟</summary><p>البنوك والدولي للمعاينة فقط؛ الاتصالات والفواتير تخص الرصيد التجريبي دون أي إرسال حقيقي إلى الجهات.</p></details>'+
     '<details class="faq-item"><summary>ماذا أفعل إذا انقطع الإنترنت أثناء عملية؟</summary><p>حدّث السجل أولًا وابحث عن الإيصال. إذا لم يتأكد الطلب، أعد المحاولة بنفس البيانات دون إنشاء عملية إضافية.</p></details></div></section><section class="panel sa-reference-section"><h3>مساعدة في العمليات</h3><div class="account-links">'+accountLink('العمليات','history')+accountLink('كشف حساب المحفظة','wallet-statement')+accountLink('كشف حساب التاجر','merchant-statement')+'</div></section><div class="support-contact panel"><h3>تحتاج إلى مساعدة إضافية؟</h3><p>راجع صفحة الدعم لمعرفة حالة قنوات التواصل الرسمية.</p><a class="primary support-link" href="/support.html">فتح صفحة الدعم</a></div>';
   const settingLink=(label,route)=>'<button class="setting-row" type="button" data-go="'+route+'"><b>'+label+'</b>'+rowIcon+'</button>';
-  const settingInfo=(label,value)=>'<div class="setting-row sa-setting-status"><b>'+label+'</b><span>'+value+'</span></div>';
   pages.settings.innerHTML=screenTitle('الإعدادات','account')+
     '<div class="settings-list sa-spec-settings" aria-label="الحساب والمساعدة">'+
     settingLink('تعديل الملف الشخصي','edit-profile')+
@@ -2223,10 +2223,10 @@ if (state.token) {
     '<button type="button" class="setting-row" id="settingsGlow" aria-pressed="false"><b>الإضاءة</b><span id="settingsGlowState">عادية</span></button>'+
     settingLink('الإشعارات','notifications')+
     '<a class="setting-row" href="/privacy.html"><b>سياسة الخصوصية</b>'+rowIcon+'</a>'+
-    '<details class="sa-setting-disclosure" open><summary class="setting-row"><b>الأمان</b>'+rowIcon+'</summary><p>لا تشارك كلمة المرور أو رموز الدخول.</p><div class="setting-row"><b>تسجيل الدخول البيومتري (Face ID)</b><span id="faceIdSettingsStatus" role="status">—</span></div><button type="button" class="setting-row" id="faceIdSettingsAction" disabled>إدارة Face ID</button><button type="button" class="setting-row" id="settingsBalanceVisibility" aria-pressed="false"><b>إخفاء إجمالي الرصيد في الرئيسية</b><span id="settingsBalanceState">—</span></button></details>'+
+    '<details class="sa-setting-disclosure" open><summary class="setting-row"><b>الأمان</b>'+rowIcon+'</summary><p>لا تشارك كلمة المرور أو رموز الدخول.</p><div class="setting-row"><b>تسجيل الدخول البيومتري (Face ID)</b><span id="faceIdSettingsStatus" role="status">—</span></div><button type="button" class="setting-row" id="faceIdSettingsAction" disabled>إدارة Face ID</button><p id="faceIdSettingsHelp" class="sa-detail" role="status" hidden></p><button type="button" class="setting-row" id="settingsBalanceVisibility" aria-pressed="false"><b>إخفاء إجمالي الرصيد في الرئيسية</b><span id="settingsBalanceState">—</span></button></details>'+
     settingLink('إدارة الحسابات المصرفية','bank-accounts')+settingLink('إدارة المستفيدين','beneficiaries')+settingLink('طلب حساب بنكي','bank-request')+settingLink('عدادات الكهرباء','electric-meters')+settingLink('محدد المواقع','locations')+settingLink('أسعار صرف العملات','exchange-rates')+settingLink('خدمات متقدمة','advanced-services')+
-    settingInfo('الدفع التلقائي','غير متاح')+
-    settingInfo('حدود التحويل','غير محدد في المعاينة')+
+    settingLink('جدولة المدفوعات','scheduled-payments')+
+    '<details id="transferLimitsDetails" class="sa-setting-disclosure"><summary class="setting-row"><b>حدود التحويل</b>'+rowIcon+'</summary><p>لا يوجد حد مصرفي معتمد في هذه المعاينة. يجب أن يكون المبلغ صحيحًا وفي حدود الرصيد التجريبي المتاح. لا يمكن تغيير حد حقيقي.</p></details>'+
     settingLink('الدعم والمساعدة','support')+
     '<details class="sa-setting-disclosure"><summary class="setting-row"><b>عن التطبيق</b>'+rowIcon+'</summary>'+
     '<p>معاينة SApay التجريبية. لا توجد أموال حقيقية.</p><div class="setting-row"><b>مظهر الواجهة</b><strong id="settingsAppearance">—</strong></div></details>'+
@@ -2238,26 +2238,34 @@ if (state.token) {
     settingsVisibility.setAttribute('aria-pressed',String(hidden));
     pages.settings.querySelector('#settingsBalanceState').textContent=hidden?'مخفي':'ظاهر';
   };
-  settingsVisibility.addEventListener('click',()=>{if(state.token){$('toggleBalance').click();syncVisibility();}});
+  settingsVisibility.addEventListener('click',()=>{if(state.token){toggleBalanceVisibility();syncVisibility();}});
   root.addEventListener('sapay:data',syncVisibility);
   const paintSecurityStatus=async()=>{
     const output=$('faceIdSettingsStatus'),action=$('faceIdSettingsAction'),session=state.session;
     const report=value=>{output.textContent=value;$('accountFaceIdStatus').textContent=value;};
-    action.disabled=true;delete action.dataset.enrolled;
-    if(!window.SApayBiometric?.isNative){report('متاح في تطبيق iOS فقط');return;}
+    const help=$('faceIdSettingsHelp');
+    action.disabled=true;delete action.dataset.enrolled;delete action.dataset.mode;action.removeAttribute('aria-expanded');action.removeAttribute('aria-controls');help.hidden=true;help.textContent='';
+    const offerHelp=()=>{action.dataset.mode='help';action.textContent='طريقة استخدام Face ID';action.setAttribute('aria-expanded','false');action.setAttribute('aria-controls','faceIdSettingsHelp');action.disabled=false;};
+    if(!window.SApayBiometric?.isNative){report('متاح في تطبيق iOS فقط');offerHelp();return;}
     report('جارٍ التحقق…');
     try{
       const available=await window.SApayBiometric.isAvailable();
       const saved=available&&await window.SApayBiometric.hasCredentials(biometricServer);
-      if(state.session===session&&state.token){report(!available?'غير متاح على الجهاز':saved?'مفعّل على الجهاز':'غير مفعّل على الجهاز');action.disabled=!available;action.dataset.enrolled=String(Boolean(saved));action.textContent=saved?'تعطيل Face ID':'تفعيل Face ID عند تسجيل الدخول';}
-    }catch{if(state.session===session&&state.token)report('تعذّر التحقق من Face ID');}
+      if(state.session===session&&state.token){report(!available?'غير متاح على الجهاز':saved?'مفعّل على الجهاز':'غير مفعّل على الجهاز');if(!available)offerHelp();else{action.disabled=false;action.dataset.enrolled=String(Boolean(saved));action.textContent=saved?'تعطيل Face ID':'تفعيل Face ID عند تسجيل الدخول';}}
+    }catch{if(state.session===session&&state.token){report('تعذّر التحقق من Face ID');offerHelp();}}
   };
   pages.settings.querySelector('#faceIdSettingsAction').addEventListener('click',async()=>{const action=$('faceIdSettingsAction'),session=state.session;
-    if(!state.token||action.disabled||!window.SApayBiometric?.isNative)return;
-    if(action.dataset.enrolled!=='true'){toast(localized('سجّل الدخول بكلمة المرور ووافق على تفعيل Face ID.'));return;}
+    if(!state.token||action.disabled)return;
+    if(action.dataset.mode==='help'){
+      const help=$('faceIdSettingsHelp'),open=help.hidden;
+      help.textContent=localized(window.SApayBiometric?.isNative?'تحقق من إعدادات Face ID في جهاز iOS واستخدم كلمة المرور إذا لزم الأمر.':'هذه معاينة في المتصفح. افتح تطبيق SApay على iOS وسجّل الدخول بكلمة المرور ثم وافق على تفعيل Face ID.');
+      help.hidden=!open;action.setAttribute('aria-expanded',String(open));return;
+    }
+    if(!window.SApayBiometric?.isNative)return;
+    if(action.dataset.enrolled!=='true'){const help=$('faceIdSettingsHelp');help.textContent=localized('سجّل الدخول بكلمة المرور ووافق على تفعيل Face ID.');help.hidden=false;return;}
     action.disabled=true;try{await queueFaceIdWrite(()=>session===state.session?window.SApayBiometric.clearCredentials():undefined);if(session===state.session){$('faceIdLogin').hidden=true;await paintSecurityStatus();}}catch{if(session===state.session){toast(localized('تعذّر تعطيل Face ID.'));await paintSecurityStatus();}}
   });
-  root.addEventListener('sapay:logout',()=>{pages.settings.querySelector('#faceIdSettingsStatus').textContent='—';$('accountFaceIdStatus').textContent='—';$('faceIdSettingsAction').disabled=true;delete $('faceIdSettingsAction').dataset.enrolled;});
+  root.addEventListener('sapay:logout',()=>{pages.settings.querySelector('#faceIdSettingsStatus').textContent='—';$('accountFaceIdStatus').textContent='—';$('faceIdSettingsAction').disabled=true;delete $('faceIdSettingsAction').dataset.enrolled;delete $('faceIdSettingsAction').dataset.mode;$('faceIdSettingsHelp').hidden=true;$('faceIdSettingsHelp').textContent='';});
   const glow=pages.settings.querySelector('#settingsGlow');glow.addEventListener('click',()=>{const reduced=glow.getAttribute('aria-pressed')!=='true';glow.setAttribute('aria-pressed',String(reduced));document.documentElement.toggleAttribute('data-sapay-reduced-glow',reduced);$('settingsGlowState').textContent=localized(reduced?'مخففة':'عادية');});
   // Settings expansion: all data here stays in this authenticated demo session.
   // Never collect real bank numbers, government IDs, meter numbers or location.
@@ -2796,8 +2804,9 @@ if (state.token) {
   };
   nav.addEventListener('click',e=>{const button=e.target.closest('[data-page]');if(button)go(button.dataset.page,'reset');});
   root.addEventListener('click', e=>{
-    const button=e.target.closest('[data-go]');
-    if(!button) return;
+    const target=typeof e.target?.closest==='function'?e.target:e.target?.parentElement;
+    const button=target?.closest('[data-go]');
+    if(!button || button.disabled) return;
     if(button.closest('.sa-ref-head')) go(backPath.pop()||button.dataset.go,'back');
     else { go(button.dataset.go); if(button.hasAttribute('data-cyan-bank'))setTransferMode('external'); }
   });

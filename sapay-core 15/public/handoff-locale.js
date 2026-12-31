@@ -1,6 +1,11 @@
 'use strict';
 (function(){
 const english = Object.freeze({
+  "طريقة استخدام Face ID": "How to use Face ID",
+  "تحقق من إعدادات Face ID في جهاز iOS واستخدم كلمة المرور إذا لزم الأمر.": "Check Face ID settings on your iOS device and use your password if needed.",
+  "هذه معاينة في المتصفح. افتح تطبيق SApay على iOS وسجّل الدخول بكلمة المرور ثم وافق على تفعيل Face ID.": "This is a browser preview. Open the SApay iOS app, sign in with your password, then approve Face ID.",
+  "لا يوجد حد مصرفي معتمد في هذه المعاينة. يجب أن يكون المبلغ صحيحًا وفي حدود الرصيد التجريبي المتاح. لا يمكن تغيير حد حقيقي.": "No approved banking limit applies in this demo. The amount must be valid and within the available demo balance. Real limits cannot be changed.",
+
   "صورة الملف الشخصي": "Profile photo",
   "غير مسجل": "Not registered",
   "غير محدد": "Not specified",

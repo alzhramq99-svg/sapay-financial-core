@@ -17,7 +17,13 @@ test.each(['ar','en'])('settings reference options work without bank or payment 
   const back=()=>click('.page-view.active .sa-ref-head button');const submit=(id:string)=>$(id).dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
   click('.app-nav [data-page="account"]');expect($('accountCustomerId').textContent).toBe('…123456');expect($('accountEmail').textContent).toBe('fixture@example.invalid');expect(JSON.parse(w.sessionStorage.getItem('sapay_profile_session_v1')!).email).toBe('fixture@example.invalid');expect($('accountFaceIdStatus').textContent).toMatch(/iOS/);expect($('accountAvatarPhoto').hidden).toBe(true);expect(d.querySelector('[data-view="account"] [data-go="settings"]')!.textContent!.trim()).toBe(lang==='ar'?'الإعدادات':'Settings');expect(d.querySelector('[data-view="account"] .sa-profile-facts')!.textContent).toMatch(/لم يتم التحقق رسميًا|Not officially verified/);go('settings');expect(d.querySelectorAll('[data-view="settings"] [data-go="beneficiaries"]')).toHaveLength(1);
   $('settingsGlow').click();expect(d.documentElement.hasAttribute('data-sapay-reduced-glow')).toBe(true);$('settingsGlow').click();expect(d.documentElement.hasAttribute('data-sapay-reduced-glow')).toBe(false);
-  expect(($('faceIdSettingsAction') as HTMLButtonElement).disabled).toBe(true);
+  expect(($('faceIdSettingsAction') as HTMLButtonElement).disabled).toBe(false);
+  $('faceIdSettingsAction').click();expect($('faceIdSettingsHelp').hidden).toBe(false);expect($('faceIdSettingsHelp').textContent).toMatch(/iOS/);
+  $('faceIdSettingsAction').click();expect($('faceIdSettingsHelp').hidden).toBe(true);
+  go('scheduled-payments');expect($('advancedScheduleForm')).not.toBeNull();back();
+  expect(($('transferLimitsDetails') as HTMLDetailsElement).open).toBe(false);
+  click('#transferLimitsDetails summary');expect(($('transferLimitsDetails') as HTMLDetailsElement).open).toBe(true);
+  expect($('transferLimitsDetails').textContent).toMatch(lang==='en'?/No approved banking limit/:/لا يوجد حد مصرفي معتمد/);
   go('edit-profile');
   const photoInput=$('demoProfilePhoto') as HTMLInputElement;const originalImage=w.Image;
   w.Image=class {naturalWidth=1;naturalHeight=1;onload?:()=>void;onerror?:()=>void;set src(_value:string){queueMicrotask(()=>this.onload?.());}} as unknown as typeof w.Image;

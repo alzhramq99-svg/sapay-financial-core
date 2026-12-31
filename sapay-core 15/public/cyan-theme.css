@@ -427,3 +427,11 @@ html[data-sapay-cyan] .sa-profile-security{margin-block-end:16px}
 html[data-sapay-cyan] .sa-profile-edit-photo{display:grid;gap:8px;min-width:0;margin-block-end:16px}
 html[data-sapay-cyan] .sa-profile-edit-photo img{justify-self:center}
 html[data-sapay-cyan] #demoProfilePhoto{max-width:100%;min-width:0;font-size:12px}
+
+/* Account actions: explicit touch targets, feedback and readable disclosures. */
+html[data-sapay-cyan] :is([data-view="account"],[data-view="settings"],[data-view="edit-profile"]) :is(button:not(:disabled),a,summary){touch-action:manipulation;-webkit-tap-highlight-color:#32D9FF33;cursor:pointer}
+html[data-sapay-cyan] :is([data-view="account"],[data-view="settings"]) :is(button:not(:disabled),a,summary):active{background:#164566;color:#fff}
+html[data-sapay-cyan] [data-view="settings"] .sa-setting-disclosure > summary{position:relative}
+html[data-sapay-cyan] [data-view="settings"] .sa-setting-disclosure[open] > summary svg{transform:rotate(90deg)}
+html[data-sapay-cyan] #faceIdSettingsHelp{padding:12px 14px;border-inline-start:3px solid #32D9FF;margin:4px 12px 10px;background:#0D3559;border-radius:8px;overflow-wrap:anywhere}
+html[data-sapay-cyan] [data-view="settings"] .setting-row:disabled{opacity:.65;cursor:default}
