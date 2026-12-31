@@ -69,6 +69,10 @@ w.fetch=async(url:string,opt:{method?:string}={})=>{
   assert.ok(fs.existsSync(path.join(loc,'icons/providers/gezira.png')));
   assert.equal(d.querySelector('[data-govt="customs"] img').getAttribute('src'),'/icons/providers/customs.png');
   assert.ok(d.querySelector('[data-view=home] .cyan-card-art'));
+  const homeLogo=d.querySelector('[data-view=home] .sa-logo--home img');
+  assert.equal(homeLogo?.getAttribute('src'),'/icons/sapay-handoff-circular.jpg');
+  assert.equal(homeLogo?.getAttribute('alt'),'');
+  assert.equal(d.querySelector('[data-view=home] .cyan-home-title h1')?.textContent,'SApay');
   assert.ok($('cyanPlot'));
   assert.ok(d.querySelector('[data-view=home] .sa-home-balance'));
   assert.equal(new Set([...d.querySelectorAll('[data-handoff-screen]')].map((e:any)=>e.dataset.handoffScreen)).size,20);

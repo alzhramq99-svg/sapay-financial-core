@@ -435,3 +435,41 @@ html[data-sapay-cyan] [data-view="settings"] .sa-setting-disclosure > summary{po
 html[data-sapay-cyan] [data-view="settings"] .sa-setting-disclosure[open] > summary svg{transform:rotate(90deg)}
 html[data-sapay-cyan] #faceIdSettingsHelp{padding:12px 14px;border-inline-start:3px solid #32D9FF;margin:4px 12px 10px;background:#0D3559;border-radius:8px;overflow-wrap:anywhere}
 html[data-sapay-cyan] [data-view="settings"] .setting-row:disabled{opacity:.65;cursor:default}
+
+/* Fit the unmodified circular SApay mark to small mobile placements.
+   The original 1600px artwork's gold ring is about 1370px across.
+   A 90% diameter viewport leaves margin around the entire gold edge. */
+html[data-sapay-handoff][data-sapay-cyan] .sa-logo{
+  --sa-logo-header:36px;
+  aspect-ratio:1;
+  flex-shrink:0;
+  background:transparent;
+  box-shadow:none;
+}
+html[data-sapay-handoff][data-sapay-cyan] .sa-logo > img{
+  width:111.111%;height:111.111%;
+  object-fit:contain;
+}
+html[data-sapay-handoff][data-sapay-cyan] .topbar .sa-logo{
+  --sa-logo-size:40px;
+}
+html[data-sapay-handoff][data-sapay-cyan] #authView[data-entry="welcome"] .sa-logo--login{
+  --sa-logo-size:clamp(148px,46vw,192px);
+}
+html[data-sapay-handoff][data-sapay-cyan] .sa-pos-machine-top .sa-logo{
+  --sa-logo-size:32px;
+}
+html[data-sapay-handoff][data-sapay-cyan] :is(.sa-pos-paper,.sa-settings-about) > img[src="/icons/sapay-handoff-circular.jpg"]{
+  display:block;inline-size:64px;block-size:64px;
+  max-inline-size:100%;margin-inline:auto;object-fit:contain;
+  clip-path:circle(45% at 50% 50%);
+}
+html[data-sapay-handoff][data-sapay-cyan] .sa-settings-about > img[src="/icons/sapay-handoff-circular.jpg"]{
+  inline-size:84px;block-size:84px;
+}
+html[data-sapay-handoff][data-sapay-cyan] .cyan-home-title h1{
+  display:flex;align-items:center;justify-content:flex-start;gap:8px;
+}
+html[data-sapay-handoff][data-sapay-cyan] .sa-logo--home{
+  --sa-logo-size:42px;
+}
