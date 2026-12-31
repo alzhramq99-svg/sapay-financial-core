@@ -436,9 +436,8 @@ html[data-sapay-cyan] [data-view="settings"] .sa-setting-disclosure[open] > summ
 html[data-sapay-cyan] #faceIdSettingsHelp{padding:12px 14px;border-inline-start:3px solid #32D9FF;margin:4px 12px 10px;background:#0D3559;border-radius:8px;overflow-wrap:anywhere}
 html[data-sapay-cyan] [data-view="settings"] .setting-row:disabled{opacity:.65;cursor:default}
 
-/* Fit the unmodified circular SApay mark to small mobile placements.
-   The original 1600px artwork's gold ring is about 1370px across.
-   A 90% diameter viewport leaves margin around the entire gold edge. */
+/* Fit both circular SApay marks, preserving the original on welcome.
+   A 90% diameter viewport leaves margin around the gold ring. */
 html[data-sapay-handoff][data-sapay-cyan] .sa-logo{
   --sa-logo-header:36px;
   aspect-ratio:1;
@@ -459,12 +458,12 @@ html[data-sapay-handoff][data-sapay-cyan] #authView[data-entry="welcome"] .sa-lo
 html[data-sapay-handoff][data-sapay-cyan] .sa-pos-machine-top .sa-logo{
   --sa-logo-size:32px;
 }
-html[data-sapay-handoff][data-sapay-cyan] :is(.sa-pos-paper,.sa-settings-about) > img[src="/icons/sapay-handoff-circular.jpg"]{
+html[data-sapay-handoff][data-sapay-cyan] :is(.sa-pos-paper,.sa-settings-about) > img[src="/icons/sapay-compact.png"]{
   display:block;inline-size:64px;block-size:64px;
   max-inline-size:100%;margin-inline:auto;object-fit:contain;
   clip-path:circle(45% at 50% 50%);
 }
-html[data-sapay-handoff][data-sapay-cyan] .sa-settings-about > img[src="/icons/sapay-handoff-circular.jpg"]{
+html[data-sapay-handoff][data-sapay-cyan] .sa-settings-about > img[src="/icons/sapay-compact.png"]{
   inline-size:84px;block-size:84px;
 }
 html[data-sapay-handoff][data-sapay-cyan] .cyan-home-title h1{
@@ -473,3 +472,10 @@ html[data-sapay-handoff][data-sapay-cyan] .cyan-home-title h1{
 html[data-sapay-handoff][data-sapay-cyan] .sa-logo--home{
   --sa-logo-size:42px;
 }
+
+/* Card previews: legible sample identity and interactive demo-only value reveal. */
+html[data-sapay-cyan] .cyan-card-identity{display:grid;gap:4px;min-width:0;flex:1;text-align:center;align-self:center}
+html[data-sapay-cyan] .cyan-card-holder{font-size:clamp(10px,2.8vw,12px);font-weight:750;letter-spacing:.06em;line-height:1.2;color:#F1F7FF}
+html[data-sapay-cyan] .sa-card-reveal{display:inline-grid;place-items:center;flex:none;min-width:44px;min-height:44px;padding:0;border-radius:10px;color:#65E8FF;border:1px solid #345B76;background:#102C48;cursor:pointer;touch-action:manipulation}
+html[data-sapay-cyan] .sa-card-reveal[aria-pressed="true"]{background:#164566;border-color:#32D9FF}
+html[data-sapay-cyan] [data-demo-card-value]{font:600 clamp(11px,3vw,14px)/1.5 monospace;word-break:normal;overflow-wrap:anywhere}
