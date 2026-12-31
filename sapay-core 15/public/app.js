@@ -1585,7 +1585,7 @@ if (state.token) {
   const simulation=document.createElement('section');
   simulation.className='directory-panel sa-simulation';
   simulation.innerHTML='<h3 class="sa-title" id="simTitle">محاكاة الخدمة</h3><p class="muted" id="simNotice">هذه معاينة محلية فقط.</p>'+
-    '<form id="serviceSimulation"><div id="simulationKind"><label for="simType">نوع الخدمة</label><select id="simType" class="directory-search">'+
+    '<p id="simSelectionStatus" class="sa-detail" role="status" hidden></p><form id="serviceSimulation"><div id="simulationKind"><label for="simType">نوع الخدمة</label><select id="simType" class="directory-search">'+
     '<option value="electricity">الكهرباء</option><option value="water">المياه</option><option value="telecom">الاتصالات</option><option value="internet">الإنترنت</option>'+
     '<option value="government">الخدمات الحكومية</option><option value="education">رسوم الجامعات</option>'+
     '<option value="bank">تحويل مصرفي تجريبي</option><option value="international">تحويل دولي تجريبي</option>'+
@@ -1622,8 +1622,11 @@ if (state.token) {
     return names.slice().sort((a,b)=>cmp(key(a),key(b))||cmp(localized(a),localized(b)));
   };
   const populateInstitutionsForSimulation=(selected)=>{
-    simProvider.replaceChildren(...sortedInstitutions(simOptions.education).map(name=>new Option(name,name)));
-    if(simOptions.education.includes(selected))simProvider.value=selected;
+    // Keep the three ledger-backed demo institutions separate from local-only directory previews.
+    const options=[...simOptions.education];
+    if(selected&&!options.includes(selected)&&isDirectoryUniversity(selected)) options.push(selected);
+    simProvider.replaceChildren(...sortedInstitutions(options).map(name=>new Option(name,name)));
+    if(options.includes(selected))simProvider.value=selected;
   };
   const billDetail=pages['bill-detail'];
   const governmentDetail=pages['government-detail'];
@@ -1633,6 +1636,23 @@ if (state.token) {
   const transferModeButtons=pages.transfers.querySelectorAll('[data-transfer-mode]');
   const externalTypes=['bank','international'];
   const isDemoBill=kind=>Object.hasOwn(demoBillKinds,kind);
+  const isDirectoryUniversity=name=>publicInstitutions.includes(name)||privateInstitutions.includes(name);
+  const isLocalEducation=()=>simType.value==='education'&&!simOptions.education.includes(simProvider.value)&&isDirectoryUniversity(simProvider.value);
+  const syncSimulationSelection=()=>{
+    const localOnly=isLocalEducation(),ledger=isDemoBill(simType.value)&&!localOnly;
+    simulation.querySelector('#simWalletWrap').hidden=!ledger;
+    syncPaymentWallet(simWallet,ledger);
+    const status=simulation.querySelector('#simSelectionStatus');
+    status.hidden=!localOnly;
+    status.textContent=localOnly?'معاينة فقط: يمكنك تجربة مبلغ افتراضي لهذه المؤسسة دون خصم من المحفظة.':'';
+    simulation.querySelector('#simNotice').textContent=ledger
+      ? 'الخصم من الرصيد التجريبي فقط. لا تُرسل أموال إلى أي جهة.'
+      : 'هذه معاينة محلية فقط. لا تدخل بيانات مصرفية حقيقية.';
+    for(const item of pages['bill-detail'].querySelectorAll('[data-institution]')){
+      item.setAttribute('aria-pressed',String(simType.value==='education'&&item.dataset.institution===simProvider.value));
+    }
+  };
+
   const simPhone=simulation.querySelector('#simPhone');
   const simPhoneWrap=simulation.querySelector('#simPhoneWrap');
   let billDraftGeneration=0;
@@ -1651,15 +1671,11 @@ if (state.token) {
     simPhoneWrap.hidden=key!=='telecom';
     simPhone.disabled=key!=='telecom';
     simPhone.value='';
-    simulation.querySelector('#simWalletWrap').hidden=!isDemoBill(key);
-    syncPaymentWallet(simWallet,isDemoBill(key));
-    simulation.querySelector('#simNotice').textContent=isDemoBill(key)
-      ? 'الخصم من الرصيد التجريبي فقط. لا تُرسل أموال إلى أي جهة.'
-      : 'هذه معاينة محلية فقط. لا تدخل بيانات مصرفية حقيقية.';
     simulation.querySelector('#simTitle').textContent=destination || sourceText(simType.options[simType.selectedIndex]);
     if(key==='education') populateInstitutionsForSimulation(destination);
     else simProvider.replaceChildren(...simOptions[key].map(name=>new Option(name,name)));
     if(destination && simOptions[key].includes(destination)) simProvider.value=destination;
+    syncSimulationSelection();
     simAmount.value='';
     clearBillDraft();
     const related=[];
@@ -1704,9 +1720,10 @@ if (state.token) {
   });
   simProvider.addEventListener('change',()=>{
     if(simulation.parentElement===governmentSlot) simulation.querySelector('#simTitle').textContent=simProvider.value;
+    syncSimulationSelection();
   });
   const simulationForm=simulation.querySelector('#serviceSimulation');
-  root.addEventListener('sapay:data',()=>syncPaymentWallet(simWallet,isDemoBill(simType.value)));
+  root.addEventListener('sapay:data',()=>syncPaymentWallet(simWallet,isDemoBill(simType.value)&&!isLocalEducation()));
   root.addEventListener('sapay:logout',()=>syncPaymentWallet(simWallet,false));
   simWallet.addEventListener('change',()=>{simWallet.dataset.selectedWallet=simWallet.value;});
   simulationForm.addEventListener('input',clearBillDraft);
@@ -1715,9 +1732,11 @@ if (state.token) {
     event.preventDefault();
     const amount=simAmount.value,kind=simType.value,provider=simProvider.value;
     clearBillDraft();
-    if(!/^[1-9][0-9]{0,11}$/.test(amount)||!Object.hasOwn(simOptions,kind)||!simOptions[kind].includes(provider))return;
-    if(isDemoBill(kind)){
-      if(!state.token||journalPending||journalError)return;
+    const localEducation=isLocalEducation();
+    if(!/^[1-9][0-9]{0,11}$/.test(amount)){simReview.textContent='أدخل مبلغًا افتراضيًا صحيحًا أكبر من صفر.';return;}
+    if(!Object.hasOwn(simOptions,kind)||(!localEducation&&!simOptions[kind].includes(provider))){simReview.textContent='اختر الجهة أو الخدمة التجريبية أولًا.';return;}
+    if(isDemoBill(kind)&&!localEducation){
+      if(!state.token||journalPending||journalError){simReview.textContent='تعذر تجهيز العملية. حدّث سجل المعاملات ثم حاول مجددًا.';return;}
       const wallet=demoPaymentWallet(simWallet.value);
       if(!wallet){simReview.textContent='أنشئ محفظة بالجنيه السوداني أولًا.';return;}
       const phone=simPhone.value.trim();
@@ -1770,18 +1789,20 @@ if (state.token) {
         finally{if(current()&&confirm.isConnected)confirm.disabled=cancel.disabled=false;}
       });
       simReview.append(details,confirm,cancel,feedback);
+      confirm.scrollIntoView?.({block:'nearest',inline:'nearest'});
       return;
     }
-    // External transfers are a local demonstration, never a real transfer
-    // or ledger debit. Do not present a fake quote, bank fee, or issued receipt.
-    if(!externalTypes.includes(kind)||!state.token||root.dataset.currentPage!=='transfers'||externalSlot.hidden)return;
+    // External transfers and directory-only university previews are local demonstrations.
+    // Never create a ledger debit or represent a real quote/issued receipt.
+    const page=localEducation?'bill-detail':'transfers';
+    if(!state.token||root.dataset.currentPage!==page||(!localEducation&&(!externalTypes.includes(kind)||externalSlot.hidden)))return;
     const session=state.session,generation=billDraftGeneration;
     const current=()=>state.token&&state.session===session&&generation===billDraftGeneration&&
-      root.dataset.currentPage==='transfers'&&!externalSlot.hidden&&simType.value===kind&&simProvider.value===provider&&simAmount.value===amount;
-    const display=()=>'<dl class="sa-facts"><div><dt>نوع الخدمة</dt><dd>'+escapeHtml(kind==='bank'?'تحويل مصرفي تجريبي':'تحويل دولي تجريبي')+'</dd></div>'+
+      root.dataset.currentPage===page&&(localEducation?isLocalEducation():!externalSlot.hidden)&&simType.value===kind&&simProvider.value===provider&&simAmount.value===amount;
+    const display=()=>'<dl class="sa-facts"><div><dt>نوع الخدمة</dt><dd>'+escapeHtml(localEducation?'رسوم جامعات — معاينة فقط':kind==='bank'?'تحويل مصرفي تجريبي':'تحويل دولي تجريبي')+'</dd></div>'+
       '<div><dt>الجهة أو الخدمة التجريبية</dt><dd>'+escapeHtml(provider)+'</dd></div>'+
       '<div><dt>المبلغ الافتراضي</dt><dd dir="ltr">'+money(amount)+' SDG</dd></div>'+
-      '<div><dt>الرسوم وسعر الصرف</dt><dd>غير متاحين في المعاينة</dd></div></dl>';
+      '<div><dt>'+ (localEducation?'الرسوم الرسمية':'الرسوم وسعر الصرف') +'</dt><dd>'+ (localEducation?'غير متاحة في المعاينة':'غير متاحين في المعاينة') +'</dd></div></dl>';
     simReview.innerHTML=display()+'<p class="sa-detail">لا خصم ولا إرسال إلى أي بنك أو جهة.</p>';
     const confirm=document.createElement('button');confirm.type='button';confirm.className='primary';confirm.textContent='تأكيد المعاينة';
     const cancel=document.createElement('button');cancel.type='button';cancel.className='outline-btn';cancel.textContent='إلغاء';
@@ -1795,12 +1816,13 @@ if (state.token) {
         '<p class="sa-detail">هذا ليس إيصال تحويل ولا يظهر في سجل المعاملات.</p>';
     },{once:true});
     simReview.append(confirm,cancel);
+    confirm.scrollIntoView?.({block:'nearest',inline:'nearest'});
   });
   paintSimulation('electricity');
   root.addEventListener('sapay:logout',()=>{setTransferMode('internal');paintSimulation('electricity');go('home','reset');});
   const publicInstitutions=['جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا','جامعة النيلين','جامعة بحري','جامعة أم درمان الإسلامية','جامعة الجزيرة','جامعة وادي النيل','جامعة شندي','جامعة كسلا','جامعة القضارف','جامعة البحر الأحمر','جامعة دنقلا','جامعة سنار','جامعة النيل الأزرق','جامعة كردفان','جامعة الفاشر','جامعة زالنجي','جامعة نيالا','جامعة بخت الرضا','جامعة القرآن الكريم والعلوم الإسلامية','جامعة الإمام المهدي','جامعة غرب كردفان','جامعة الدلنج','جامعة شرق كردفان','جامعة الجنينة','جامعة الضعين','جامعة المناقل','جامعة مروي التكنولوجية','جامعة السودان المفتوحة'];
   const privateInstitutions=['جامعة الأحفاد للبنات','جامعة السودان العالمية','جامعة أم درمان الأهلية','جامعة العلوم والتقانة','جامعة العلوم الطبية والتكنولوجيا','جامعة المستقبل','جامعة المغتربين','جامعة ود مدني الأهلية','الجامعة الوطنية','جامعة المشرق','جامعة الرازي','الجامعة العربية المفتوحة','جامعة قاردن سيتي','جامعة ابن سينا','جامعة الشيخ عبدالله البدري','جامعة النيل','جامعة البيان','جامعة النصر','جامعة الشرق للعلوم والتكنولوجيا','جامعة بورتسودان الأهلية','كلية شرق النيل','كلية المدار','كلية السودان الجامعية للبنات','أكاديمية السودان للعلوم المصرفية والمالية','كلية كمبوني للعلوم والتكنولوجيا','كلية الإمام الهادي','كلية غرب النيل','كلية بحري الأهلية','كلية أم درمان للعلوم والتكنولوجيا','كلية اليرموك','كلية الكاملين للعلوم والتقانة','كلية النور للعلوم والتكنولوجيا','كلية ستارز للعلوم الطبية والتقنية','كلية الحكمة للعلوم والتكنولوجيا','كلية النهضة','كلية الصفوة','كلية السلامة للعلوم والتكنولوجيا','كلية الريادة','كلية الأفق للعلوم والتكنولوجيا','كلية مكة التقنية لطب العيون','كلية نبتة','كلية الجزيرة للعلوم الطبية والتكنولوجيا','كلية الفجر للعلوم والتكنولوجيا','كلية فكتوريا للعلوم والتكنولوجيا','كلية القضارف للعلوم والتكنولوجيا','كلية المعرفة للعلوم والتكنولوجيا','كلية رويال للعلوم والتكنولوجيا','كلية شمال كردفان','كلية دار العلوم والتكنولوجيا','كلية المدائن للعلوم الطبية والتكنولوجيا'];
-  const renderInstitutions=(items,root)=>{root.innerHTML=items.map(name=>'<button type="button" class="institution-chip" data-institution="'+escapeHtml(name)+'">'+markHtml(providerMarks.get(name))+'<span>'+escapeHtml(name)+'</span></button>').join('');};
+  const renderInstitutions=(items,root)=>{root.innerHTML=items.map(name=>'<button type="button" class="institution-chip" data-institution="'+escapeHtml(name)+'" aria-pressed="'+String(simType.value==='education'&&simProvider.value===name)+'">'+markHtml(providerMarks.get(name))+'<span>'+escapeHtml(name)+'<small>'+ (simOptions.education.includes(name)?'خصم تجريبي':'معاينة فقط') +'</small></span></button>').join('');};
   const publicRoot=billDetail.querySelector('#publicInstitutions');
   const privateRoot=billDetail.querySelector('#privateInstitutions');
   const institutionSearch=billDetail.querySelector('#institutionSearch');
@@ -1821,17 +1843,14 @@ if (state.token) {
   });
   filterInstitutions();
   billDetail.addEventListener('click',event=>{
-    const item=event.target.closest('[data-institution]');
+    const item=(event.target?.closest?event.target:event.target?.parentElement)?.closest('[data-institution]');
     if(!item||simType.value!=='education'||simulation.parentElement!==billSlot)return;
     simAmount.value='';
     clearBillDraft();
     const name=item.dataset.institution;
-    if(!simOptions.education.includes(name)){
-      simProvider.selectedIndex=-1;
-      toast('تم اختيار '+name+' — عرض الرسوم والدفع غير متاحين في النسخة التجريبية.');
-      return;
-    }
-    simProvider.value=name;
+    if(!isDirectoryUniversity(name))return;
+    populateInstitutionsForSimulation(name);
+    syncSimulationSelection();
     simAmount.focus();
   });
   const statementDate=day=>day.split('-').reverse().join('/');
@@ -2346,6 +2365,16 @@ if (state.token) {
     };reader.readAsDataURL(file);
   });
   extGet('demoProfileRemovePhoto').addEventListener('click',()=>{if(!state.token)return;profileReadGeneration++;profilePhoto='';paintProfilePhoto();$('demoProfilePhotoStatus').textContent='';});
+  // An intentional no-op (duplicate, invalid selection or cap) must never look like a broken button.
+  const formFeedback=(form,text)=>{
+    let output=form.querySelector('[data-action-feedback]');
+    if(!output){output=document.createElement('p');output.dataset.actionFeedback='';output.className='sa-detail';output.setAttribute('role','status');form.append(output);
+      form.addEventListener('change',()=>{output.textContent='';});
+    }
+    output.textContent=text;
+    output.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  };
+  root.addEventListener('sapay:logout',()=>root.querySelectorAll('[data-action-feedback]').forEach(node=>{node.textContent='';}));
   const listModel=(key,title,copy,id,label,items)=>{
     extPage(key,title,copy,'<form id="'+id+'Form"><label for="'+id+'Select">'+label+'</label>'+sampleSelect(id+'Select',items)+'<button class="primary full" type="submit">إضافة نموذج تجريبي</button></form><div id="'+id+'List" class="sa-settings-managed-list" aria-live="polite"></div>');
   };
@@ -2356,27 +2385,38 @@ if (state.token) {
     if(!items.length){const p=document.createElement('p');p.className='sa-detail';p.textContent=localized('لا توجد عناصر محفوظة في هذه الجلسة.');rootList.append(p);return;}
     items.forEach((value,index)=>{const row=document.createElement('div');row.className='sa-settings-managed-row';
       const label=document.createElement('strong');label.textContent=value;
-      const btn=document.createElement('button');btn.className='outline-btn';btn.type='button';btn.textContent=localized('إزالة');btn.addEventListener('click',()=>{if(state.token)remove(index);});
+      const btn=document.createElement('button');btn.className='outline-btn';btn.type='button';btn.textContent=localized('إزالة');btn.addEventListener('click',()=>{if(state.token){remove(index);formFeedback(extGet(id+'Form'),'تمت إزالة العنصر من القائمة.');}});
       row.append(label,btn);rootList.append(row);});
   }
   const renderBanks=()=>renderManaged('demoBank',demoBanks,i=>{demoBanks.splice(i,1);renderBanks();});
   const renderMeters=()=>renderManaged('demoMeter',demoMeters,i=>{demoMeters.splice(i,1);renderMeters();});
-  extGet('demoBankForm').addEventListener('submit',e=>{e.preventDefault();const name=selectedSample('demoBankSelect',bankNames);if(state.token&&name&&!demoBanks.includes(name)){demoBanks.push(name);renderBanks();}});
-  extGet('demoMeterForm').addEventListener('submit',e=>{e.preventDefault();const name=selectedSample('demoMeterSelect',exampleMeters);if(state.token&&name&&!demoMeters.includes(name)){demoMeters.push(name);renderMeters();}});
+  const saveSample=(event,id,names,items,render)=>{
+    event.preventDefault();if(!state.token)return;
+    const name=selectedSample(id+'Select',names);
+    if(!name){formFeedback(event.currentTarget,'اختر عنصرًا تجريبيًا أولًا.');return;}
+    if(items.includes(name)){formFeedback(event.currentTarget,'هذا العنصر موجود بالفعل في القائمة.');return;}
+    items.push(name);render();formFeedback(event.currentTarget,'تمت الإضافة إلى القائمة التجريبية.');
+  };
+  extGet('demoBankForm').addEventListener('submit',e=>saveSample(e,'demoBank',bankNames,demoBanks,renderBanks));
+  extGet('demoMeterForm').addEventListener('submit',e=>saveSample(e,'demoMeter',exampleMeters,demoMeters,renderMeters));
   extPage('beneficiaries','إدارة المستفيدين','أضف محفظة من محافظك التجريبية إلى القائمة. لا تُرسل أموالًا عند الحفظ.',
     '<form id="demoBeneficiaryForm"><label for="demoBeneficiarySelect">اختر محفظة تجريبية</label><select id="demoBeneficiarySelect"></select><button class="primary full" id="demoBeneficiaryAdd" type="submit">إضافة مستفيد</button></form><div id="demoBeneficiaryList" class="sa-settings-managed-list" aria-live="polite"></div>');
   function renderBeneficiaries(){
     const available=state.token&&!journalPending&&!journalError?state.wallets.filter(w=>w.status==='ACTIVE'&&typeof w.id==='string'):[];
-    const select=extGet('demoBeneficiarySelect');select.replaceChildren(...available.map(w=>new Option('…'+w.id.slice(-6)+' · '+w.currency,w.id)));select.disabled=!available.length;extGet('demoBeneficiaryAdd').disabled=!available.length;
+    const select=extGet('demoBeneficiarySelect'),prior=select.value;select.replaceChildren(...available.map(w=>new Option('…'+w.id.slice(-6)+' · '+w.currency,w.id)));if(available.some(w=>w.id===prior))select.value=prior;select.disabled=!available.length;extGet('demoBeneficiaryAdd').disabled=!available.length;
     if(state.token&&!journalPending&&!journalError)demoBeneficiaries=demoBeneficiaries.filter(id=>available.some(w=>w.id===id));
     const box=extGet('demoBeneficiaryList');box.replaceChildren();
     if(!demoBeneficiaries.length){const p=document.createElement('p');p.className='sa-detail';p.textContent=localized('لا توجد عناصر محفوظة في هذه الجلسة.');box.append(p);}
     for(const id of demoBeneficiaries){const row=document.createElement('div');row.className='sa-settings-managed-row';const label=document.createElement('bdi');label.dir='ltr';label.textContent='…'+id.slice(-6);
       const use=document.createElement('button');use.type='button';use.className='outline-btn';use.textContent=localized('تحويل');use.addEventListener('click',()=>{if(!state.token||!state.wallets.some(w=>w.id===id))return;go('transfers');const destination=state.wallets.find(w=>w.id===id),source=$('inlineSource');const compatible=state.wallets.find(w=>w.id!==id&&w.currency===destination?.currency&&w.status==='ACTIVE');if(!compatible){toast(localized('أنشئ محفظة مصدر أخرى بالعملة نفسها.'));return;}source.value=compatible.id;source.dispatchEvent(new Event('change',{bubbles:true}));const own=$('inlineOwnDestination');own.value=id;own.dispatchEvent(new Event('change',{bubbles:true}));$('inlineAmount').focus();});
-      const remove=document.createElement('button');remove.type='button';remove.className='outline-btn';remove.textContent=localized('إزالة');remove.addEventListener('click',()=>{demoBeneficiaries=demoBeneficiaries.filter(x=>x!==id);renderBeneficiaries();});
+      const remove=document.createElement('button');remove.type='button';remove.className='outline-btn';remove.textContent=localized('إزالة');remove.addEventListener('click',()=>{demoBeneficiaries=demoBeneficiaries.filter(x=>x!==id);renderBeneficiaries();formFeedback(extGet('demoBeneficiaryForm'),'تمت إزالة العنصر من القائمة.');});
       row.append(label,use,remove);box.append(row);}
   }
-  extGet('demoBeneficiaryForm').addEventListener('submit',e=>{e.preventDefault();const id=extGet('demoBeneficiarySelect').value;if(state.token&&!journalPending&&!journalError&&state.wallets.some(w=>w.id===id&&w.status==='ACTIVE')&&!demoBeneficiaries.includes(id)){demoBeneficiaries.push(id);renderBeneficiaries();}});
+  extGet('demoBeneficiaryForm').addEventListener('submit',e=>{e.preventDefault();if(!state.token)return;const id=extGet('demoBeneficiarySelect').value;
+    if(journalPending||journalError||!state.wallets.some(w=>w.id===id&&w.status==='ACTIVE')){formFeedback(e.currentTarget,'اختر عنصرًا تجريبيًا أولًا.');return;}
+    if(demoBeneficiaries.includes(id)){formFeedback(e.currentTarget,'هذا العنصر موجود بالفعل في القائمة.');return;}
+    demoBeneficiaries.push(id);renderBeneficiaries();formFeedback(e.currentTarget,'تمت الإضافة إلى القائمة التجريبية.');
+  });
   extPage('bank-request','طلب حساب بنكي','هذا نموذج طلب محلي للمعاينة. لا يُرسل الطلب لأي بنك ولا يفتح حسابًا.',
     '<form id="demoBankRequestForm"><label for="demoRequestBank">البنك</label>'+sampleSelect('demoRequestBank',bankNames)+'<label for="demoRequestKind">نوع الحساب</label>'+sampleSelect('demoRequestKind',['حساب شخصي تجريبي','حساب تجاري تجريبي'])+'<button class="primary full" type="submit">معاينة الطلب</button></form><div id="demoRequestResult" role="status" aria-live="polite"></div>');
   extGet('demoBankRequestForm').addEventListener('change',()=>{demoRequest=null;extGet('demoRequestResult').replaceChildren();});
@@ -2450,9 +2490,14 @@ if (state.token) {
   const emptyList=box=>{const p=document.createElement('p');p.className='sa-detail';p.textContent=localized('لا توجد عناصر محفوظة في هذه الجلسة.');box.append(p);};
   adv('saved-billers','الفواتير المفضلة','احفظ الجهات المدعومة تجريبيًا وافتح نموذج الفاتورة بسرعة، دون تنفيذ الخصم تلقائيًا.',
     '<form id="advancedBillerForm">'+billerPicker('advancedBiller')+'<button class="primary full" type="submit">حفظ الجهة</button></form><div id="advancedBillerList" class="sa-settings-managed-list" aria-live="polite"></div>');
-  function renderBillers(){const box=advancedGet('advancedBillerList');box.replaceChildren();if(!billers.length)emptyList(box);billers.forEach(item=>rowFor(box,localized(demoBillKinds[item.kind])+' · '+localized(item.provider),()=>openBiller(item),()=>{billers=billers.filter(x=>x!==item);renderBillers();}));}
+  function renderBillers(){const box=advancedGet('advancedBillerList');box.replaceChildren();if(!billers.length)emptyList(box);billers.forEach(item=>rowFor(box,localized(demoBillKinds[item.kind])+' · '+localized(item.provider),()=>openBiller(item),()=>{billers=billers.filter(x=>x!==item);renderBillers();formFeedback(advancedGet('advancedBillerForm'),'تمت إزالة العنصر من القائمة.');}));}
   advancedGet('advancedBillerKind').addEventListener('change',()=>populateBiller('advancedBiller'));
-  advancedGet('advancedBillerForm').addEventListener('submit',e=>{e.preventDefault();const item=chosenBiller('advancedBiller');if(state.token&&item&&billers.length<20&&!billers.some(x=>x.kind===item.kind&&x.provider===item.provider)){billers.push(item);renderBillers();}});
+  advancedGet('advancedBillerForm').addEventListener('submit',e=>{e.preventDefault();if(!state.token)return;const item=chosenBiller('advancedBiller');
+    if(!item){formFeedback(e.currentTarget,'اختر عنصرًا تجريبيًا أولًا.');return;}
+    if(billers.some(x=>x.kind===item.kind&&x.provider===item.provider)){formFeedback(e.currentTarget,'هذا العنصر موجود بالفعل في القائمة.');return;}
+    if(billers.length>=20){formFeedback(e.currentTarget,'بلغت الحد التجريبي للقائمة.');return;}
+    billers.push(item);renderBillers();formFeedback(e.currentTarget,'تمت الإضافة إلى القائمة التجريبية.');
+  });
   adv('scheduled-payments','جدولة المدفوعات','خطة محلية للجلسة فقط؛ لا تعمل في الخلفية ولا تدفع تلقائيًا، ويمكن فتح الفاتورة يدويًا.',
     '<form id="advancedScheduleForm">'+billerPicker('advancedSchedule')+amountControl('advancedScheduleAmount')+'<label for="advancedScheduleDate">تاريخ الاستحقاق</label><input id="advancedScheduleDate" type="date" required><button class="primary full" type="submit">إضافة خطة دفع</button><p id="advancedScheduleStatus" class="sa-detail" role="status"></p></form><div id="advancedScheduleList" class="sa-settings-managed-list" aria-live="polite"></div>');
   function renderSchedules(){const box=advancedGet('advancedScheduleList');box.replaceChildren();if(!schedules.length)emptyList(box);schedules.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(item=>rowFor(box,item.date+' · '+localized(item.provider)+' · '+money(item.amount)+' SDG',()=>openBiller(item),()=>{schedules=schedules.filter(x=>x!==item);renderSchedules();}));}
@@ -2479,8 +2524,13 @@ if (state.token) {
   const reasons={wrong:'تحويل خاطئ',duplicate:'عملية مكررة محتملة',other:'مراجعة عملية'};
   const ownRows=()=>state.token&&!journalPending&&!journalError?journalRows.filter(row=>row.status==='POSTED'&&typeof row.id==='string'&&historyWalletIds(row).some(id=>state.wallets.some(w=>w.id.toLowerCase()===id))):[];
   function renderCases(){const select=advancedGet('advancedCaseTxn'),prior=select.value,rows=ownRows();select.replaceChildren(...rows.map(row=>new Option(localized(journalLabels[row.type]||'عملية تجريبية')+' · …'+row.id.slice(-6),row.id)));if(rows.some(row=>row.id===prior))select.value=prior;select.disabled=!rows.length;advancedGet('advancedCaseCreate').disabled=!rows.length;
-    const box=advancedGet('advancedCaseList');box.replaceChildren();if(!supportCases.length)emptyList(box);supportCases.forEach(item=>rowFor(box,localized(reasons[item.reason])+' · …'+item.transaction.slice(-6)+' · '+localized('محفوظ محليًا فقط')+' · …'+item.reference.slice(-6),null,()=>{supportCases=supportCases.filter(x=>x!==item);renderCases();}));}
-  advancedGet('advancedCaseForm').addEventListener('submit',e=>{e.preventDefault();const row=ownRows().find(r=>r.id===advancedGet('advancedCaseTxn').value),reason=advancedGet('advancedCaseReason').value;if(!row||!Object.hasOwn(reasons,reason)||supportCases.length>=20||supportCases.some(x=>x.transaction===row.id&&x.reason===reason))return;supportCases.push({transaction:row.id,reason,reference:sessionRef('CASE')});renderCases();});
+    const box=advancedGet('advancedCaseList');box.replaceChildren();if(!supportCases.length)emptyList(box);supportCases.forEach(item=>rowFor(box,localized(reasons[item.reason])+' · …'+item.transaction.slice(-6)+' · '+localized('محفوظ محليًا فقط')+' · …'+item.reference.slice(-6),null,()=>{supportCases=supportCases.filter(x=>x!==item);renderCases();formFeedback(advancedGet('advancedCaseForm'),'تمت إزالة العنصر من القائمة.');}));}
+  advancedGet('advancedCaseForm').addEventListener('submit',e=>{e.preventDefault();if(!state.token)return;const row=ownRows().find(r=>r.id===advancedGet('advancedCaseTxn').value),reason=advancedGet('advancedCaseReason').value;
+    if(!row||!Object.hasOwn(reasons,reason)){formFeedback(e.currentTarget,'اختر عنصرًا تجريبيًا أولًا.');return;}
+    if(supportCases.some(x=>x.transaction===row.id&&x.reason===reason)){formFeedback(e.currentTarget,'هذا العنصر موجود بالفعل في القائمة.');return;}
+    if(supportCases.length>=20){formFeedback(e.currentTarget,'بلغت الحد التجريبي للقائمة.');return;}
+    supportCases.push({transaction:row.id,reason,reference:sessionRef('CASE')});renderCases();formFeedback(e.currentTarget,'تمت الإضافة إلى القائمة التجريبية.');
+  });
   const renderAdvanced=key=>{if(key==='payment-request')renderRequest();if(key==='cash-preview')renderCash();if(key==='saved-billers'){populateBiller('advancedBiller');renderBillers();}if(key==='scheduled-payments'){populateBiller('advancedSchedule');advancedGet('advancedScheduleDate').min=posDay(new Date());renderSchedules();}if(key==='spending-analysis')renderSpend();if(key==='card-controls')renderControls();if(key==='service-requests')renderCases();};
   root.addEventListener('sapay:data',()=>{const page=root.dataset.currentPage;if(['payment-request','cash-preview','spending-analysis','service-requests'].includes(page)){if(page==='payment-request')cancelMoneyRequest();if(page==='cash-preview')cancelCash();renderAdvanced(page);}});
   root.addEventListener('sapay:logout',()=>{moneyRequest=null;cashVoucher=null;billers=[];schedules=[];supportCases=[];budget=null;cardSettings={visa:{},mastercard:{}};for(const id of ['advancedRequestResult','advancedCashResult','advancedBillerList','advancedScheduleList','advancedScheduleStatus','advancedSpendResult','advancedCardOptions','advancedCaseList'])clear(id);for(const id of ['advancedRequestWallet','advancedCashWallet','advancedCaseTxn']){clear(id);advancedGet(id).disabled=true;}for(const id of ['advancedRequestAmount','advancedCashAmount','advancedScheduleAmount','advancedScheduleDate','advancedSpendMonth','advancedBudget'])advancedGet(id).value='';});

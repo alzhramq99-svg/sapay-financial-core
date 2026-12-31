@@ -175,10 +175,15 @@ async function run(lang:'ar'|'en',native=false){
     await until(()=>review.querySelector('button.primary'),'missing review before unsupported selection');
     chips('publicInstitutions')[0]!.click();
     assert.equal(review.querySelector('button.primary'),null);
-    assert.equal(provider.value,'');
+    assert.equal(provider.value,'جامعة أم درمان الإسلامية');
+    assert.equal($<HTMLSelectElement>('simWallet').disabled,true);
     submit();
-    assert.equal(review.querySelector('button.primary'),null);
+    await until(()=>review.querySelector('button.primary'),'missing local university preview');
+    review.querySelector<HTMLButtonElement>('button.primary')!.click();
+    assert.match(review.textContent!,/DEMO-PREVIEW-/);
+    assert.equal(balance,750n);
     assert.equal(sent.length,3);
+    assert.equal(journal.length,2);
     query(lang==='ar'?'الجزيرة':'Gezira');
     assert.deepEqual(keys('publicInstitutions'),['جامعة الجزيرة']);
     chips('publicInstitutions')[0]!.click();

@@ -29,6 +29,32 @@ test.each(['ar','en'])('all three service entrances are visible and preserve dem
   expect(directory.open).toBe(true);expect(directory.hidden).toBe(false);
   expect(d.querySelectorAll('#publicInstitutions button')).toHaveLength(29);expect(d.querySelectorAll('#privateInstitutions button')).toHaveLength(50);
   click('#publicInstitutions [data-institution="جامعة الجزيرة"]');expect(($('simProvider') as HTMLSelectElement).value).toBe('جامعة الجزيرة');
+  // Unsupported institutions must respond with a persistent local preview, not blank the selector.
+  click('#publicInstitutions [data-institution="جامعة البحر الأحمر"]');
+  expect(($('simProvider') as HTMLSelectElement).value).toBe('جامعة البحر الأحمر');
+  expect(($('simWallet') as HTMLSelectElement).disabled).toBe(true);
+  expect($('simSelectionStatus').hidden).toBe(false);
+  await wait(()=>(lang==='ar'?/معاينة فقط/:/Preview only/).test($('simSelectionStatus').textContent||''));
+  ($('simAmount') as HTMLInputElement).value='125';
+  $('serviceSimulation').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  expect($('simReview').textContent).toContain('125');
+  click('#simReview button.primary');
+  expect($('simReview').textContent).toMatch(/DEMO-PREVIEW-/);
+  expect(posts).toBe(0);expect($('totalBalance').textContent).toContain('1,000');
+  for(const button of d.querySelectorAll<HTMLButtonElement>('[data-view=bill-detail] [data-institution]')){
+    button.click();
+    const name=button.dataset.institution!;
+    expect(($('simProvider') as HTMLSelectElement).value).toBe(name);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    const ledger=['جامعة الجزيرة','جامعة الخرطوم','جامعة السودان للعلوم والتكنولوجيا'].includes(name);
+    expect(($('simWallet') as HTMLSelectElement).disabled).toBe(!ledger);
+  }
+
+  click('#publicInstitutions [data-institution="جامعة الجزيرة"]');
+  expect(($('simProvider') as HTMLSelectElement).value).toBe('جامعة الجزيرة');
+  expect(($('simWallet') as HTMLSelectElement).disabled).toBe(false);
+  expect($('simReview').textContent).toBe('');
+
   home();click('[data-view="home"] [data-go="government"]');active('government');
   expect(d.querySelectorAll('[data-view="government"] [data-govt]')).toHaveLength(9);
   click('[data-view="government"] [data-govt="passports"]');active('government-detail');

@@ -479,3 +479,13 @@ html[data-sapay-cyan] .cyan-card-holder{font-size:clamp(10px,2.8vw,12px);font-we
 html[data-sapay-cyan] .sa-card-reveal{display:inline-grid;place-items:center;flex:none;min-width:44px;min-height:44px;padding:0;border-radius:10px;color:#65E8FF;border:1px solid #345B76;background:#102C48;cursor:pointer;touch-action:manipulation}
 html[data-sapay-cyan] .sa-card-reveal[aria-pressed="true"]{background:#164566;border-color:#32D9FF}
 html[data-sapay-cyan] [data-demo-card-value]{font:600 clamp(11px,3vw,14px)/1.5 monospace;word-break:normal;overflow-wrap:anywhere}
+
+/* Directory choices: make every university's action and selected status clear. */
+html[data-sapay-cyan] [data-directory="education"] .institution-chip small{display:block;font-size:10px;color:#9EEAFF;line-height:1.35;margin-top:3px}
+html[data-sapay-cyan] [data-directory="education"] .institution-chip[aria-pressed="true"]{border-color:#32D9FF;background:#17466A;box-shadow:0 0 0 1px #32D9FF}
+html[data-sapay-cyan] #simSelectionStatus:not([hidden]){padding:12px;border-inline-start:3px solid #32D9FF;border-radius:8px;background:#123A58;color:#E0F7FF}
+html[data-sapay-cyan] :is(button:not(:disabled),summary,a){touch-action:manipulation;-webkit-tap-highlight-color:#32D9FF33}
+
+html[data-sapay-cyan] :is(#simReview button,[data-action-feedback]){scroll-margin-block:56px calc(86px + env(safe-area-inset-bottom,0px))}
+html[data-sapay-cyan] [data-action-feedback]:not(:empty){padding:10px;background:#123A58;border-radius:8px;color:#E0F7FF}
+html[data-sapay-cyan] [data-action-feedback]:empty{display:none}
