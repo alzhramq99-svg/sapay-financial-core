@@ -10,7 +10,7 @@ const english = Object.freeze({
   "بصمة الوجه (Face ID)": "Face ID",
   "بصمة الوجه يديرها نظام iOS. الصورة الشخصية ليست وسيلة للتحقق من الهوية.": "Face ID is managed by iOS. A profile photo does not verify identity.",
   "إدارة الأمان والخصوصية": "Manage security and privacy",
-  "عدّل الملف في هذه الجلسة التجريبية فقط. لا تغيّر بيانات التسجيل الفعلية.": "Edit this demo session only. Registration details are unchanged.",
+  "عدّل الملف التجريبي فقط. تُزال الصورة والاسم الظاهر والمدينة عند إعادة تحميل الصفحة أو تسجيل الخروج. لا تتغير بيانات التسجيل الفعلية.": "Edit the demo profile only. The photo, display name and city are cleared on page reload or logout. Registration details are unchanged.",
   "صورة تجريبية للملف الشخصي": "Demo profile photo",
   "استخدم صورة اختبار فقط (JPEG أو PNG أو WebP، حتى 2 MB). تبقى محليًا ولا تُرفع إلى الخادم.": "Use a test image only (JPEG, PNG or WebP, up to 2 MB). It remains local and is not uploaded.",
   "إزالة الصورة": "Remove photo",
