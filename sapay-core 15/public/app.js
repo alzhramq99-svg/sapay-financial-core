@@ -590,9 +590,25 @@ function posReceiptTime(value) {
   const stamp=sudanTimestamp(value);
   return stamp?stamp.slice(0,10).split('-').reverse().join('/')+' '+stamp.slice(11,16)+' (UTC+02)':'';
 }
-function normalizePosDigits(value) {
-  return value.replace(/[٠-٩۰-۹]/g,digit=>String(digit.charCodeAt(0)-(digit<='٩'?0x660:0x6f0))).trim();
+function normalizeArabicDigits(value) {
+  return value.replace(/[٠-٩۰-۹]/g,digit=>String(digit.charCodeAt(0)-(digit<='٩'?0x660:0x6f0)));
 }
+function normalizePosDigits(value) {return normalizeArabicDigits(value).trim();}
+// Normalize only explicitly marked numeric controls before native form validation
+// and before any parent input handlers update the preview. Retain all other text.
+function normalizeNumericControl(input) {
+  if(input?.tagName!=='INPUT'||!input.dataset?.sapayNumeric)return;
+  const digits=normalizeArabicDigits(input.value);
+  const value=input.dataset.sapayNumeric==='decimal'?digits.replace(/٫/g,'.'):digits;
+  if(value===input.value)return;
+  const start=input.selectionStart,end=input.selectionEnd;
+  input.value=value;
+  if(Number.isInteger(start)&&Number.isInteger(end))input.setSelectionRange?.(start,end);
+}
+for(const type of ['input','change'])document.addEventListener(type,event=>normalizeNumericControl(event.target),true);
+document.addEventListener('submit',event=>{
+  if(event.target?.tagName==='FORM')event.target.querySelectorAll('input[data-sapay-numeric]').forEach(normalizeNumericControl);
+},true);
 const settledPosRows=()=>demoPaymentRows('DEMO_POS').flatMap(row=>{
   const m=row.metadata;const amount=row.postings?.find(p=>p.side==='CREDIT')?.amountMinor;
   return Object.hasOwn(posMethods,m.method)&&/^\d+$/.test(amount)?[{
@@ -1443,7 +1459,7 @@ if (state.token) {
     '<div class="sa-transfer-tabs" role="group" aria-label="نوع التحويل"><button type="button" data-transfer-mode="internal" aria-pressed="true">إلى حساب داخلي</button><button type="button" data-transfer-mode="external" aria-pressed="false">مصرفي ودولي تجريبي</button></div>'+
     '<form id="inlineTransfer" class="sa-transfer-form"><label for="inlineSource">محفظة المصدر</label><select id="inlineSource" required></select>'+
     '<label for="inlineOwnDestination">إلى محفظة من محافظي (اختياري)</label><select id="inlineOwnDestination"><option value="">أدخل معرّف مستلم آخر</option></select><label for="inlineDestination">معرّف محفظة المستلم</label><input id="inlineDestination" dir="ltr" required autocomplete="off" spellcheck="false">'+
-    '<label for="inlineAmount">المبلغ</label><input id="inlineAmount" dir="ltr" inputmode="numeric" pattern="[1-9][0-9]*" required>'+
+    '<label for="inlineAmount">المبلغ</label><input id="inlineAmount" dir="ltr" inputmode="numeric" data-sapay-numeric="whole" pattern="[1-9١-٩۱-۹][0-9٠-٩۰-۹]*" required>'+
     '<div class="sa-quick-amounts" role="group" aria-label="مبالغ سريعة">'+[1000,2000,5000,10000].map(amount=>'<button type="button" data-quick-amount="'+amount+'">'+money(amount)+'</button>').join('')+'</div>'+
     '<button class="primary" type="submit">متابعة</button><p class="sa-detail sa-test-caption">تحويل تجريبي فقط. لا توجد أموال حقيقية.</p><p id="inlineTransferMessage" role="status" hidden></p></form>'+
     '<div id="externalTransferSlot" hidden></div>';
@@ -1590,9 +1606,9 @@ if (state.token) {
     '<option value="government">الخدمات الحكومية</option><option value="education">رسوم الجامعات</option>'+
     '<option value="bank">تحويل مصرفي تجريبي</option><option value="international">تحويل دولي تجريبي</option>'+
     '</select></div><label for="simProvider">الجهة أو الخدمة التجريبية</label><select id="simProvider" class="directory-search" required></select>'+
-    '<div id="simPhoneWrap" hidden><label for="simPhone">رقم الهاتف التجريبي</label><input id="simPhone" class="directory-search" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="0900000000" dir="ltr" disabled></div>'+
+    '<div id="simPhoneWrap" hidden><label for="simPhone">رقم الهاتف التجريبي</label><input id="simPhone" class="directory-search" inputmode="numeric" data-sapay-numeric="digits" autocomplete="off" maxlength="10" placeholder="0900000000" dir="ltr" disabled></div>'+
     '<div id="simWalletWrap"><label for="simWallet">محفظة الخصم</label><select id="simWallet" class="directory-search" required></select></div>'+
-    '<label for="simAmount">المبلغ الافتراضي</label><input id="simAmount" class="directory-search" inputmode="numeric" pattern="[1-9][0-9]{0,11}" maxlength="12" required>'+
+    '<label for="simAmount">المبلغ الافتراضي</label><input id="simAmount" class="directory-search" inputmode="numeric" data-sapay-numeric="whole" pattern="[1-9١-٩۱-۹][0-9٠-٩۰-۹]{0,11}" maxlength="12" required>'+
     '<button class="primary" type="submit">مراجعة المحاكاة</button></form><div id="simReview" aria-live="polite"></div>';
   const simType=simulation.querySelector('#simType'), simProvider=simulation.querySelector('#simProvider'),
     simAmount=simulation.querySelector('#simAmount'), simReview=simulation.querySelector('#simReview'), simWallet=simulation.querySelector('#simWallet');
@@ -1871,9 +1887,9 @@ if (state.token) {
     '<header class="sa-pos-display-head"><span>استقبال الدفع التجريبي</span><svg viewBox="0 0 32 32" width="25" height="25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.1" aria-hidden="true"><path d="M10 11a7 7 0 0 1 0 10M16 7a13 13 0 0 1 0 18M22 3a19 19 0 0 1 0 26"/></svg></header>'+
     '<div class="sa-pos-machine-amount"><span class="sa-pos-amount-label">مبلغ البيع الحالي</span><output id="posTerminalAmount" dir="ltr">—</output><p id="posTerminalStatus" role="status">جاهزة لاستقبال الدفع التجريبي</p><p id="posTerminalMethod" class="sa-detail">عرض QR</p></div>'+
     '<div id="posTerminalQr" class="sa-pos-terminal-qr" hidden></div>'+
-    '<form id="posForm"><label for="posWallet">محفظة الخصم</label><select id="posWallet" required></select><label for="posAmount">مبلغ البيع (جنيه سوداني)</label><input id="posAmount" type="text" inputmode="numeric" maxlength="12" required dir="ltr" placeholder="مثال: 5000" aria-describedby="posAmountHint"><p class="sa-detail" id="posAmountHint">أدخل المبلغ المراد خصمه من رصيد العميل وإضافته إلى رصيد التاجر عند التأكيد فقط.</p>'+
+    '<form id="posForm"><label for="posWallet">محفظة الخصم</label><select id="posWallet" required></select><label for="posAmount">مبلغ البيع (جنيه سوداني)</label><input id="posAmount" type="text" inputmode="numeric" data-sapay-numeric="whole" maxlength="12" required dir="ltr" placeholder="مثال: 5000" aria-describedby="posAmountHint"><p class="sa-detail" id="posAmountHint">أدخل المبلغ المراد خصمه من رصيد العميل وإضافته إلى رصيد التاجر عند التأكيد فقط.</p>'+
     '<label for="posMethod">وسيلة التحصيل</label><select id="posMethod"><option value="qr">عرض QR</option><option value="nfc">محاكاة NFC</option><option value="number">رقم العميل</option></select>'+
-    '<div id="posCustomerWrap" hidden><label for="posCustomer">رقم العميل التجريبي</label><input id="posCustomer" type="text" inputmode="numeric" maxlength="10" dir="ltr" autocomplete="off" placeholder="'+posFixture.customerNo+'"><small class="muted">رقم العميل التجريبي: <bdi dir="ltr">'+posFixture.customerNo+'</bdi></small></div>'+
+    '<div id="posCustomerWrap" hidden><label for="posCustomer">رقم العميل التجريبي</label><input id="posCustomer" type="text" inputmode="numeric" data-sapay-numeric="digits" maxlength="10" dir="ltr" autocomplete="off" placeholder="'+posFixture.customerNo+'"><small class="muted">رقم العميل التجريبي: <bdi dir="ltr">'+posFixture.customerNo+'</bdi></small></div>'+
     '<button class="primary" type="submit">إنشاء بيع تجريبي</button></form>'+
     '</div></div><div class="sa-pos-machine-bottom"><span dir="ltr">SApay</span><span class="sa-pos-machine-reader" aria-hidden="true"></span><span>محاكاة</span></div>'+
     '<div id="posTerminalPaper" class="sa-pos-terminal-paper" hidden></div></div>'+
@@ -2429,9 +2445,9 @@ if (state.token) {
   const renderLocation=()=>{const city=selectedSample('demoLocationCity',locationCities);extGet('demoLocationResult').textContent=city?localized(city)+' · '+localized('لا توجد مواقع خدمة موثقة في المعاينة.'):'';};
   extGet('demoLocationCity').addEventListener('change',renderLocation);
   extPage('exchange-rates','أسعار صرف العملات','لا توجد أسعار صرف مباشرة أو معتمدة. احسب مثالًا افتراضيًا بسعر تدخله بنفسك، دون تحويل أموال.',
-    '<form id="demoFxForm"><label for="demoFxAmount">المبلغ بالدولار الافتراضي (USD)</label><input id="demoFxAmount" type="number" inputmode="decimal" min="0.01" max="1000000" step="0.01" required><label for="demoFxRate">السعر الافتراضي (SDG لكل USD)</label><input id="demoFxRate" type="number" inputmode="decimal" min="0.01" max="1000000" step="0.01" required><button class="primary full" type="submit">احسب المثال</button></form><p id="demoFxResult" class="sa-detail" role="status" dir="auto"></p>');
+    '<form id="demoFxForm"><label for="demoFxAmount">المبلغ بالدولار الافتراضي (USD)</label><input id="demoFxAmount" type="text" dir="ltr" inputmode="decimal" data-sapay-numeric="decimal" pattern="[0-9٠-٩۰-۹]+([.٫][0-9٠-٩۰-۹]{1,2})?" maxlength="10" required><label for="demoFxRate">السعر الافتراضي (SDG لكل USD)</label><input id="demoFxRate" type="text" dir="ltr" inputmode="decimal" data-sapay-numeric="decimal" pattern="[0-9٠-٩۰-۹]+([.٫][0-9٠-٩۰-۹]{1,2})?" maxlength="10" required><button class="primary full" type="submit">احسب المثال</button></form><p id="demoFxResult" class="sa-detail" role="status" dir="auto"></p>');
   const fxForm=extGet('demoFxForm');fxForm.addEventListener('input',()=>{extGet('demoFxResult').textContent='';});
-  fxForm.addEventListener('submit',e=>{e.preventDefault();if(!state.token)return;const a=Number(extGet('demoFxAmount').value),r=Number(extGet('demoFxRate').value);if(!fxForm.checkValidity()||!Number.isFinite(a*r)||a<=0||r<=0||a>1e6||r>1e6){extGet('demoFxResult').textContent=localized('أدخل قيمًا افتراضية صحيحة.');return;}extGet('demoFxResult').textContent=localized('ناتج حساب افتراضي، وليس عرض سعر:')+' '+(a*r).toLocaleString('en-US',{maximumFractionDigits:2})+' SDG';});
+  fxForm.addEventListener('submit',e=>{e.preventDefault();if(!state.token)return;const a=Number(extGet('demoFxAmount').value),r=Number(extGet('demoFxRate').value);if(!fxForm.checkValidity()||!Number.isFinite(a*r)||a<0.01||r<0.01||a>1e6||r>1e6){extGet('demoFxResult').textContent=localized('أدخل قيمًا افتراضية صحيحة.');return;}extGet('demoFxResult').textContent=localized('ناتج حساب افتراضي، وليس عرض سعر:')+' '+(a*r).toLocaleString('en-US',{maximumFractionDigits:2})+' SDG';});
   extPage('demo-terms','الشروط والأحكام','إرشادات المعاينة فقط، وليست شروط استخدام قانونية معتمدة.',
     '<ul class="sa-settings-terms"><li>جميع الأرصدة والعمليات تجريبية.</li><li>لا تُدخل أرقام بطاقات أو حسابات أو وثائق حقيقية.</li><li>لا تُنفذ مدفوعات أو تحويلات حقيقية.</li><li>الشروط الرسمية غير منشورة بعد.</li></ul>');
   extPage('about','نبذة عن SApay','محفظة رقمية سودانية في مرحلة النسخة التجريبية.',
@@ -2448,7 +2464,7 @@ if (state.token) {
   const advancedMenu=[['payment-request','طلب الأموال'],['cash-preview','السحب بدون بطاقة'],['saved-billers','الفواتير المفضلة'],['scheduled-payments','جدولة المدفوعات'],['spending-analysis','تحليل الإنفاق والميزانية'],['card-controls','التحكم بالبطاقات'],['service-requests','الاعتراضات والطلبات']];
   adv('advanced-services','خدمات متقدمة','أدوات لإدارة المحفظة التجريبية. لا يوجد تنفيذ مصرفي فعلي.',
     '<div class="account-links">'+advancedMenu.map(([key,label])=>'<button type="button" data-go="'+key+'">'+label+' '+rowIcon+'</button>').join('')+'</div>');
-  const amountControl=id=>'<label for="'+id+'">المبلغ الافتراضي</label><input id="'+id+'" inputmode="numeric" pattern="[1-9][0-9]{0,11}" maxlength="12" required>';
+  const amountControl=id=>'<label for="'+id+'">المبلغ الافتراضي</label><input id="'+id+'" inputmode="numeric" data-sapay-numeric="whole" pattern="[1-9١-٩۱-۹][0-9٠-٩۰-۹]{0,11}" maxlength="12" required>';
   const positive=value=>/^[1-9][0-9]{0,11}$/.test(value);
   const currentOwn=()=>state.token&&!journalPending&&!journalError?state.wallets.filter(w=>w.status==='ACTIVE'&&typeof w.id==='string'):[];
   const sdgOwn=()=>currentOwn().filter(w=>w.currency==='SDG'&&/^\d+$/.test(w.balanceMinor));
@@ -2504,7 +2520,7 @@ if (state.token) {
   advancedGet('advancedScheduleKind').addEventListener('change',()=>populateBiller('advancedSchedule'));
   advancedGet('advancedScheduleForm').addEventListener('submit',e=>{e.preventDefault();const item=chosenBiller('advancedSchedule'),amount=advancedGet('advancedScheduleAmount').value.trim(),date=advancedGet('advancedScheduleDate').value;if(!state.token||!item||!positive(amount)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<posDay(new Date())){field('advancedScheduleStatus','أدخل مبلغًا وتاريخ استحقاق صحيحين.');return;}if(schedules.length>=20){field('advancedScheduleStatus','بلغت الحد التجريبي للقائمة.');return;}if(!schedules.some(x=>x.kind===item.kind&&x.provider===item.provider&&x.amount===amount&&x.date===date))schedules.push({...item,amount,date});renderSchedules();field('advancedScheduleStatus','حُفظ للجلسة فقط.');});
   adv('spending-analysis','تحليل الإنفاق والميزانية','تحليل الفواتير ومبيعات نقطة البيع المسجلة من محافظ SDG. لا يشمل الشحن والتحويلات. الميزانية مؤشر محلي وليست حدًا مصرفيًا.',
-    '<label for="advancedSpendMonth">الشهر</label><input id="advancedSpendMonth" type="month"><form id="advancedBudgetForm"><label for="advancedBudget">ميزانية شهرية (SDG)</label><input id="advancedBudget" inputmode="numeric" pattern="[1-9][0-9]{0,11}" maxlength="12" required><button class="primary full" type="submit">حفظ الميزانية التجريبية</button></form><div id="advancedSpendResult" aria-live="polite"></div>');
+    '<label for="advancedSpendMonth">الشهر</label><input id="advancedSpendMonth" type="month"><form id="advancedBudgetForm"><label for="advancedBudget">ميزانية شهرية (SDG)</label><input id="advancedBudget" inputmode="numeric" data-sapay-numeric="whole" pattern="[1-9١-٩۱-۹][0-9٠-٩۰-۹]{0,11}" maxlength="12" required><button class="primary full" type="submit">حفظ الميزانية التجريبية</button></form><div id="advancedSpendResult" aria-live="polite"></div>');
   function renderSpend(){const box=advancedGet('advancedSpendResult');box.replaceChildren();if(!state.token||journalPending||journalError){field('advancedSpendResult','السجل غير متاح حاليًا.');return;}const monthInput=advancedGet('advancedSpendMonth');if(!monthInput.value)monthInput.value=posDay(new Date()).slice(0,7);const month=monthInput.value;if(!/^\d{4}-\d{2}$/.test(month))return;
     const wallets=state.wallets.filter(w=>w.currency==='SDG');const categories=new Map();let total=0n,partial=false;
     for(const row of journalRows){if(row.status!=='POSTED'||!Number.isFinite(Date.parse(row.createdAt))||posDay(row.createdAt).slice(0,7)!==month)continue;const m=row.metadata||{};if(!['DEMO_BILL','DEMO_POS'].includes(row.type))continue;const w=wallets.find(x=>x.id===m.walletId);if(!w)continue;const movement=walletMovement(row,w);if(movement===null){partial=true;continue;}if(movement>=0n)continue;const key=row.type==='DEMO_POS'?'نقطة البيع التجريبية':demoBillKinds[m.kind]||'فواتير';const n=-movement;categories.set(key,(categories.get(key)||0n)+n);total+=n;}

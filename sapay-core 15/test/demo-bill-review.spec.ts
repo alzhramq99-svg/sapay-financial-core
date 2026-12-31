@@ -138,8 +138,8 @@ async function run(lang:'ar'|'en',native=false){
     submit();
     assert.equal(review.querySelector('button.primary'),null);
     assert.equal(sent.length,2);
-    phone.value='0901236789';
-    submit();
+    phone.value='٠٩٠١٢٣٦٧٨٩';
+    submit('۱۲۵');
     await until(()=>review.querySelector('button.primary'),'missing telecom confirmation');
     assert.doesNotMatch(review.textContent!,/0901236789/);
     review.querySelector<HTMLButtonElement>('button.primary')!.click();
@@ -190,7 +190,7 @@ async function run(lang:'ar'|'en',native=false){
     assert.equal(provider.value,'جامعة الجزيرة');
     assert.equal(D.activeElement,$('simAmount'));
     assert.equal($<HTMLInputElement>('simAmount').value,'');
-    submit();
+    submit('١٢٥');
     await until(()=>review.querySelector('button.primary'),'missing education confirmation');
     const gezira=lang==='en'?/University of Gezira/:/جامعة الجزيرة/;
     assert.match(review.textContent!,gezira);
@@ -287,11 +287,13 @@ async function run(lang:'ar'|'en',native=false){
     transferModal.close=()=>{transferModal.open=false;};
     go('transfers');
     $<HTMLInputElement>('inlineDestination').value=destination;
-    $<HTMLInputElement>('inlineAmount').value='125';
-    $('inlineTransfer').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+    $<HTMLInputElement>('inlineAmount').value=lang==='ar'?'١٢٥':'۱۲۵';
+    D.querySelector<HTMLButtonElement>('#inlineTransfer button[type=submit]')!.click();
+    assert.equal($<HTMLInputElement>('actionAmount').value,'125');
     assert.equal(transferPosts,0);
     $<HTMLInputElement>('transferSenderName').value=demoSender;
-    $('actionForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+    $<HTMLInputElement>('actionAmount').value=lang==='ar'?'۱۲۵':'١٢٥';
+    $('actionSubmit').click();
     await until(()=>dialog.open&&$('totalBalance').textContent!.includes('250'),'named transfer did not complete');
     assert.equal($('receiptSender').textContent,demoSender);
     assert.equal(transferPosts,1);

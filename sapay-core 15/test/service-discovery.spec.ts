@@ -35,8 +35,12 @@ test.each(['ar','en'])('all three service entrances are visible and preserve dem
   expect(($('simWallet') as HTMLSelectElement).disabled).toBe(true);
   expect($('simSelectionStatus').hidden).toBe(false);
   await wait(()=>(lang==='ar'?/معاينة فقط/:/Preview only/).test($('simSelectionStatus').textContent||''));
-  ($('simAmount') as HTMLInputElement).value='125';
-  $('serviceSimulation').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  const localizedAmount=$('simAmount') as HTMLInputElement;
+  localizedAmount.value=lang==='ar'?'١٢٥':'۱۲۵';
+  localizedAmount.dispatchEvent(new w.Event('input',{bubbles:true}));
+  expect(localizedAmount.checkValidity()).toBe(true);
+  expect(localizedAmount.value).toBe('125');
+  click('#serviceSimulation button[type="submit"]');
   expect($('simReview').textContent).toContain('125');
   click('#simReview button.primary');
   expect($('simReview').textContent).toMatch(/DEMO-PREVIEW-/);
