@@ -1337,12 +1337,17 @@ if (state.token) {
   const intro=(eyebrow,title,description)=>'<div class="page-intro"><div class="eyebrow">'+eyebrow+'</div><h2>'+title+'</h2><p>'+description+'</p></div>';
   // Card controls are a browser-session-only UI simulation; no card API or financial operations.
   const demoCardKey='sapay_demo_card_ui_v1';
-  let demoCardState={visa:false,mastercard:false,events:[]};
+  const demoCardDesigns={cyan:'أزرق سماوي',onyx:'أسود ذهبي',emerald:'أخضر زمردي',violet:'بنفسجي',silver:'فضي بلاتيني'};
+  const defaultCardDesigns=()=>({visa:'cyan',mastercard:'onyx'});
+  let demoCardState={visa:false,mastercard:false,events:[],designs:defaultCardDesigns()};
   try {
     const saved=JSON.parse(sessionStorage.getItem(demoCardKey)||'null');
     if(saved && typeof saved==='object'){
       demoCardState.visa=saved.visa===true;
       demoCardState.mastercard=saved.mastercard===true;
+      for(const key of ['visa','mastercard']){
+        if(Object.hasOwn(demoCardDesigns,saved.designs?.[key]))demoCardState.designs[key]=saved.designs[key];
+      }
       demoCardState.events=Array.isArray(saved.events)?saved.events.filter(e=>e&&['visa','mastercard'].includes(e.card)&&['freeze','unfreeze'].includes(e.action)&&typeof e.time==='string').slice(0,12):[];
     }
   } catch { /* Ignore malformed browser-session state. */ }
@@ -1388,7 +1393,11 @@ if (state.token) {
       card.querySelector('[data-card-toggle]').textContent=frozen?'إلغاء قفل النموذج':'قفل النموذج';
       card.querySelector('[data-card-toggle]').setAttribute('aria-pressed',String(frozen));
       card.classList.toggle('is-frozen',frozen);
+      card.querySelector('.sa-card-design').dataset.cardDesign=demoCardState.designs[key];
     });
+    for(const button of pages.cards.querySelectorAll('[data-demo-card-design]')){
+      button.setAttribute('aria-pressed',String(demoCardState.designs[visibleDemoCard]===button.dataset.demoCardDesign));
+    }
     const history=pages.cards.querySelector('#demoCardHistory');
     if(!demoCardState.events.length){
       history.textContent='لا توجد إجراءات قفل أو إلغاء قفل مسجلة.';
@@ -1436,7 +1445,10 @@ if (state.token) {
     </div>
   </article>`;
   pages.cards.innerHTML=screenTitle('تفاصيل البطاقة','home')+'<p class="sa-detail">نماذج للعرض فقط. لا توجد بطاقات صادرة أو وسائل دفع مفعّلة.</p>'+
+    '<label for="previewCardModel">نوع النموذج</label><select id="previewCardModel"><option value="visa">Visa</option><option value="mastercard">Mastercard</option></select>'+
     '<div class="virtual-card-grid" aria-label="نماذج البطاقات">'+Object.keys(cardNames).map(cardTemplate).join('')+'</div>'+
+    '<section class="panel demo-card-customization" aria-labelledby="cardDesignTitle"><h3 id="cardDesignTitle" class="sa-title">اختر تصميم البطاقة</h3><div class="sa-card-design-picker" role="group" aria-label="اختر تصميم البطاقة">'+
+      Object.entries(demoCardDesigns).map(([id,label])=>'<button type="button" data-demo-card-design="'+id+'" aria-pressed="false"><span class="sa-card-miniature" data-card-design="'+id+'" aria-hidden="true"><span>SApay</span><i></i></span><span>'+label+'</span></button>').join('')+'</div></section>'+
     '<section class="panel demo-card-details" id="demoCardDetails" tabindex="-1" hidden aria-labelledby="demoCardDetailsTitle">'+
       '<h3 class="sa-title" id="demoCardDetailsTitle">تفاصيل البطاقة</h3>'+
       '<p id="demoCardUnavailable" class="sa-detail">اسم وأرقام افتراضية غير صالحة للدفع؛ لم تُصدر أي بطاقة حقيقية.</p>'+
@@ -1448,8 +1460,7 @@ if (state.token) {
       '<div><dt>رمز الأمان</dt><dd class="sa-card-masked"><bdi dir="ltr" data-demo-card-value="security" aria-live="polite">•••</bdi>'+
       '<button type="button" class="sa-card-reveal" data-demo-card-reveal="security" aria-pressed="false" aria-label="إظهار رمز الأمان التجريبي" aria-describedby="demoCardUnavailable">'+revealEye+'</button></dd></div>'+
       '<div><dt>تاريخ الانتهاء</dt><dd id="demoCardExpiry" dir="ltr"></dd></div><div><dt>حد البطاقة</dt><dd>غير محدد في المعاينة</dd></div></dl></section>'+
-    '<section class="panel demo-card-history"><h3 class="sa-title">سجل إجراءات المعاينة</h3><div id="demoCardHistory" aria-live="polite"></div><p class="sa-detail">القفل للنموذج فقط ولا يؤثر على الرصيد أو بطاقة حقيقية.</p></section>'+
-    '<label for="previewCardModel">نوع النموذج</label><select id="previewCardModel"><option value="visa">Visa</option><option value="mastercard">Mastercard</option></select>';
+    '<section class="panel demo-card-history"><h3 class="sa-title">سجل إجراءات المعاينة</h3><div id="demoCardHistory" aria-live="polite"></div><p class="sa-detail">القفل للنموذج فقط ولا يؤثر على الرصيد أو بطاقة حقيقية.</p></section>';
   pages.cards.querySelector('#previewCardModel').addEventListener('change',e=>{
     const key=e.currentTarget.value;
     if(!Object.hasOwn(cardNames,key))return;
@@ -1459,6 +1470,15 @@ if (state.token) {
   pages.cards.addEventListener('click',e=>{
     const target=e.target instanceof Element?e.target:e.target?.parentElement;
     if(!target)return;
+    const design=target.closest('[data-demo-card-design]');
+    if(design){
+      const choice=design.dataset.demoCardDesign;
+      if(state.token&&Object.hasOwn(demoCardDesigns,choice)){
+        demoCardState.designs[visibleDemoCard]=choice;
+        persistDemoCards();renderDemoCards();
+      }
+      return;
+    }
     const reveal=target.closest('[data-demo-card-reveal]');
     if(reveal&&selectedDemoCard){
       const field=reveal.dataset.demoCardReveal;
@@ -1490,7 +1510,7 @@ if (state.token) {
   renderDemoCards();
   root.addEventListener('sapay:logout',()=>{
     try { sessionStorage.removeItem(demoCardKey); } catch { /* storage optional */ }
-    demoCardState={visa:false,mastercard:false,events:[]};
+    demoCardState={visa:false,mastercard:false,events:[],designs:defaultCardDesigns()};
     visibleDemoCard='visa'; selectedDemoCard=null;resetDemoCardReveal();
     pages.cards.querySelector('#previewCardModel').value='visa';
     renderDemoCards();renderCardDetails();
@@ -1863,7 +1883,7 @@ if (state.token) {
           if(current()){
             simAmount.value='';
             simPhone.value='';
-            simReview.innerHTML='<h4>إيصال فاتورة تجريبي</h4><p>لم تُرسل أموال إلى أي جهة.</p>'+billReceiptMarkup({...result,phoneSuffix,provider});
+            simReview.innerHTML='<div class="sa-operation-summary"><h4>إيصال فاتورة تجريبي</h4><strong class="sa-summary-amount">'+demoMoney(result.amountMinor)+'</strong><p>'+escapeHtml(provider)+'</p><p class="sa-detail">لم تُرسل أموال إلى أي جهة.</p><details class="sa-operation-more"><summary>عرض تفاصيل الإيصال</summary>'+billReceiptMarkup({...result,phoneSuffix,provider})+'</details></div>';
           }
           if(state.token&&state.session===session){
             const synced=await refreshData(result.journalEntryId);
@@ -1887,7 +1907,7 @@ if (state.token) {
       '<div><dt>الجهة أو الخدمة التجريبية</dt><dd>'+escapeHtml(provider)+'</dd></div>'+
       '<div><dt>المبلغ الافتراضي</dt><dd dir="ltr">'+money(amount)+' SDG</dd></div>'+
       '<div><dt>'+ (localOnly?'الرسوم الرسمية':'الرسوم وسعر الصرف') +'</dt><dd>'+ (localOnly?'غير متاحة في المعاينة':'غير متاحين في المعاينة') +'</dd></div></dl>';
-    simReview.innerHTML=display()+'<p class="sa-detail">لا خصم ولا إرسال إلى أي بنك أو جهة.</p>';
+    simReview.innerHTML='<div class="sa-operation-summary"><h4>مراجعة المحاكاة</h4><strong class="sa-summary-amount">'+demoMoney(amount)+'</strong><p>'+escapeHtml(provider)+'</p><p class="sa-detail">لا خصم ولا إرسال إلى أي بنك أو جهة.</p><details class="sa-operation-more"><summary>عرض تفاصيل العملية</summary>'+display()+'</details></div>';
     const confirm=document.createElement('button');confirm.type='button';confirm.className='primary';confirm.textContent='تأكيد المعاينة';
     const cancel=document.createElement('button');cancel.type='button';cancel.className='outline-btn';cancel.textContent='إلغاء';
     cancel.addEventListener('click',()=>{if(current())clearBillDraft();},{once:true});
@@ -1895,9 +1915,10 @@ if (state.token) {
       if(!current()||!confirm.isConnected||confirm.disabled)return;
       confirm.disabled=cancel.disabled=true;
       const ref='DEMO-PREVIEW-'+crypto.randomUUID();
-      simReview.innerHTML='<h4>ملخص معاينة محلية</h4>'+display()+
-        '<p>اكتملت المعاينة المحلية. لم تُنفذ معاملة مالية.</p><p>معرّف المعاينة فقط</p><bdi class="sa-statement-ref" dir="ltr">'+escapeHtml(ref)+'</bdi>'+
-        '<p class="sa-detail">هذا ليس إيصال تحويل ولا يظهر في سجل المعاملات.</p>';
+      simReview.innerHTML='<div class="sa-operation-summary"><h4>اكتملت المحاكاة</h4><strong class="sa-summary-amount">'+demoMoney(amount)+'</strong><p>'+escapeHtml(provider)+'</p>'+
+        '<p class="sa-detail">لم تُنفذ معاملة مالية.</p><details class="sa-operation-more"><summary>عرض تفاصيل العملية</summary>'+display()+
+        '<p>معرّف المعاينة فقط</p><bdi class="sa-statement-ref" dir="ltr">'+escapeHtml(ref)+'</bdi>'+
+        '<p class="sa-detail">هذا ليس إيصال تحويل ولا يظهر في سجل المعاملات.</p></details></div>';
     },{once:true});
     simReview.append(confirm,cancel);
     confirm.scrollIntoView?.({block:'nearest',inline:'nearest'});

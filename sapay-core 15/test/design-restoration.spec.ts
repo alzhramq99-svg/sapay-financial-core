@@ -55,6 +55,16 @@ w.fetch=async(url:string,opt:{method?:string}={})=>{
   assert.equal(d.querySelector('[data-demo-card=mastercard] .sa-card-design-master')!==null,true);
   const visa=d.querySelector('[data-demo-card=visa]');
   assert.equal(visa.querySelector('.sa-card-design-holder').textContent,'AHMED MOHAMED');
+  const designButtons=[...d.querySelectorAll('[data-demo-card-design]')] as HTMLButtonElement[];
+  assert.equal(designButtons.length,5);
+  for(const button of designButtons){
+    button.click();
+    assert.equal(visa.querySelector('.sa-card-design').dataset.cardDesign,button.dataset.demoCardDesign);
+    assert.equal(button.getAttribute('aria-pressed'),'true');
+    assert.equal(visa.querySelector('.sa-card-design-mask').textContent,'•••• •••• •••• 4587');
+  }
+  assert.equal(JSON.parse(w.sessionStorage.getItem('sapay_demo_card_ui_v1')).designs.visa,'silver');
+
   visa.querySelector('[data-card-details]').click();
   const numberButton=d.querySelector('[data-demo-card-reveal=number]');
   const securityButton=d.querySelector('[data-demo-card-reveal=security]');
@@ -77,6 +87,11 @@ w.fetch=async(url:string,opt:{method?:string}={})=>{
   const picker=$('previewCardModel');picker.value='mastercard';picker.dispatchEvent(new w.Event('change',{bubbles:true}));
   assert.equal(d.querySelector('[data-demo-card=mastercard]').hidden,false);
   assert.equal(visa.hidden,true);
+  assert.equal(d.querySelector('[data-demo-card=mastercard] .sa-card-design').dataset.cardDesign,'onyx');
+  d.querySelector('[data-demo-card-design=emerald]').click();
+  assert.equal(d.querySelector('[data-demo-card=mastercard] .sa-card-design').dataset.cardDesign,'emerald');
+  assert.equal(visa.querySelector('.sa-card-design').dataset.cardDesign,'silver');
+
   assert.equal(numberValue.textContent,'•••• •••• •••• 7788');
   assert.equal(numberButton.getAttribute('aria-pressed'),'false');
   assert.equal($('demoCardExpiry').textContent,'09/29');

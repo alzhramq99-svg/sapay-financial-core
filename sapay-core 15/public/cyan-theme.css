@@ -503,3 +503,25 @@ html[data-sapay-cyan] .directory-action-arrow{font-size:24px;line-height:1;color
 html[data-sapay-cyan][dir="ltr"] .directory-action-arrow{transform:rotate(180deg)}
 html[data-sapay-cyan] .directory-action em{margin-inline-start:0}
 html[data-sapay-cyan] .sa-simulation{scroll-margin-top:82px}
+
+/* Independent card skins: a cosmetic session preference, never a payment credential. */
+html[data-sapay-cyan] [data-card-design="cyan"]{--skin-edge:#4ce7ff;--skin-ink:#f1f7ff;--skin-accent:#8cefff;--skin-bg:radial-gradient(ellipse at 15% 0%,#098dcf70,transparent 60%),linear-gradient(145deg,#07529a,#062855 55%,#032145)}
+html[data-sapay-cyan] [data-card-design="onyx"]{--skin-edge:#d7b96a;--skin-ink:#fff3d0;--skin-accent:#e8ca79;--skin-bg:linear-gradient(118deg,transparent 47%,#c8a65740 47.4%,transparent 48%,transparent 56%,#c8a65733 56.4%,transparent 57%),linear-gradient(140deg,#3a352d,#17191d 53%,#08090c)}
+html[data-sapay-cyan] [data-card-design="emerald"]{--skin-edge:#5bd7ac;--skin-ink:#f0fff9;--skin-accent:#a7f3d6;--skin-bg:repeating-linear-gradient(135deg,#5fe0b50a 0 2px,transparent 2px 17px),radial-gradient(ellipse at 100% 0%,#177b68,#0d463d 50%,#062c28)}
+html[data-sapay-cyan] [data-card-design="violet"]{--skin-edge:#c0a8ff;--skin-ink:#fbf5ff;--skin-accent:#e4d5ff;--skin-bg:radial-gradient(ellipse at 92% 12%,#bc86ed66,transparent 48%),radial-gradient(ellipse at 0% 90%,#e262a640,transparent 42%),linear-gradient(125deg,#44236f,#211743 61%,#190d32)}
+html[data-sapay-cyan] [data-card-design="silver"]{--skin-edge:#e4eff8;--skin-ink:#16283a;--skin-accent:#203c57;--skin-bg:repeating-linear-gradient(0deg,#ffffff44 0 1px,#9baec017 1px 3px),linear-gradient(115deg,#e7f0f7,#b1c2d0 41%,#f4f8fc 66%,#c3d2df)}
+html[data-sapay-handoff][data-sapay-cyan] [data-view="cards"] .sa-card-design[data-card-design]{border-color:var(--skin-edge);background:var(--skin-bg)}
+html[data-sapay-handoff][data-sapay-cyan] .sa-card-design[data-card-design] .sa-payment-face{--card-face-ink:var(--skin-ink);--card-face-edge:var(--skin-edge);--card-face-accent:var(--skin-accent);--card-face-line:transparent;background:var(--skin-bg)!important;color:var(--skin-ink)}
+html[data-sapay-cyan] .sa-card-design[data-card-design="onyx"] .sa-card-design-chip{background:linear-gradient(135deg,#f9e6ad,#b6954f,#fae9b8);color:#6a502a;border-color:#a78545}
+html[data-sapay-cyan] .sa-card-design-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+html[data-sapay-cyan] .sa-card-design-picker button{display:grid;gap:6px;justify-items:stretch;text-align:center;min-width:0;padding:8px 8px 9px;min-height:76px;border:1px solid var(--sa-card-border);border-radius:12px;background:#0d233a;color:var(--sa-text);cursor:pointer;font-size:12px}
+html[data-sapay-cyan] .sa-card-design-picker button[aria-pressed="true"]{outline:2px solid #32d9ff;outline-offset:2px;background:#123852}
+html[data-sapay-cyan] .sa-card-miniature{aspect-ratio:1.586/1;width:100%;max-width:160px;margin-inline:auto;position:relative;box-sizing:border-box;border-radius:7px;border:1px solid var(--skin-edge);background:var(--skin-bg);color:var(--skin-ink);display:flex;justify-content:space-between;align-items:flex-start;direction:ltr;padding:8px;text-align:left;font-weight:750;font-size:11px}
+html[data-sapay-cyan] .sa-card-miniature i{display:block;border:1px solid var(--skin-edge);width:14px;height:11px;align-self:flex-end;border-radius:2px;background:linear-gradient(135deg,#e0e7ef,#a9b8c6,#e7e8ee)}
+html[data-sapay-cyan] .sa-operation-summary{display:grid;gap:5px;padding:12px;margin:12px 0;background:var(--sa-card);border:1px solid var(--sa-card-border);border-radius:14px}
+html[data-sapay-cyan] .sa-operation-summary :is(h4,p){margin:0}
+html[data-sapay-cyan] .sa-summary-amount{font-size:clamp(20px,6vw,28px);color:#8de7ff;line-height:1.2}
+html[data-sapay-cyan] .sa-operation-more{margin-top:4px}
+html[data-sapay-cyan] .sa-operation-more summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 2px;font-size:13px;color:#8de7ff}
+
+html[data-sapay-cyan] .demo-card-customization{padding:12px}

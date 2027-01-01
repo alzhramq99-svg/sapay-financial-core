@@ -116,6 +116,10 @@ async function run(lang:'ar'|'en',native=false){
     assert.deepEqual(sent,[sent[0],sent[0]]);assert.equal(journal.length,1);assert.equal(balance,875n);
     assert.match(review.textContent!,lang==='en'?/Demo bill receipt/:/إيصال فاتورة تجريبي/);
     assert.match(review.textContent!,/14\/12\/2026 06:00 \(UTC\+02\)/);
+    const compact=review.querySelector<HTMLDetailsElement>('.sa-operation-more')!;
+    assert.equal(compact.open,false);assert.ok(compact.textContent!.includes('QA-BILL-125'));
+    compact.querySelector('summary')!.click();assert.equal(compact.open,true);
+
     assert.match(review.textContent!,lang==='en'?/Demo electricity bill/:/فاتورة كهرباء تجريبية/);
     go('history');
     await until(()=>$('history').textContent!.includes('125'),'missing payment in history');
@@ -130,6 +134,10 @@ async function run(lang:'ar'|'en',native=false){
     await until(()=>review.querySelector<HTMLButtonElement>('button.primary')!,'missing preview button');
     review.querySelector<HTMLButtonElement>('button.primary')!.click();
     assert.match(review.textContent!,/DEMO-PREVIEW-/);assert.equal(sent.length,2);
+    const localMore=review.querySelector<HTMLDetailsElement>('.sa-operation-more')!;
+    assert.equal(localMore.open,false);assert.match(localMore.textContent!,/DEMO-PREVIEW-/);
+    localMore.querySelector('summary')!.click();assert.equal(localMore.open,true);
+
     assert.equal(balance,875n);assert.equal(transferPosts,0);assert.equal(journal.length,1);
     assert.equal(errors.length,0,errors.map(e=>e.message).join('\n'));
     go('services');D.querySelector<HTMLElement>('[data-bill="telecom"]')!.click();
