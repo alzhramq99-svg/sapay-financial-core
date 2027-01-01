@@ -495,3 +495,11 @@ html[data-sapay-cyan] .sa-wallet-full-id{margin-block:8px}
 html[data-sapay-cyan] .sa-wallet-full-id summary{padding-block:8px;color:#65E8FF;cursor:pointer}
 html[data-sapay-cyan] .sa-wallet-full-id input,html[data-sapay-cyan] #receiptShareText{width:100%;max-width:100%;min-width:0;font-size:16px;user-select:text;-webkit-user-select:text}
 html[data-sapay-cyan] #receiptShareText{display:block;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid #345B76;border-radius:12px;color:var(--text,#fff);background:#102C48}
+
+/* Directory entries are actionable throughout the demo, not status badges. */
+html[data-sapay-cyan] button.directory-action{width:100%;text-align:start;cursor:pointer;color:var(--sa-text);border:1px solid var(--sa-card-border);min-height:48px}
+html[data-sapay-cyan] button.directory-action:is(:focus-visible,[aria-pressed="true"]){outline:2px solid var(--sa-accent,#32d9ff);outline-offset:2px}
+html[data-sapay-cyan] .directory-action-arrow{font-size:24px;line-height:1;color:var(--sa-accent,#32d9ff)}
+html[data-sapay-cyan][dir="ltr"] .directory-action-arrow{transform:rotate(180deg)}
+html[data-sapay-cyan] .directory-action em{margin-inline-start:0}
+html[data-sapay-cyan] .sa-simulation{scroll-margin-top:82px}

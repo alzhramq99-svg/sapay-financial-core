@@ -64,6 +64,43 @@ test.each(['ar','en'])('all three service entrances are visible and preserve dem
   click('[data-view="government"] [data-govt="passports"]');active('government-detail');
   expect(($('simProvider') as HTMLSelectElement).value).toBe('الجوازات');
   expect(d.querySelector<HTMLDetailsElement>('[data-view="government-detail"] details')!.open).toBe(true);
+  const govtDirectory=d.querySelector('[data-directory="government"]')!;
+  const govButtons=[...govtDirectory.querySelectorAll<HTMLButtonElement>('button[data-directory-provider]')];
+  expect(govButtons).toHaveLength(6);
+  for(const button of govButtons){
+    button.click();
+    const provider=button.dataset.directoryProvider!;
+    expect(($('simProvider') as HTMLSelectElement).value).toBe(provider);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect($('simTitle').textContent).toBeTruthy();
+    const local=['الأراضي والتسجيلات','المحليات والولايات'].includes(provider);
+    expect(($('simWallet') as HTMLSelectElement).disabled).toBe(local);
+    if(local){
+      ($('simAmount') as HTMLInputElement).value='125';
+      click('#serviceSimulation button[type="submit"]');
+      expect($('simReview').textContent).toContain('125');
+      click('#simReview button.primary');
+      expect($('simReview').textContent).toMatch(/DEMO-PREVIEW-/);
+      expect(posts).toBe(0);
+    }
+  }
+  home();click('[data-view="home"] .sa-home-services [data-go="services"]');
+  for(const kind of ['telecom','internet']){
+    if(kind==='internet'){home();click('[data-view="home"] .sa-home-services [data-go="services"]');}
+    click('[data-view="services"] [data-bill="'+kind+'"]');active('bill-detail');
+    const panel=d.querySelector('[data-directory="telecom"]')!;
+    const buttons=[...panel.querySelectorAll<HTMLButtonElement>('button[data-directory-provider]')];
+    expect(buttons).toHaveLength(4);
+    for(const b of buttons){
+      b.click();
+      expect(($('simProvider') as HTMLSelectElement).value).toBe(b.dataset.directoryProvider);
+      expect(($('simType') as HTMLSelectElement).value).toBe(kind);
+      expect(b.getAttribute('aria-pressed')).toBe('true');
+    }
+  }
+  click('.app-nav [data-page="cards"]');active('cards');
+  expect(d.querySelector('.sa-card-design-type')).toBeNull();
+  expect(d.querySelector('.cyan-demo-banner')!.textContent).toBeTruthy();
   home();click('[data-view="home"] .sa-home-services [data-cyan-bank]');active('transfers');
   const banks=d.querySelector<HTMLDetailsElement>('[data-view="transfers"] .sa-ref-directory')!;
   expect(banks.hidden).toBe(false);expect(banks.open).toBe(true);
