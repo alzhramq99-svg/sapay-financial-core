@@ -536,6 +536,7 @@ const english = Object.freeze({
   "بيانات سجل العمليات غير متاحة.": "Transaction history is unavailable.",
   "إيصال SApay التجريبي": "SApay demo receipt",
   "تم نسخ الإيصال.": "Receipt copied.",
+  "انسخ نص الإيصال يدويًا": "Copy the receipt text manually",
   "المشاركة غير متاحة على هذا الجهاز.": "Sharing is unavailable on this device.",
   "تعذّرت مشاركة الإيصال.": "Could not share the receipt.",
   "تم إنشاء المحفظة.": "Wallet created.",

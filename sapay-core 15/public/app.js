@@ -325,6 +325,7 @@ function logout(show = true) {
   if($('journalReceiptDetails'))$('journalReceiptDetails').replaceChildren();
   if($('journalReceiptPaper'))$('journalReceiptPaper').replaceChildren();
   $('shareReceiptBtn').disabled = false;
+  clearReceiptShareFallback();
   $('transferPaper').open=false;
   clearPosWebA4();
   for (const id of ['receiptAmount','receiptSource','receiptSender','receiptDestination','receiptReference','receiptDate','receiptMessage','transferPaperAmount','transferPaperSource','transferPaperSender','transferPaperDestination','transferPaperReference','transferPaperDate','transferPrintStatus']) $(id).textContent = '';
@@ -423,11 +424,26 @@ function renderWallets() {
     <div class="wallet-head"><span class="currency-icon">${escapeHtml(w.currency.slice(0,2))}</span><span class="wallet-currency">${escapeHtml(w.currency)} · محفظة تجريبية</span></div>
     <div class="wallet-balance"><bdi dir="ltr">${money(w.balanceMinor)} <small>${escapeHtml(w.currency)}</small></bdi></div>
     <div class="wallet-id"><bdi dir="ltr" class="wallet-id-value" title="${escapeHtml(w.id)}">ID: …${escapeHtml(w.id.slice(-6))}</bdi> <button type="button" class="outline-btn" data-copy-wallet="${escapeHtml(w.id)}">نسخ المعرّف</button></div>
+    <details class="sa-wallet-full-id"><summary>عرض المعرّف الكامل</summary><input type="text" dir="ltr" readonly data-i18n-raw aria-label="معرّف المحفظة" value="${escapeHtml(w.id)}"></details><p class="sa-detail wallet-copy-status" role="status" hidden></p>
     <div class="wallet-actions"><button class="outline-btn" data-credit="${escapeHtml(w.id)}">شحن تجريبي</button><button class="outline-btn" data-send="${escapeHtml(w.id)}">تحويل تجريبي</button></div>
   </article>`).join('');
   root.querySelectorAll('[data-copy-wallet]').forEach(btn => btn.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(btn.dataset.copyWallet); toast('تم نسخ معرّف المحفظة.'); }
-    catch { window.prompt('انسخ معرّف المحفظة:', btn.dataset.copyWallet); }
+    const card=btn.closest('.wallet-card'),session=state.session;
+    if(!state.token||!card)return;
+    const status=card.querySelector('.wallet-copy-status'),details=card.querySelector('.sa-wallet-full-id'),field=details.querySelector('input');
+    const current=()=>state.token&&state.session===session&&btn.isConnected;
+    try {
+      if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(btn.dataset.copyWallet);
+      if(current()){status.hidden=false;status.textContent=localized('تم نسخ معرّف المحفظة.');}
+    } catch {
+      if(!current())return;
+      // Embedded iPhone browsers can deny both clipboard and window.prompt.
+      // Reveal a real, selectable input instead of relying on a blocked popup.
+      details.open=true;status.hidden=false;
+      status.textContent=localized('تعذّر النسخ. يمكنك تحديد المعرّف ونسخه.');
+      field.focus();field.select();
+    }
   }));
   root.querySelectorAll('[data-credit]').forEach(btn => btn.addEventListener('click', () => openAction('credit', btn.dataset.credit)));
   root.querySelectorAll('[data-send]').forEach(btn => btn.addEventListener('click', () => openAction('transfer', btn.dataset.send)));
@@ -813,6 +829,7 @@ function openTransferReceipt(model) {
   $('transferPrintStatus').textContent='';
   paintTransferReceiptTime();
   $('receiptMessage').textContent='';
+  clearReceiptShareFallback();
   if(!$('receiptDialog').open)$('receiptDialog').showModal();
 }
 function showReceipt(result,destination,source) {
@@ -842,18 +859,42 @@ $('transferPrint').addEventListener('click',()=>{
   ]},button,status,current);
 });
 document.addEventListener('sapay:language',()=>{if(receipt&&$('receiptDialog').open)paintTransferReceiptTime();});
+function clearReceiptShareFallback(){
+  $('receiptShareFallback').hidden=true;
+  $('receiptShareText').value='';
+}
+// These close controls are explicit buttons, not form submissions (embedded
+// preview restrictions should never prevent a user from closing a dialog).
+for(const id of ['walletDialog','actionDialog','receiptDialog']){
+  const dialog=$(id),close=dialog.querySelector('.dialog-head .close-btn');
+  close.type='button';
+  close.addEventListener('click',()=>{if(dialog.open)dialog.close();});
+}
+$('receiptDialog').addEventListener('close',clearReceiptShareFallback);
 $('shareReceiptBtn').addEventListener('click', async () => {
-  if (!receipt) return;
-  const current=receipt;
+  if (!receipt || !state.token) return;
+  const current=receipt,session=state.session;
   const text=['SApay | '+localized('إيصال SApay التجريبي'),localized('المبلغ:')+' '+current.amount,localized('محفظة المستلم:')+' '+current.destination,localized('المرجع:')+' '+current.reference,localized('لا توجد أموال حقيقية.')].join('\n');
   const button=$('shareReceiptBtn'); button.disabled=true;
-  const report = (message)=>{ if (receipt===current && $('receiptDialog').open) $('receiptMessage').textContent=message; };
+  clearReceiptShareFallback();
+  const active=()=>state.token&&state.session===session&&receipt===current&&$('receiptDialog').open;
+  const report=(message)=>{if(active())$('receiptMessage').textContent=localized(message);};
   try {
-    if (navigator.share) await navigator.share({title:localized('إيصال SApay التجريبي'),text});
-    else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); report('تم نسخ الإيصال.'); }
-    else report('المشاركة غير متاحة على هذا الجهاز.');
-  } catch(error) { if (error.name!=='AbortError') report('تعذّرت مشاركة الإيصال.'); }
-  finally { button.disabled=false; }
+    if (navigator.share) {
+      try{await navigator.share({title:localized('إيصال SApay التجريبي'),text});return;}
+      catch(error){if(error.name==='AbortError')return;}
+    }
+    if(!active())return;
+    if(navigator.clipboard?.writeText){
+      try{await navigator.clipboard.writeText(text);report('تم نسخ الإيصال.');return;}catch{}
+    }
+    if(active()){
+      $('receiptShareText').value=text;
+      $('receiptShareFallback').hidden=false;
+      report('المشاركة غير متاحة على هذا الجهاز.');
+      $('receiptShareText').focus();$('receiptShareText').select();
+    }
+  }finally{button.disabled=false;}
 });
 // Wallet creation currently has no server idempotency contract. Serialize
 // the request and reconcile the owned wallet list after an uncertain response;

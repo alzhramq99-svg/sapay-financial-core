@@ -15,12 +15,12 @@
   <title>SApay | محفظتك الرقمية التجريبية</title>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/handoff-theme.css?v=19">
-  <link rel="stylesheet" href="/cyan-theme.css?v=39">
+  <link rel="stylesheet" href="/cyan-theme.css?v=41">
   <script src="/runtime-config.js"></script>
   <script src="/biometric-bridge.js"></script>
-  <script src="/handoff-locale.js?v=39" defer></script>
+  <script src="/handoff-locale.js?v=41" defer></script>
   <script src="/pos-qrcode.js" defer></script>
-  <script src="/app.js?v=40" defer></script>
+  <script src="/app.js?v=41" defer></script>
   <script src="/sw-register.js" defer></script>
 </head>
 <body>
@@ -93,12 +93,12 @@
   </main>
 
   <dialog id="walletDialog" class="dialog">
-    <form method="dialog" class="dialog-head"><h2>إنشاء محفظة جديدة</h2><button class="close-btn" aria-label="إغلاق">×</button></form>
+    <form method="dialog" class="dialog-head"><h2>إنشاء محفظة جديدة</h2><button type="button" class="close-btn" aria-label="إغلاق">×</button></form>
     <form id="walletForm"><label for="currency">العملة</label><select id="currency"><option value="SDG">الجنيه السوداني (SDG)</option><option value="USD">الدولار الأمريكي (USD)</option></select><p class="muted small">إنشاء محفظة تجريبية مرتبطة بحسابك.</p><button class="primary full" id="walletCreateSubmit" type="submit">إنشاء المحفظة</button><p id="walletMessage" class="form-message"></p></form>
   </dialog>
 
   <dialog id="actionDialog" class="dialog">
-    <form method="dialog" class="dialog-head sa-dialog-header"><span class="sa-logo"><img src="/icons/sapay-compact.png" width="32" height="32" alt=""></span><h2 id="actionTitle">عملية تجريبية</h2><button class="close-btn" aria-label="إغلاق">×</button></form>
+    <form method="dialog" class="dialog-head sa-dialog-header"><span class="sa-logo"><img src="/icons/sapay-compact.png" width="32" height="32" alt=""></span><h2 id="actionTitle">عملية تجريبية</h2><button type="button" class="close-btn" aria-label="إغلاق">×</button></form>
     <form id="actionForm">
       <input id="actionType" type="hidden">
       <dl id="transferReviewSummary" class="sa-card sa-reference-details" hidden>
@@ -115,7 +115,7 @@
     </form>
   </dialog>
   <dialog id="receiptDialog" class="dialog sa-receipt" aria-labelledby="receiptTitle">
-    <form method="dialog" class="dialog-head sa-dialog-header"><span class="sa-logo"><img src="/icons/sapay-compact.png" width="32" height="32" alt=""></span><h2 id="receiptTitle">تم التحويل التجريبي</h2><button class="close-btn" aria-label="إغلاق">×</button></form>
+    <form method="dialog" class="dialog-head sa-dialog-header"><span class="sa-logo"><img src="/icons/sapay-compact.png" width="32" height="32" alt=""></span><h2 id="receiptTitle">تم التحويل التجريبي</h2><button type="button" class="close-btn" aria-label="إغلاق">×</button></form>
     <span class="sa-receipt-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 4 4L19 6"/></svg></span>
     <output id="receiptAmount" class="sa-balance sa-receipt-amount" dir="ltr">—</output>
     <p class="muted small">إيصال تجريبي فقط؛ لم تُرسل أموال حقيقية.</p>
@@ -149,6 +149,7 @@
       <button id="receiptHome" class="outline-btn" type="button">العودة للرئيسية</button>
     </div>
     <p id="receiptMessage" class="form-message" role="status"></p>
+    <div id="receiptShareFallback" hidden><label for="receiptShareText">انسخ نص الإيصال يدويًا</label><textarea id="receiptShareText" rows="6" readonly dir="auto" data-i18n-raw></textarea></div>
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>

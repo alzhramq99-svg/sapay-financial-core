@@ -489,3 +489,9 @@ html[data-sapay-cyan] :is(button:not(:disabled),summary,a){touch-action:manipula
 html[data-sapay-cyan] :is(#simReview button,[data-action-feedback]){scroll-margin-block:56px calc(86px + env(safe-area-inset-bottom,0px))}
 html[data-sapay-cyan] [data-action-feedback]:not(:empty){padding:10px;background:#123A58;border-radius:8px;color:#E0F7FF}
 html[data-sapay-cyan] [data-action-feedback]:empty{display:none}
+
+/* Keep copy fallbacks usable inside mobile browsers with blocked clipboard APIs. */
+html[data-sapay-cyan] .sa-wallet-full-id{margin-block:8px}
+html[data-sapay-cyan] .sa-wallet-full-id summary{padding-block:8px;color:#65E8FF;cursor:pointer}
+html[data-sapay-cyan] .sa-wallet-full-id input,html[data-sapay-cyan] #receiptShareText{width:100%;max-width:100%;min-width:0;font-size:16px;user-select:text;-webkit-user-select:text}
+html[data-sapay-cyan] #receiptShareText{display:block;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid #345B76;border-radius:12px;color:var(--text,#fff);background:#102C48}
