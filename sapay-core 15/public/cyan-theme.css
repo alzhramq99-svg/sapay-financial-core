@@ -525,3 +525,11 @@ html[data-sapay-cyan] .sa-operation-more{margin-top:4px}
 html[data-sapay-cyan] .sa-operation-more summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 2px;font-size:13px;color:#8de7ff}
 
 html[data-sapay-cyan] .demo-card-customization{padding:12px}
+
+html[data-sapay-cyan] .sa-transfer-tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+html[data-sapay-cyan] .sa-transfer-tabs button{font-size:12px;padding:9px 4px;min-height:48px;white-space:normal}
+html[data-sapay-cyan] .sa-intl-tracking{display:grid;gap:8px;margin-top:18px}
+html[data-sapay-cyan] .sa-intl-tracking h4{margin:0}
+html[data-sapay-cyan] .sa-intl-tracking button{text-align:start;min-height:44px;overflow-wrap:anywhere}
+html[data-sapay-cyan] .sa-intl-steps{padding-inline-start:20px;margin:6px 0;line-height:1.8;color:var(--sa-text)}
+html[data-sapay-cyan] #intlReview button{scroll-margin-block-end:96px}

@@ -1516,13 +1516,13 @@ if (state.token) {
     renderDemoCards();renderCardDetails();
   });
   pages.transfers.innerHTML=screenTitle('تحويل الأموال','home')+
-    '<div class="sa-transfer-tabs" role="group" aria-label="نوع التحويل"><button type="button" data-transfer-mode="internal" aria-pressed="true">إلى حساب داخلي</button><button type="button" data-transfer-mode="external" aria-pressed="false">مصرفي ودولي تجريبي</button></div>'+
+    '<div class="sa-transfer-tabs" role="group" aria-label="نوع التحويل"><button type="button" data-transfer-mode="internal" aria-pressed="true">إلى حساب داخلي</button><button type="button" data-transfer-mode="external" aria-pressed="false">تحويل مصرفي</button><button type="button" data-transfer-mode="international" aria-pressed="false">تحويل دولي</button></div>'+
     '<form id="inlineTransfer" class="sa-transfer-form"><label for="inlineSource">محفظة المصدر</label><select id="inlineSource" required></select>'+
     '<label for="inlineOwnDestination">إلى محفظة من محافظي (اختياري)</label><select id="inlineOwnDestination"><option value="">أدخل معرّف مستلم آخر</option></select><label for="inlineDestination">معرّف محفظة المستلم</label><input id="inlineDestination" dir="ltr" required autocomplete="off" spellcheck="false">'+
     '<label for="inlineAmount">المبلغ</label><input id="inlineAmount" dir="ltr" inputmode="numeric" data-sapay-numeric="whole" pattern="[1-9١-٩۱-۹][0-9٠-٩۰-۹]*" required>'+
     '<div class="sa-quick-amounts" role="group" aria-label="مبالغ سريعة">'+[1000,2000,5000,10000].map(amount=>'<button type="button" data-quick-amount="'+amount+'">'+money(amount)+'</button>').join('')+'</div>'+
     '<button class="primary" type="submit">متابعة</button><p class="sa-detail sa-test-caption">تحويل تجريبي فقط. لا توجد أموال حقيقية.</p><p id="inlineTransferMessage" role="status" hidden></p></form>'+
-    '<div id="externalTransferSlot" hidden></div>';
+    '<div id="externalTransferSlot" hidden></div><div id="internationalTransferSlot" hidden></div>';
   // pages.transfers is not attached to the document yet at this point in
   // setup (that happens later, in the `root.append(pages[key])` loop below),
   // so document.getElementById('inlineTransfer') etc. would return null here
@@ -1782,11 +1782,117 @@ if (state.token) {
     governmentDetail.querySelector('details').open=key==='government';
     bankDetails.hidden=key!=='bank' || externalSlot.hidden; bankDetails.open=!bankDetails.hidden;
   }
+  // Synthetic international remittance training: no provider API, no real bank
+  // details, no wallet balance changes, and no claim of actual corridor availability.
+  const intlSlot=pages.transfers.querySelector('#internationalTransferSlot');
+  const intlRoutes=Object.freeze({
+    EG:{name:'مصر',currency:'EGP',rate:15},SA:{name:'السعودية',currency:'SAR',rate:4},
+    AE:{name:'الإمارات',currency:'AED',rate:4},QA:{name:'قطر',currency:'QAR',rate:4},
+    US:{name:'الولايات المتحدة',currency:'USD',rate:1},GB:{name:'المملكة المتحدة',currency:'GBP',rate:1},
+    DE:{name:'ألمانيا',currency:'EUR',rate:1},TR:{name:'تركيا',currency:'TRY',rate:10}
+  });
+  intlSlot.innerHTML='<section class="directory-panel sa-simulation"><h3 class="sa-title">التحويل الدولي التجريبي</h3>'+
+    '<p class="sa-detail">هذه أمثلة تعليمية فقط. الأسعار افتراضية وليست أسعار السوق. لا خصم أو إرسال أو ربط دولي.</p>'+
+    '<form id="internationalDemoForm" class="sa-transfer-form">'+
+    '<label for="intlDirection">اتجاه التحويل</label><select id="intlDirection"><option value="out">إرسال من السودان</option><option value="in">استقبال في السودان</option></select>'+
+    '<label for="intlCountry" id="intlCountryLabel">بلد المستفيد</label><select id="intlCountry" required></select>'+
+    '<label for="intlCurrency" id="intlCurrencyLabel">عملة الاستلام</label><select id="intlCurrency" required></select>'+
+    '<label for="intlMethod">طريقة الاستلام التجريبية</label><select id="intlMethod"><option value="bank">حساب مصرفي تجريبي</option><option value="wallet">محفظة رقمية تجريبية</option></select>'+
+    '<label for="intlRecipient">المستفيد التجريبي</label><select id="intlRecipient"><option value="a">أحمد محمد — مستفيد تجريبي 01</option><option value="b">سارة علي — مستفيد تجريبي 02</option></select>'+
+    '<p id="intlRecipientHint" class="sa-detail"></p>'+
+    '<label for="intlPurpose">غرض التحويل</label><select id="intlPurpose"><option value="family">دعم الأسرة</option><option value="education">التعليم</option><option value="personal">شخصي</option></select>'+
+    '<label for="intlAmount" id="intlAmountLabel">إجمالي المبلغ الافتراضي (SDG)</label><input id="intlAmount" dir="ltr" inputmode="numeric" data-sapay-numeric="whole" pattern="[1-9١-٩۱-۹][0-9٠-٩۰-۹]{0,11}" maxlength="12" required>'+
+    '<button type="submit" class="primary">مراجعة سعر التحويل الافتراضي</button></form>'+
+    '<div id="intlReview" aria-live="polite"></div><section id="intlTracking" class="sa-intl-tracking" aria-label="متابعة التحويلات التجريبية"></section></section>';
+  const intlField=id=>intlSlot.querySelector('#'+id), intlForm=intlField('internationalDemoForm'),intlCountry=intlField('intlCountry'),
+    intlDirection=intlField('intlDirection'),intlMethod=intlField('intlMethod'),intlRecipient=intlField('intlRecipient'),intlPurpose=intlField('intlPurpose'),
+    intlAmount=intlField('intlAmount'),intlReview=intlField('intlReview'),intlTracking=intlField('intlTracking');
+  intlCountry.replaceChildren(...Object.entries(intlRoutes).map(([code,r])=>new Option(r.name,code)));
+  intlCountry.value='AE';
+  const intlMethods={bank:'حساب مصرفي تجريبي',wallet:'محفظة رقمية تجريبية'},intlRecipients={a:'أحمد محمد — مستفيد تجريبي 01',b:'سارة علي — مستفيد تجريبي 02'},intlPurposes={family:'دعم الأسرة',education:'التعليم',personal:'شخصي'};
+  let intlDraft=0,intlRows=[];
+  const clearIntlDraft=()=>{intlDraft++;intlReview.replaceChildren();};
+  function syncIntlFields(){
+    const r=intlRoutes[intlCountry.value],currency=intlField('intlCurrency'),prior=currency.value;
+    const options=r?[r.currency,...(r.currency==='USD'?[]:['USD'])]:[];
+    currency.replaceChildren(...options.map(code=>new Option(code,code)));
+    if(options.includes(prior))currency.value=prior;
+    const inbound=intlDirection.value==='in';
+    intlField('intlCountryLabel').textContent=localized(inbound?'بلد الإرسال':'بلد المستفيد');
+    intlField('intlCurrencyLabel').textContent=localized(inbound?'عملة الإرسال':'عملة الاستلام');
+    intlField('intlAmountLabel').textContent=localized(inbound?'إجمالي المبلغ الافتراضي بالعملة الأجنبية':'إجمالي المبلغ الافتراضي (SDG)')+(inbound?' ('+currency.value+')':'');
+    intlField('intlRecipientHint').textContent=localized('رقم تجريبي فقط')+' · DEMO-'+(intlMethod.value==='wallet'?'W':'B')+(intlRecipient.value==='a'?'01':'02');
+  }
+  const formatIntlMinor=cents=>money(cents/100n)+'.'+String(cents%100n).padStart(2,'0');
+  function intlQuote(){
+    const corridor=intlRoutes[intlCountry.value],currency=intlField('intlCurrency').value,amount=intlAmount.value;
+    const route=corridor&&(currency===corridor.currency?corridor:currency==='USD'?{...corridor,currency:'USD',rate:1}:null);
+    if(!route||!Object.hasOwn(intlMethods,intlMethod.value)||!Object.hasOwn(intlRecipients,intlRecipient.value)||!Object.hasOwn(intlPurposes,intlPurpose.value)||!/^[1-9][0-9]{0,11}$/.test(amount))return null;
+    const inbound=intlDirection.value==='in',total=BigInt(amount),fee=(total*2n+99n)/100n,net=total-fee;
+    const receive=inbound?net*1000n*100n/BigInt(route.rate):net*BigInt(route.rate)*100n/1000n;
+    if(net<=0n||receive<=0n)return null;
+    return {country:intlCountry.value,route,inbound,sourceCurrency:inbound?route.currency:'SDG',destinationCurrency:inbound?'SDG':route.currency,method:intlMethod.value,recipient:intlRecipient.value,purpose:intlPurpose.value,total,fee,net,receive};
+  }
+  const intlFingerprint=()=>[intlDirection.value,intlCountry.value,intlField('intlCurrency').value,intlMethod.value,intlRecipient.value,intlPurpose.value,intlAmount.value].join('|');
+  const intlFacts=q=>{
+    const rows=[['اتجاه التحويل',localized(q.inbound?'استقبال في السودان':'إرسال من السودان')],[q.inbound?'بلد الإرسال':'بلد المستفيد',localized(q.route.name)],['المستفيد التجريبي',localized(intlRecipients[q.recipient])],
+      ['طريقة الاستلام التجريبية',localized(intlMethods[q.method])],['غرض التحويل',localized(intlPurposes[q.purpose])],
+      ['إجمالي المبلغ الافتراضي',money(q.total)+' '+q.sourceCurrency],['رسوم افتراضية (2%)',money(q.fee)+' '+q.sourceCurrency],
+      ['المبلغ بعد الرسوم',money(q.net)+' '+q.sourceCurrency],['سعر صرف افتراضي لكل 1,000 SDG',q.route.rate+' '+q.route.currency],
+      ['موعد الوصول',localized('غير متاح — لا إرسال حقيقي')]];
+    return '<dl class="sa-facts">'+rows.map(([label,v])=>'<div><dt>'+escapeHtml(localized(label))+'</dt><dd><bdi>'+escapeHtml(v)+'</bdi></dd></div>').join('')+'</dl>';
+  };
+  const intlSummary=(q,completed=false)=>'<div class="sa-operation-summary"><h4>'+localized(completed?'اكتملت المحاكاة الدولية':'مراجعة التحويل الدولي التجريبي')+'</h4>'+
+    '<span>'+localized('المبلغ الافتراضي للمستفيد')+'</span><strong class="sa-summary-amount"><bdi dir="ltr">'+formatIntlMinor(q.receive)+' '+q.destinationCurrency+'</bdi></strong>'+
+    '<p>'+escapeHtml(localized(q.inbound?'استقبال في السودان':'إرسال من السودان'))+' · '+escapeHtml(localized(q.route.name))+' · '+escapeHtml(localized(intlRecipients[q.recipient]))+'</p>'+
+    '<p>'+localized('إجمالي المبلغ الافتراضي')+' <bdi dir="ltr">'+money(q.total)+' '+q.sourceCurrency+'</bdi> · '+localized('رسوم افتراضية (2%)')+' <bdi dir="ltr">'+money(q.fee)+' '+q.sourceCurrency+'</bdi></p>'+
+    '<p class="sa-detail">'+localized('لا خصم أو إرسال. ليست تسعيرة حقيقية.')+'</p><details class="sa-operation-more"><summary>عرض تفاصيل العملية</summary>'+intlFacts(q)+'</details></div>';
+  function showIntlTracking(row){
+    intlReview.innerHTML=intlSummary(row.quote,true)+'<div class="sa-operation-summary"><h4>'+localized('تتبع المعاينة')+'</h4>'+
+      '<ol class="sa-intl-steps"><li>✓ '+localized('تم إعداد المثال')+'</li><li>✓ '+localized('تمت مراجعة السعر الافتراضي')+'</li><li>✓ '+localized('اكتملت المحاكاة فقط')+'</li></ol>'+
+      '<bdi class="sa-statement-ref" dir="ltr">'+escapeHtml(row.ref)+'</bdi><p class="sa-detail">'+localized('هذا المرجع ليس حوالة ولا إيصالًا مصرفيًا.')+'</p></div>';
+  }
+  function renderIntlTracking(){
+    intlTracking.innerHTML='<h4>'+localized('متابعة التحويلات التجريبية')+'</h4><p class="sa-detail">'+localized('سجل محلي لهذه الجلسة، لا يظهر في سجل المحفظة.')+'</p>'+
+      (intlRows.map(row=>'<button type="button" class="outline-btn" data-intl-track="'+escapeHtml(row.ref)+'">'+escapeHtml(localized(row.quote.route.name))+' · <bdi dir="ltr">'+formatIntlMinor(row.quote.receive)+' '+row.quote.destinationCurrency+'</bdi> · '+localized('اكتملت المحاكاة فقط')+'</button>').join('')||'<p class="muted">'+localized('لا توجد معاينات بعد.')+'</p>');
+  }
+  const handleIntlInput=event=>{clearIntlDraft();if(event.target===intlCountry)intlField('intlCurrency').value='';syncIntlFields();};
+  intlForm.addEventListener('input',handleIntlInput);
+  intlForm.addEventListener('change',handleIntlInput);
+  intlForm.addEventListener('submit',event=>{
+    event.preventDefault();clearIntlDraft();
+    if(!state.token||intlSlot.hidden||root.dataset.currentPage!=='transfers')return;
+    const quote=intlQuote();
+    if(!quote){intlReview.textContent=localized('أدخل مبلغًا افتراضيًا يكفي الرسوم والتحويل.');return;}
+    const generation=intlDraft,session=state.session,fingerprint=intlFingerprint();
+    const current=()=>state.token&&state.session===session&&!intlSlot.hidden&&root.dataset.currentPage==='transfers'&&generation===intlDraft&&fingerprint===intlFingerprint();
+    intlReview.innerHTML=intlSummary(quote);
+    const confirm=document.createElement('button'),cancel=document.createElement('button');
+    confirm.type=cancel.type='button';confirm.className='primary';cancel.className='outline-btn';
+    confirm.textContent=localized('تأكيد المعاينة');cancel.textContent=localized('إلغاء');
+    cancel.addEventListener('click',()=>{if(current())clearIntlDraft();},{once:true});
+    confirm.addEventListener('click',()=>{
+      if(!current()||!confirm.isConnected||confirm.disabled)return;
+      confirm.disabled=cancel.disabled=true;
+      const row={quote,ref:'DEMO-INTL-'+crypto.randomUUID()};
+      intlRows=[row,...intlRows].slice(0,10);showIntlTracking(row);renderIntlTracking();
+    },{once:true});
+    intlReview.append(confirm,cancel);confirm.scrollIntoView?.({block:'center'});
+  });
+  intlTracking.addEventListener('click',event=>{
+    const button=event.target.closest('[data-intl-track]');if(!button||!state.token||intlSlot.hidden)return;
+    const row=intlRows.find(item=>item.ref===button.dataset.intlTrack);if(row){clearIntlDraft();showIntlTracking(row);}
+  });
+  syncIntlFields();renderIntlTracking();
+  document.addEventListener('sapay:language',()=>{clearIntlDraft();syncIntlFields();renderIntlTracking();});
+  root.addEventListener('sapay:logout',()=>{intlRows=[];intlForm.reset();intlCountry.value='AE';clearIntlDraft();syncIntlFields();renderIntlTracking();});
   function setTransferMode(mode) {
-    const external=mode==='external';
+    const external=mode==='external',international=mode==='international';
     for (const button of transferModeButtons) button.setAttribute('aria-pressed',String(button.dataset.transferMode===mode));
-    pages.transfers.querySelector('#inlineTransfer').hidden=external;
+    pages.transfers.querySelector('#inlineTransfer').hidden=external||international;
     externalSlot.hidden=!external;
+    intlSlot.hidden=!international;
+    clearIntlDraft();
     bankDetails.hidden=true;
     if(external) paintSimulation('bank');
     else if(simulation.parentElement===externalSlot) { simAmount.value=''; clearBillDraft(); }
@@ -1820,7 +1926,7 @@ if (state.token) {
     if(label) { paintSimulation('government',label); go('government-detail'); }
   });
   simType.addEventListener('change',()=>{
-    if(simulation.parentElement===externalSlot && externalTypes.includes(simType.value)) paintSimulation(simType.value);
+    if(simulation.parentElement===externalSlot && externalTypes.includes(simType.value)){if(simType.value==='international')setTransferMode('international');else paintSimulation(simType.value);}
   });
   simProvider.addEventListener('change',()=>{
     if(simulation.parentElement===governmentSlot) simulation.querySelector('#simTitle').textContent=simProvider.value;
