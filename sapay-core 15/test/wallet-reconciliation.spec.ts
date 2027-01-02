@@ -56,7 +56,7 @@ test('history navigation refreshes every wallet and the journal together; no sta
     expect($('history').textContent).toContain('−588 SDG');
     expect($('history').textContent).toContain('5,850 SDG');
     expect($('history').textContent).toContain('+800,000 SDG');
-    expect($('history').textContent).toContain(b.slice(-6));
+    expect($('history').textContent).toContain($('wallets').querySelector('[data-copy-wallet="'+b+'"]')!.closest('.wallet-card')!.querySelector('.wallet-id-value')!.textContent!);
     expect($('posBalances').textContent).toContain('588 SDG');
     expect($('cyanPlot').getAttribute('aria-label')).toContain('800000, 800000, 799412 SDG');
     expect($('wallets').textContent).toContain('794,150 SDG');

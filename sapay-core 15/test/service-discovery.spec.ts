@@ -34,7 +34,8 @@ test.each(['ar','en'])('all three service entrances are visible and preserve dem
   expect(($('simProvider') as HTMLSelectElement).value).toBe('جامعة البحر الأحمر');
   expect(($('simWallet') as HTMLSelectElement).disabled).toBe(true);
   expect($('simSelectionStatus').hidden).toBe(false);
-  await wait(()=>(lang==='ar'?/معاينة فقط/:/Preview only/).test($('simSelectionStatus').textContent||''));
+  await wait(()=>(lang==='ar'?/^دون خصم$/:/^No debit$/).test($('simSelectionStatus').textContent||''));
+  expect($('simNotice').hidden).toBe(true);expect($('simSelectionStatus').textContent).not.toContain('يمكنك تجربة مبلغ');
   const localizedAmount=$('simAmount') as HTMLInputElement;
   localizedAmount.value=lang==='ar'?'١٢٥':'۱۲۵';
   localizedAmount.dispatchEvent(new w.Event('input',{bubbles:true}));

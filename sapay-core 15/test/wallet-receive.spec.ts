@@ -22,10 +22,10 @@ test('receive shortcut creates only an owned demo-wallet address and QR, then cl
     $('authForm').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
     await waitFor(()=>$('totalBalance').textContent!.includes('1,200'));
     (d.querySelector('.cyan-quick-grid [data-go="receive"]') as HTMLButtonElement).click();
-    expect($('appView').dataset.currentPage).toBe('receive');expect($('receiveWalletId').textContent).toBe('…aaaaaa');expect($('receiveFullId').textContent).toBe(A);expect(($('receiveFullDetails') as HTMLDetailsElement).open).toBe(false);
+    expect($('appView').dataset.currentPage).toBe('receive');const numA=$('receiveWalletId').textContent!;expect(numA).toMatch(/^[0-9]{8}$/);expect($('wallets').querySelector('[data-copy-wallet="'+A+'"]')!.closest('.wallet-card')!.querySelector('.wallet-id-value')!.textContent).toBe(numA);expect($('receiveFullId').textContent).toBe(A);expect(($('receiveFullDetails') as HTMLDetailsElement).open).toBe(false);
     expect($('receiveQr').querySelector('svg')).not.toBeNull();
     const select=$('receiveWallet') as HTMLSelectElement;select.value=B;select.dispatchEvent(new w.Event('change'));
-    expect($('receiveWalletId').textContent).toBe('…bbbbbb');expect($('receiveFullId').textContent).toBe(B);expect($('receiveQr').querySelector('svg')).not.toBeNull();
+    const numB=$('receiveWalletId').textContent!;expect(numB).toMatch(/^[0-9]{8}$/);expect(numB).not.toBe(numA);expect($('receiveFullId').textContent).toBe(B);expect($('receiveQr').querySelector('svg')).not.toBeNull();
     $('receiveCopy').click();await waitFor(()=>copied===B);expect(writes).toBe(0);
     // Forged selection can't yield another wallet's QR or address.
     const fake=d.createElement('option');fake.value='cccccccc-cccc-4ccc-8ccc-cccccccccccc';select.append(fake);select.value=fake.value;select.dispatchEvent(new w.Event('change'));
