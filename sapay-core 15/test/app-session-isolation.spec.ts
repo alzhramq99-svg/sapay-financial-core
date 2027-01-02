@@ -91,6 +91,7 @@ describe('public/app.js session isolation (issue #58)', () => {
     await app.byId('logoutBtn').dispatch('click');
 
     expect(app.storage.has('sapay_access_token')).toBe(false);
+    expect(app.storage.has('sapay_profile_session_v1')).toBe(false);
     expect(app.byId('appView').hidden).toBe(true);
     expect(app.byId('authView').hidden).toBe(false);
     expect(app.byId('password').value).toBe('');
@@ -133,6 +134,21 @@ describe('public/app.js transfer idempotency (issue #58)', () => {
     expect(body).toEqual({ fromWalletId: WALLET_A, toWalletId: RECIPIENT, amountMinor: '25', currency: 'SDG' });
   });
 
+  it('retains a lost-response transfer key even after another amount is attempted', async () => {
+    const app = await readyForTransfer();
+    void app.byId('actionForm').dispatch('submit'); await app.flush();
+    const first = app.take('/transfers', 'token-alice');
+    first.reject(new TypeError('Network request failed')); await app.flush();
+    app.byId('actionAmount').value='30';
+    void app.byId('actionForm').dispatch('submit'); await app.flush();
+    const second=app.take('/transfers','token-alice');
+    expect(second.init.headers['Idempotency-Key']).not.toBe(first.init.headers['Idempotency-Key']);
+    second.reject(new TypeError('Network request failed')); await app.flush();
+    app.byId('actionAmount').value='25';
+    void app.byId('actionForm').dispatch('submit'); await app.flush();
+    expect(app.take('/transfers','token-alice').init.headers['Idempotency-Key']).toBe(first.init.headers['Idempotency-Key']);
+  });
+
   it('reuses the same Idempotency-Key when the user retries the same transfer after a network failure', async () => {
     const app = await readyForTransfer();
     void app.byId('actionForm').dispatch('submit');
@@ -147,5 +163,97 @@ describe('public/app.js transfer idempotency (issue #58)', () => {
     const retry = app.take('/transfers', 'token-alice');
 
     expect(retry.init.headers['Idempotency-Key']).toBe(first.init.headers['Idempotency-Key']);
+  });
+});
+
+describe('SApay retry and refresh safety', () => {
+  it('reuses an automatically generated top-up reference when the response is lost', async () => {
+    const app = loadApp();
+    await app.login('alice@example.test', 'token-alice', 'user-a');
+    await app.serveDashboard('token-alice', [{ id: WALLET_A, currency: 'SDG', balanceMinor: '5000' }]);
+    app.byId('actionType').value = 'credit';
+    app.byId('sourceWallet').value = WALLET_A;
+    app.byId('actionAmount').value = '25';
+    void app.byId('actionForm').dispatch('submit');
+    await app.flush();
+    const first = app.take('/demo/wallets/' + WALLET_A + '/credit', 'token-alice');
+    first.reject(new TypeError('Connection lost'));
+    await app.flush();
+    void app.byId('actionForm').dispatch('submit');
+    await app.flush();
+    const retry = app.take('/demo/wallets/' + WALLET_A + '/credit', 'token-alice');
+    expect(JSON.parse(retry.init.body).reference).toBe(JSON.parse(first.init.body).reference);
+    retry.resolve({status:200,body:{journalEntryId:'credit-journal',walletId:WALLET_A,amountMinor:'25',replay:true}});
+    await app.flush();
+    await app.serveDashboard('token-alice', [{id:WALLET_A,currency:'SDG',balanceMinor:'5025'}]);
+    void app.byId('actionForm').dispatch('submit');
+    await app.flush();
+    const next=app.take('/demo/wallets/'+WALLET_A+'/credit','token-alice');
+    expect(JSON.parse(next.init.body).reference).not.toBe(JSON.parse(first.init.body).reference);
+  });
+  it('does not let an older refresh overwrite a newer wallet balance', async () => {
+    const app = loadApp();
+    await app.login('alice@example.test', 'token-alice', 'user-a');
+    const old = app.take('/demo/wallets', 'token-alice');
+    void app.byId('refreshBtn').dispatch('click');
+    await app.flush();
+    await app.serveDashboard('token-alice', [{ id: WALLET_A, currency: 'SDG', balanceMinor: '5000' }]);
+    old.resolve({status:200, body:[{id:WALLET_A,currency:'SDG'}]});
+    await app.flush();
+    app.pending.find(c=>c.url.endsWith('/demo/wallets/'+WALLET_A))?.resolve({status:200,body:{id:WALLET_A,currency:'SDG',balanceMinor:'1000'}});
+    await app.flush();
+    app.pending.find(c=>c.url.endsWith('/ledger/journals'))?.resolve({status:200,body:[]});
+    await app.flush();
+    expect(app.byId('totalBalance').innerHTML).toContain('5,000');
+    expect(app.byId('totalBalance').innerHTML).not.toContain('1,000');
+  });
+  it('ignores a second login submit while the first authentication is pending', async () => {
+    const app = loadApp();
+    app.byId('email').value='alice@example.test';
+    app.byId('password').value='test-password';
+    void app.byId('authForm').dispatch('submit');
+    await app.flush();
+    void app.byId('authForm').dispatch('submit');
+    await app.flush();
+    expect(app.pending.filter(c=>c.url.endsWith('/auth/login'))).toHaveLength(1);
+  });
+});
+
+describe('wallet creation reliability', () => {
+  it('ignores duplicate wallet creation and an old user response after logout', async () => {
+    const app=loadApp();
+    await app.login('alice@example.test','token-alice','user-a');
+    await app.serveDashboard('token-alice',[]);
+    app.byId('currency').value='SDG';
+    await app.byId('createWalletBtn').dispatch('click');
+    const button=app.byId('walletCreateSubmit');
+    void app.byId('walletForm').dispatch('submit',{submitter:button});await app.flush();
+    void app.byId('walletForm').dispatch('submit',{submitter:button});await app.flush();
+    expect(app.pending.filter(c=>c.url.endsWith('/demo/wallets')&&c.init.method==='POST')).toHaveLength(1);
+    const create=app.take('/demo/wallets','token-alice');
+    await app.byId('logoutBtn').dispatch('click');
+    await app.login('bob@example.test','token-bob','user-b');
+    await app.serveDashboard('token-bob',[]);
+    await app.byId('createWalletBtn').dispatch('click');
+    create.resolve({status:200,body:{id:WALLET_A,currency:'SDG',status:'ACTIVE'}});
+    await app.flush();
+    expect(app.byId('walletDialog').open).toBe(true);
+    expect(app.pending).toHaveLength(0);
+  });
+  it('refreshes the authoritative wallet list after an ambiguous create response before offering another attempt', async () => {
+    const app=loadApp();
+    await app.login('alice@example.test','token-alice','user-a');
+    await app.serveDashboard('token-alice',[]);
+    app.byId('currency').value='SDG';
+    await app.byId('createWalletBtn').dispatch('click');
+    const button=app.byId('walletCreateSubmit');
+    void app.byId('walletForm').dispatch('submit',{submitter:button});await app.flush();
+    app.take('/demo/wallets','token-alice').reject(new TypeError('lost response'));await app.flush();
+    void app.byId('walletForm').dispatch('submit',{submitter:button});await app.flush();
+    expect(app.pending.filter(c=>c.url.endsWith('/demo/wallets')&&c.init.method==='POST')).toHaveLength(0);
+    await app.serveDashboard('token-alice',[{id:WALLET_A,currency:'SDG',balanceMinor:'0'}]);
+    expect(app.byId('wallets').innerHTML).toContain(WALLET_A);
+    expect(app.byId('walletMessage').textContent).toMatch(/راجع قائمة المحافظ/);
+    expect(app.byId('walletDialog').open).toBe(true);
   });
 });

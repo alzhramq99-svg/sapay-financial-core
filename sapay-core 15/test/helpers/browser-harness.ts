@@ -23,6 +23,8 @@ export class FakeElement {
   open = false;
   minLength = 0;
   autocomplete = '';
+  selectedIndex = 0;
+  options: Array<{ textContent: string; value: string; hidden?: boolean; disabled?: boolean }> = [{ textContent: 'Fixture', value: 'fixture' }];
   dataset: Record<string, string> = {};
   attributes: Record<string, string> = {};
   listeners: Record<string, Listener[]> = {};
@@ -46,6 +48,14 @@ export class FakeElement {
     const full = { preventDefault: () => undefined, target: this, ...event };
     for (const listener of this.listeners[type] ?? []) await listener(full);
   }
+  dispatchEvent(event: Event): boolean {
+    // app.js dispatches these events for view updates; like the DOM, it does
+    // not await async listeners when dispatchEvent returns.
+    for (const listener of this.listeners[event.type] ?? []) listener({ target: this, type: event.type });
+    return true;
+  }
+  focus(): void { /* focus navigation is covered in the real DOM smoke checks */ }
+  insertAdjacentHTML(_where: string, html: string): void { this.innerHTML += html; }
   setAttribute(name: string, value: string): void { this.attributes[name] = String(value); }
   getAttribute(name: string): string | null { return this.attributes[name] ?? null; }
   removeAttribute(name: string): void { delete this.attributes[name]; }
@@ -63,6 +73,7 @@ export class FakeElement {
   }
   querySelectorAll(): FakeElement[] { return []; }
   closest(): FakeElement { return new FakeElement(); }
+  remove(): void { /* structure is not modelled */ }
   append(): void { /* structure is not modelled */ }
   prepend(): void { /* structure is not modelled */ }
   after(): void { /* structure is not modelled */ }
@@ -91,9 +102,13 @@ export function loadApp(options: { biometric?: unknown } = {}) {
 
   const context: any = {
     console,
-    setTimeout,
+    // The fake fetch does not cancel its pending request when the deadline aborts.
+    // A fixture timer should not hold the entire Jest process open.
+    setTimeout: (fn: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) =>
+      setTimeout(fn, delay, ...args).unref(),
     clearTimeout,
     AbortController,
+    Event,
     URL,
     BigInt,
     Promise,
@@ -112,6 +127,11 @@ export function loadApp(options: { biometric?: unknown } = {}) {
     scrollTo: () => undefined,
     SApayBiometric: options.biometric,
     document: {
+      documentElement: new FakeElement('html'),
+      body: new FakeElement('body'),
+      addEventListener: () => undefined,
+      querySelectorAll: () => [],
+      querySelector: (selector: string) => selector.startsWith("#") ? byId(selector.slice(1)) : null,
       getElementById: byId,
       createElement: (tag: string) => { const el = new FakeElement(tag); created.push(el); return el; },
     },
@@ -168,3 +188,4 @@ export function loadApp(options: { biometric?: unknown } = {}) {
 
   return { byId, created, storage, pending, take, flush, login, serveDashboard, nav, context };
 }
+
